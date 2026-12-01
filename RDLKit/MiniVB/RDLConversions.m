@@ -159,19 +159,44 @@ id RDLValueConvertedTo(id value, RDLConversionTarget target) {
   return RDLConvert(value, target, RDLConversionStyleVisualBasic);
 }
 
+static NSDate *RDLReadDateFromText(NSString *text);
+
 // Text as a date: the forms RDLAsDate reads, a date literal's, and the long
 // forms en-US writes ("January 5, 2020", "Sunday, January 5, 2020"); nil
 // when it is none of them.
+//
+// Each text is read once per thread and default time zone, and the date kept:
+// a date column's text was read again for every cell, sort key and filter that
+// asked, and reading tries several of ICU's patterns in turn. Up to
+// kRDLKeptPerThread texts are kept, the least used let go past that.
 NSDate *RDLDateFromText(NSString *text) {
+  if (text == nil)
+    return nil;
+  NSMutableDictionary *thread = [[NSThread currentThread] threadDictionary];
+  NSCache<NSString *, id> *kept = thread[@"RDLDatesFromText"];
+  NSString *zone = [[NSTimeZone defaultTimeZone] name];
+  if (kept == nil || ![thread[@"RDLDatesFromTextZone"] isEqual:zone]) {
+    kept = [[NSCache alloc] init];
+    kept.countLimit = kRDLKeptPerThread;
+    thread[@"RDLDatesFromText"] = kept;
+    thread[@"RDLDatesFromTextZone"] = zone;
+  }
+  NSString *key = [text copy];
+  id d = [kept objectForKey:key];
+  if (d == nil) {
+    d = RDLReadDateFromText(key) ?: [NSNull null];
+    [kept setObject:d forKey:key];
+  }
+  return d == [NSNull null] ? nil : d;
+}
+
+static NSDate *RDLReadDateFromText(NSString *text) {
   // RDLDateLiteral first: it reads M/d/yyyy with a time, which RDLAsDate's
   // date-only patterns would swallow on GNUstep (dropping the time), and it
   // returns nil for the forms only RDLAsDate knows, so nothing is lost.
   NSDate *d = RDLDateLiteral(text) ?: RDLAsDate(text, nil);
   if (d)
     return d;
-  NSDateFormatter *f = [[NSDateFormatter alloc] init];
-  [f setFormatterBehavior:NSDateFormatterBehavior10_4];
-  f.locale = RDLPOSIXLocale();
   NSString *trimmed = [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
   // Formats that carry a time first: GNUstep's NSDateFormatter would let a
   // date-only pattern swallow a string that also has a time and drop it.
@@ -179,8 +204,7 @@ NSDate *RDLDateFromText(NSString *text) {
          @"MMMM d, yyyy h:mm a", @"yyyy-MM-dd'T'HH:mm:ssZZZZZ", @"yyyy-MM-dd'T'HH:mm:ss.SSS",
          @"yyyy-MM-dd'T'HH:mm:ss.SSSZZZZZ", @"MMMM d, yyyy", @"d MMMM yyyy", @"EEEE, MMMM d, yyyy"
        ]) {
-    f.dateFormat = format;
-    if ((d = [f dateFromString:trimmed]))
+    if ((d = RDLDateInPOSIXPattern(trimmed, format, RDLDateReadingBehavior10_4)))
       return d;
   }
   return nil;

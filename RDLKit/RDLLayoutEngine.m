@@ -1195,24 +1195,57 @@ static NSArray *RDLApplyFilters(NSArray *rows, NSArray<RDLFilter *> *filters, RD
   return result;
 }
 
+// `items` in SortExpressions order; items with equal keys keep the order they
+// came in. Each item's first key is worked out once before sorting -- in the
+// comparator it was worked out about 2 log n times an item, and one such as
+// CDate(Fields!Date.Value) reads a date from text each time. A later key is
+// worked out only for an item that ties with another on the keys before it,
+// as it always was, and kept once it is: one that calls into the report's
+// Code may be slow or count its calls.
+static NSArray *RDLSortedByKeys(NSArray *items, NSArray<RDLSortExpression *> *sorts, RDLEvalScope *scope,
+                                id (^keyOf)(id item, RDLValue *expression)) {
+  RDLTextComparer *text = [RDLTextComparer comparerInScope:scope];
+  static id notYet;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    notYet = [[NSObject alloc] init];
+  });
+  NSMutableArray *keyed = [NSMutableArray arrayWithCapacity:[items count]];
+  for (id item in items) {
+    NSMutableArray *keys = [NSMutableArray arrayWithCapacity:[sorts count]];
+    for (NSUInteger i = 0; i < [sorts count]; i++)
+      [keys addObject:i == 0 ? (keyOf(item, sorts[0].expression) ?: [NSNull null]) : notYet];
+    [keyed addObject:@[ item, keys ]];
+  }
+  id (^keyAt)(NSArray *, NSUInteger) = ^id(NSArray *pair, NSUInteger i) {
+    NSMutableArray *keys = pair[1];
+    if (keys[i] == notYet)
+      keys[i] = keyOf(pair[0], sorts[i].expression) ?: [NSNull null];
+    return keys[i] == [NSNull null] ? nil : keys[i];
+  };
+  NSArray *sorted = [keyed sortedArrayWithOptions:NSSortStable
+                                  usingComparator:^NSComparisonResult(NSArray *a, NSArray *b) {
+                                    for (NSUInteger i = 0; i < [sorts count]; i++) {
+                                      NSComparisonResult c = RDLCmp(keyAt(a, i), keyAt(b, i), text);
+                                      if (sorts[i].direction == RDLSortDirectionDescending)
+                                        c = (NSComparisonResult)(-c);
+                                      if (c != NSOrderedSame)
+                                        return c;
+                                    }
+                                    return NSOrderedSame;
+                                  }];
+  NSMutableArray *out = [NSMutableArray arrayWithCapacity:[items count]];
+  for (NSArray *pair in sorted)
+    [out addObject:pair[0]];
+  return out;
+}
+
 static NSArray *RDLApplySort(NSArray *rows, NSArray<RDLSortExpression *> *sorts, RDLEvalScope *scope) {
   if ([sorts count] == 0)
     return rows;
-  RDLTextComparer *text = [RDLTextComparer comparerInScope:scope];
-  return [rows sortedArrayUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
-    for (RDLSortExpression *s in sorts) {
-      NSComparisonResult c = RDLCmp(RDLEvalRow(s.expression, a, scope), RDLEvalRow(s.expression, b, scope), text);
-      if (s.direction == RDLSortDirectionDescending) {
-        if (c == NSOrderedAscending)
-          c = NSOrderedDescending;
-        else if (c == NSOrderedDescending)
-          c = NSOrderedAscending;
-      }
-      if (c != NSOrderedSame)
-        return c;
-    }
-    return NSOrderedSame;
-  }];
+  return RDLSortedByKeys(rows, sorts, scope, ^id(id row, RDLValue *expression) {
+    return RDLEvalRow(expression, row, scope);
+  });
 }
 
 // A group's value as a key: its text as the dataset compares it, so texts that
@@ -1334,32 +1367,9 @@ static NSArray *RDLSortParts(NSArray *parts, NSArray<RDLSortExpression *> *sorts
                              RDLEvalScope *scope) {
   if ([sorts count] == 0 || [parts count] < 2)
     return parts;
-  RDLTextComparer *text = [RDLTextComparer comparerInScope:scope];
-  NSMutableArray *keyed = [NSMutableArray array];
-  for (NSArray *part in parts) {
-    NSMutableArray *keys = [NSMutableArray array];
-    for (RDLSortExpression *sort in sorts)
-      [keys addObject:RDLEvalInGroup(sort.expression, part, groupName, scope) ?: [NSNull null]];
-    [keyed addObject:@[ part, keys ]];
-  }
-  NSArray *sorted = [keyed
-      sortedArrayWithOptions:NSSortStable
-             usingComparator:^NSComparisonResult(NSArray *a, NSArray *b) {
-               for (NSUInteger i = 0; i < [sorts count]; i++) {
-                 id ka = a[1][i], kb = b[1][i];
-                 NSComparisonResult c = RDLCmp(ka == [NSNull null] ? nil : ka,
-                                               kb == [NSNull null] ? nil : kb, text);
-                 if (sorts[i].direction == RDLSortDirectionDescending)
-                   c = (NSComparisonResult)(-c);
-                 if (c != NSOrderedSame)
-                   return c;
-               }
-               return NSOrderedSame;
-             }];
-  NSMutableArray *out = [NSMutableArray array];
-  for (NSArray *pair in sorted)
-    [out addObject:pair[0]];
-  return out;
+  return RDLSortedByKeys(parts, sorts, scope, ^id(NSArray *part, RDLValue *expression) {
+    return RDLEvalInGroup(expression, part, groupName, scope);
+  });
 }
 
 // HideIfNoRows on a static member -- a header, a total -- means "not when the
@@ -2624,6 +2634,7 @@ static RDLEvalScope *RDLSubreportScope(RDLSubreport *sub, RDLEvalScope *outer) {
   inner.overallPageNumber = outer.overallPageNumber;
   inner.overallTotalPages = outer.overallTotalPages;
   inner.pageName = outer.pageName;
+  inner.pageGlobalReads = outer.pageGlobalReads;
   // The culture in force where the subreport sits, unless the definition names
   // one of its own -- the same inheritance an item's Language gets.
   inner.language = outer.language;
@@ -3896,12 +3907,40 @@ static BOOL RDLRowOutsideSlice(CGFloat absY, CGFloat height, CGFloat sliceTop, C
            chunkX0:(CGFloat)chunkX0
            chunkX1:(CGFloat)chunkX1
              hLead:(CGFloat)hLead {
+  [self placeTablix:item
+            originX:ox
+          tablixTop:tablixTop
+           sliceTop:sliceTop
+            bodyTop:bodyTop
+         bodyBottom:bodyBottom
+              scope:scope
+             onPage:page
+            chunkX0:chunkX0
+            chunkX1:chunkX1
+              hLead:hLead
+           expanded:nil];
+}
+
+// `expanded` is the tablix's rows as RDLExpandTablix laid them out for this
+// spot, when the caller has them already; nil expands it here.
++ (void)placeTablix:(RDLItem *)item
+            originX:(CGFloat)ox
+          tablixTop:(CGFloat)tablixTop
+            sliceTop:(CGFloat)sliceTop
+           bodyTop:(CGFloat)bodyTop
+        bodyBottom:(CGFloat)bodyBottom
+             scope:(RDLEvalScope *)scope
+            onPage:(RDLLaidOutPage *)page
+           chunkX0:(CGFloat)chunkX0
+           chunkX1:(CGFloat)chunkX1
+             hLead:(CGFloat)hLead
+          expanded:(NSArray *)expanded {
   // Hidden is on the tablix like on any item, and placeItem -- which checks
   // it for everything else -- never sees a tablix.
   if (RDLIsHiddenExpr(item.hidden, scope))
     return;
   CGFloat bodyAvail = bodyBottom - bodyTop;
-  NSArray *insts = RDLExpandTablix((RDLTablix *)item, scope.report, scope, bodyAvail, tablixTop);
+  NSArray *insts = expanded ?: RDLExpandTablix((RDLTablix *)item, scope.report, scope, bodyAvail, tablixTop);
   CGFloat x0 = ox + item.left;
   CGFloat sliceBot = sliceTop + bodyAvail;
   // On a page the tablix continues onto, its header rows are drawn again at
@@ -4164,6 +4203,40 @@ static void RDLMarkRegion(RDLLaidOutPage *page, NSUInteger from, RDLLaidOutRegio
       [tablixes addObject:it];
 
   NSMapTable<RDLItem *, RDLBodySpot *> *plan = RDLPlanBody(report, measure, bodyAvail);
+  // Each body tablix's rows, laid out once where the plan puts it, for the
+  // column chunks, the page marks and every page it is placed on. Placing
+  // expanded it again on each page -- every row evaluated and measured once
+  // a page, so a long table took time in its rows times its pages. Its rows,
+  // their heights and their breaks are what the pages were cut from already,
+  // and what a page changes its cells are evaluated with when they are placed.
+  // But a tablix whose rows read a page's own globals while they were laid
+  // out -- a Hidden, a filter, a sort or a grown cell on Globals!PageNumber --
+  // came out as the measuring pass's page 0, not as the page it is placed on:
+  // that one is laid out again on each page, as it always was.
+  NSMapTable<RDLTablix *, NSArray *> *expansions = [NSMapTable strongToStrongObjectsMapTable];
+  NSHashTable<RDLTablix *> *readsPageGlobals = [NSHashTable hashTableWithOptions:NSPointerFunctionsObjectPointerPersonality];
+  NSArray *(^expansionOf)(RDLTablix *) = ^NSArray *(RDLTablix *t) {
+    NSArray *insts = [expansions objectForKey:t];
+    if (insts == nil) {
+      RDLPageGlobalReads *reads = [[RDLPageGlobalReads alloc] init];
+      RDLEvalScope *watched = [measure scopeBy:^(RDLEvalScope *s) {
+        s.pageGlobalReads = reads;
+      }];
+      insts = RDLExpandTablix(t, report, watched, bodyAvail, [plan objectForKey:t].top);
+      [expansions setObject:insts forKey:t];
+      if (reads.happened)
+        [readsPageGlobals addObject:t];
+    }
+    return insts;
+  };
+  // The rows to place `t` with on a page: laid out once, unless they depend on
+  // the page; nil has placeTablix lay them out with the page's scope.
+  NSArray *(^placedExpansionOf)(RDLTablix *, RDLEvalScope *) = ^NSArray *(RDLTablix *t, RDLEvalScope *pageScope) {
+    if (RDLIsHiddenExpr(t.hidden, pageScope))
+      return nil;
+    NSArray *insts = expansionOf(t);
+    return [readsPageGlobals containsObject:t] ? nil : insts;
+  };
   CGFloat expanded = 0, designBottom = 0;
   for (RDLItem *it in report.body.items) {
     RDLBodySpot *spot = [plan objectForKey:it];
@@ -4188,8 +4261,7 @@ static void RDLMarkRegion(RDLLaidOutPage *page, NSUInteger from, RDLLaidOutRegio
   for (RDLTablix *t in tablixes) {
     if (RDLIsHiddenExpr(t.hidden, measure))
       continue;
-    CGFloat tTop = [plan objectForKey:t].top;
-    NSArray *tInsts = RDLExpandTablix(t, report, measure, bodyAvail, tTop);
+    NSArray *tInsts = expansionOf(t);
     CGFloat availW = report.page.pageWidth - report.page.rightMargin - (mx + t.left);
     CGFloat hw = RDLHeaderWidth(t.rowHierarchy.members);
     NSArray *chunks = RDLHChunks(tInsts, hw, t.repeatRowHeaders, availW);
@@ -4215,7 +4287,7 @@ static void RDLMarkRegion(RDLLaidOutPage *page, NSUInteger from, RDLLaidOutRegio
     if ([it isKindOfClass:[RDLTablix class]]) {
       if (RDLIsHiddenExpr(it.hidden, measure))
         continue;
-      NSArray *insts = RDLExpandTablix((RDLTablix *)it, report, measure, bodyAvail, spot.top);
+      NSArray *insts = expansionOf((RDLTablix *)it);
       for (RDLTablixInst *inst in insts) {
         if (!inst.resetPageNumber && [inst.pageName length] == 0)
           continue;
@@ -4384,7 +4456,8 @@ static void RDLMarkRegion(RDLLaidOutPage *page, NSUInteger from, RDLLaidOutRegio
                    onPage:page
                   chunkX0:cx0
                   chunkX1:cx1
-                    hLead:lead];
+                    hLead:lead
+                 expanded:placedExpansionOf(t, scope)];
       }
     }
     RDLMarkRegion(page, 0, RDLLaidOutRegionBody);

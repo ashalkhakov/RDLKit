@@ -1,5 +1,6 @@
 #import "RDLNumber.h"
 #import "RDLExpression.h"
+#import "RDLKeptCulture.h"
 #import <math.h>
 #import <stdio.h>
 #import <stdlib.h>
@@ -765,7 +766,16 @@ static NSInteger RDLCurrencyMinorUnits(NSString *code) {
   return 2;
 }
 
+// Made once per thread and locale, and handed out as a copy: making one sets
+// up three of ICU's number formatters, and Format() asked for one each time it
+// wrote a number -- once a cell for a column of amounts.
 + (instancetype)cultureForLocale:(NSLocale *)locale {
+  return RDLKeptCulture(@"RDLNumberCultures", locale, @"", ^id<NSCopying> {
+    return [self builtForLocale:locale];
+  });
+}
+
++ (instancetype)builtForLocale:(NSLocale *)locale {
   RDLNumberCulture *c = [[self alloc] init];
   NSNumberFormatter *decimal = RDLFormatterInStyle(locale, NSNumberFormatterDecimalStyle);
   c.decimalSeparator = [decimal.decimalSeparator length] ? decimal.decimalSeparator : @".";

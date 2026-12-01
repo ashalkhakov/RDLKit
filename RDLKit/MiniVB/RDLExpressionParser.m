@@ -179,6 +179,41 @@ NSLocale *RDLPOSIXLocale(void) {
   return [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
 }
 
+// A formatter that reads `pattern` in the POSIX locale, made once and kept.
+// Only RDLDateInPOSIXPattern has it: set up differently by one caller, it
+// would read differently for the next under the same key.
+// Making a formatter, or giving one another pattern, sets ICU's formatter up
+// again, and a sort that read a date in each comparison did that tens of
+// thousands of times for a few hundred rows. Kept per thread, as a formatter
+// is not to be shared between threads, and per default time zone, which a
+// formatter takes when it is made.
+static NSDateFormatter *RDLPOSIXDateFormatter(NSString *pattern, RDLDateReading reading) {
+  NSMutableDictionary *thread = [[NSThread currentThread] threadDictionary];
+  NSMutableDictionary<NSString *, NSDateFormatter *> *kept = thread[@"RDLPOSIXDateFormatters"];
+  if (kept == nil) {
+    kept = [NSMutableDictionary dictionary];
+    thread[@"RDLPOSIXDateFormatters"] = kept;
+  }
+  NSString *key = [NSString stringWithFormat:@"%@\x1f%lu\x1f%@", [[NSTimeZone defaultTimeZone] name],
+                                             (unsigned long)reading, pattern];
+  NSDateFormatter *f = kept[key];
+  if (f == nil) {
+    f = [[NSDateFormatter alloc] init];
+    if (reading & RDLDateReadingBehavior10_4)
+      [f setFormatterBehavior:NSDateFormatterBehavior10_4];
+    f.locale = RDLPOSIXLocale();
+    if (reading & RDLDateReadingStrict)
+      f.lenient = NO;
+    f.dateFormat = pattern;
+    kept[key] = f;
+  }
+  return f;
+}
+
+NSDate *RDLDateInPOSIXPattern(NSString *text, NSString *pattern, RDLDateReading reading) {
+  return [RDLPOSIXDateFormatter(pattern, reading) dateFromString:text];
+}
+
 static BOOL RDLIsNameCharacter(unichar c) {
   return c == '_' || [[NSCharacterSet alphanumericCharacterSet] characterIsMember:c];
 }
@@ -337,10 +372,7 @@ NSDate *RDLDateLiteral(NSString *text) {
   NSString *t = [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
   if ([t length] == 0)
     return nil;
-  NSDateFormatter *f = [[NSDateFormatter alloc] init];
-  [f setFormatterBehavior:NSDateFormatterBehavior10_4];
-  f.locale = RDLPOSIXLocale();
-  f.lenient = NO;
+  RDLDateReading strict = RDLDateReadingBehavior10_4 | RDLDateReadingStrict;
   NSArray<NSString *> *times = @[ @"h:mm:ss a", @"h:mm a", @"h a", @"H:mm:ss" ];
   // GNUstep's NSDateFormatter matches loosely even with lenient = NO: it
   // ignores trailing content the format does not mention, and it will read
@@ -359,21 +391,19 @@ NSDate *RDLDateLiteral(NSString *text) {
   if (datePattern) {
     if (hasTime) {
       for (NSString *tm in times) {
-        f.dateFormat = [NSString stringWithFormat:@"%@ %@", datePattern, tm];
-        NSDate *found = [f dateFromString:t];
+        NSString *pattern = [NSString stringWithFormat:@"%@ %@", datePattern, tm];
+        NSDate *found = RDLDateInPOSIXPattern(t, pattern, strict);
         if (found)
           return found;
       }
     } else {
-      f.dateFormat = datePattern;
-      return [f dateFromString:t];
+      return RDLDateInPOSIXPattern(t, datePattern, strict);
     }
   }
   if (!hasTime)
     return nil;
   for (NSString *tm in times) {
-    f.dateFormat = tm;
-    NSDate *found = [f dateFromString:t];
+    NSDate *found = RDLDateInPOSIXPattern(t, tm, strict);
     if (found == nil)
       continue;
     NSCalendar *cal = [NSCalendar currentCalendar];

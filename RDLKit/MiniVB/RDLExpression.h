@@ -51,6 +51,14 @@ typedef NS_ENUM(NSInteger, RDLRenderFormat) {
   RDLRenderFormatPreview,
 };
 
+// Whether anything evaluated in a scope, or in a scope derived from it, has
+// read a value that changes from page to page: Globals!PageNumber, TotalPages,
+// their Overall forms, or PageName. Layout lays a tablix out once for all the
+// pages it is on only when nothing in it did.
+@interface RDLPageGlobalReads : NSObject
+@property (nonatomic, assign) BOOL happened;
+@end
+
 @interface RDLEvalScope : NSObject
 @property (nonatomic, strong) RDLReport *report;
 @property (nonatomic, strong) id row;
@@ -101,6 +109,9 @@ typedef NS_ENUM(NSInteger, RDLRenderFormat) {
 @property (nonatomic, assign) NSInteger overallPageNumber; // 0 = same as pageNumber
 @property (nonatomic, assign) NSInteger overallTotalPages; // 0 = same as totalPages
 @property (nonatomic, copy) NSString *pageName; // Globals!PageName
+// Told when an expression reads any of the five above; nil when nobody is
+// listening. Shared, not copied, by every scope derived from this one.
+@property (nonatomic, strong) RDLPageGlobalReads *pageGlobalReads;
 @property (nonatomic, strong) NSDate *executionTime;
 @property (nonatomic, copy) NSDictionary<NSString *, id> *paramValues; // NSString or NSArray (MultiValue)
 // The report's parameters worked out from paramValues -- their values in their

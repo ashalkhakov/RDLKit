@@ -2547,6 +2547,212 @@ static RDLFilter *RDLFilterOn(NSString *expr, RDLFilterOperator oper, NSString *
   return f;
 }
 
+// Rows a sort finds equal keep the order the dataset gave them, ascending and
+// descending, as groups do: the rows' order used to be whatever the sort left
+// it in, so a chart's series could swap colours between two renders of the
+// same data, or between a Mac and GNUstep.
+- (void)testRowsThatSortTheSameKeepTheirOrder {
+  RDLReport *r = [RDLReport emptyReportNamed:@"Ties"];
+  RDLDataSet *ds = [[RDLDataSet alloc] init];
+  ds.name = @"Rows";
+  ds.dataSourceName = @"Demo";
+  [ds setFieldNames:@[ @"Name", @"Key" ]];
+  NSMutableArray *rows = [NSMutableArray array];
+  NSMutableArray *as = [NSMutableArray array], *bs = [NSMutableArray array];
+  // Enough of them that a sort that does not keep them in order shows it.
+  for (int i = 0; i < 400; i++) {
+    NSString *name = [NSString stringWithFormat:@"R%03d", i];
+    NSString *key = i % 3 == 0 ? @"a" : @"b";
+    [rows addObject:@{ @"Name" : name, @"Key" : key }];
+    [(i % 3 == 0 ? as : bs) addObject:name];
+  }
+  ds.rows = rows;
+  [r.dataSets addObject:ds];
+  RDLTablix *tab = [[RDLTablix alloc] init];
+  tab.name = @"Rows";
+  tab.dataSetName = @"Rows";
+  tab.width = 6;
+  tab.headerHeight = 0.3;
+  tab.rowHeight = 0.2;
+  tab.columnSpecs = @[ @{ @"width" : @3.0, @"header" : @"Name", @"value" : @"=Fields!Name.Value" } ];
+  [tab rebuildTablix];
+  [r.body.items addObject:tab];
+  NSArray<NSString *> *(^shown)(void) = ^NSArray<NSString *> * {
+    NSMutableArray *texts = [NSMutableArray array];
+    for (RDLLaidOutPage *p in [RDLGenerator pagesForReport:r parameters:@{}])
+      for (RDLLaidOutItem *it in p.items)
+        if ([RDLLaidText(it) hasPrefix:@"R"])
+          [texts addObject:RDLLaidText(it)];
+    return texts;
+  };
+
+  [tab.sortExpressions addObject:RDLSortBy(@"=Fields!Key.Value", RDLSortDirectionAscending)];
+  NSArray *want = [as arrayByAddingObjectsFromArray:bs];
+  if (![shown() isEqualToArray:want])
+    XCTFail(@"%@", [NSString stringWithFormat:@"the a rows, then the b rows, each in the dataset's order: %@",
+                                              shown()]);
+  [tab.sortExpressions removeAllObjects];
+  [tab.sortExpressions addObject:RDLSortBy(@"=Fields!Key.Value", RDLSortDirectionDescending)];
+  want = [bs arrayByAddingObjectsFromArray:as];
+  if (![shown() isEqualToArray:want])
+    XCTFail(@"%@", [NSString stringWithFormat:@"the b rows, then the a rows, each in the dataset's order: %@",
+                                              shown()]);
+}
+
+// A table that runs over several pages is laid out once, but its cells are
+// still worked out on the page they land on: each row says its own page.
+- (void)testATableOverPagesWorksOutEachCellOnItsPage {
+  RDLReport *r = [RDLReport emptyReportNamed:@"Long"];
+  RDLDataSet *ds = [[RDLDataSet alloc] init];
+  ds.name = @"Rows";
+  ds.dataSourceName = @"Demo";
+  [ds setFieldNames:@[ @"Name" ]];
+  NSMutableArray *rows = [NSMutableArray array];
+  for (int i = 0; i < 120; i++)
+    [rows addObject:@{ @"Name" : [NSString stringWithFormat:@"R%03d", i] }];
+  ds.rows = rows;
+  [r.dataSets addObject:ds];
+  RDLTablix *tab = [[RDLTablix alloc] init];
+  tab.name = @"Rows";
+  tab.dataSetName = @"Rows";
+  tab.width = 6;
+  tab.headerHeight = 0.3;
+  tab.rowHeight = 0.25;
+  tab.columnSpecs = @[ @{ @"width" : @3.0, @"header" : @"Name",
+                          @"value" : @"=Fields!Name.Value & \"@\" & Globals!PageNumber" } ];
+  [tab rebuildTablix];
+  [r.body.items addObject:tab];
+
+  NSArray<RDLLaidOutPage *> *pages = [RDLGenerator pagesForReport:r parameters:@{}];
+  if ([pages count] < 2)
+    XCTFail(@"%@", [NSString stringWithFormat:@"120 rows should take more than a page, not %lu",
+                                              (unsigned long)[pages count]]);
+  NSUInteger seen = 0;
+  for (NSUInteger p = 0; p < [pages count]; p++)
+    for (RDLLaidOutItem *it in pages[p].items) {
+      NSArray<NSString *> *parts = [RDLLaidText(it) componentsSeparatedByString:@"@"];
+      if ([parts count] != 2 || ![parts[0] hasPrefix:@"R"])
+        continue;
+      seen++;
+      if ([parts[1] integerValue] != (NSInteger)p + 1)
+        XCTFail(@"%@", [NSString stringWithFormat:@"%@ is on page %lu", RDLLaidText(it), (unsigned long)p + 1]);
+    }
+  if (seen != 120)
+    XCTFail(@"%@", [NSString stringWithFormat:@"every row once, not %lu", (unsigned long)seen]);
+}
+
+// Laid out once for all its pages, a table still decides what to show on each
+// page with that page's globals: rows hidden after the first page are hidden
+// there. Laid out with the measuring pass's page 0, they showed on every page.
+- (void)testATableLaidOutOnceStillHidesRowsByItsPage {
+  RDLReport *r = [RDLReport emptyReportNamed:@"Long"];
+  RDLDataSet *ds = [[RDLDataSet alloc] init];
+  ds.name = @"Rows";
+  ds.dataSourceName = @"Demo";
+  [ds setFieldNames:@[ @"Name" ]];
+  NSMutableArray *rows = [NSMutableArray array];
+  for (int i = 0; i < 120; i++)
+    [rows addObject:@{ @"Name" : [NSString stringWithFormat:@"R%03d", i] }];
+  ds.rows = rows;
+  [r.dataSets addObject:ds];
+  RDLTablix *tab = [[RDLTablix alloc] init];
+  tab.name = @"Rows";
+  tab.dataSetName = @"Rows";
+  tab.width = 6;
+  tab.headerHeight = 0.3;
+  tab.rowHeight = 0.25;
+  tab.columnSpecs = @[ @{ @"width" : @3.0, @"header" : @"Name", @"value" : @"=Fields!Name.Value" } ];
+  [tab rebuildTablix];
+  RDLTablixMember *details = nil;
+  for (RDLTablixMember *m in tab.rowHierarchy.members)
+    if ([m.groupName length] && [m.groupExpressions count] == 0)
+      details = m;
+  if (details == nil) {
+    XCTFail(@"%@", @"the table should have a Details member");
+    return;
+  }
+  details.hidden = [RDLValue valueWithSource:@"=Globals!PageNumber > 1"];
+  [r.body.items addObject:tab];
+
+  NSArray<RDLLaidOutPage *> *pages = [RDLGenerator pagesForReport:r parameters:@{}];
+  if ([pages count] < 2) {
+    XCTFail(@"%@", [NSString stringWithFormat:@"120 rows should take more than a page, not %lu",
+                                              (unsigned long)[pages count]]);
+    return;
+  }
+  for (NSUInteger p = 0; p < [pages count]; p++) {
+    NSUInteger shown = 0;
+    for (RDLLaidOutItem *it in pages[p].items)
+      if ([RDLLaidText(it) hasPrefix:@"R"])
+        shown++;
+    if (p == 0 && shown == 0)
+      XCTFail(@"%@", @"the first page should show its rows");
+    if (p > 0 && shown != 0)
+      XCTFail(@"%@", [NSString stringWithFormat:@"page %lu should hide its %lu rows", (unsigned long)p + 1,
+                                                (unsigned long)shown]);
+  }
+}
+
+// A sort's later keys are worked out only for rows that tie on the keys before
+// them, as the comparator always did: one that calls into the report's Code
+// may be slow or count its calls. Here only two of 200 rows tie on the first
+// key, and the second, descending, puts B before A.
+- (void)testASortWorksOutALaterKeyOnlyForTies {
+  RDLReport *r = [RDLReport emptyReportNamed:@"Ties"];
+  r.code = @"Dim seen As Integer\n"
+           @"Function Counted(v)\n"
+           @"  seen = seen + 1\n"
+           @"  Return v\n"
+           @"End Function\n"
+           @"Function Calls()\n"
+           @"  Return seen\n"
+           @"End Function\n";
+  RDLDataSet *ds = [[RDLDataSet alloc] init];
+  ds.name = @"Rows";
+  ds.dataSourceName = @"Demo";
+  [ds setFieldNames:@[ @"Name", @"Key" ]];
+  NSUInteger count = 200;
+  NSMutableArray *rows = [NSMutableArray array];
+  for (NSUInteger i = 0; i < count; i++) {
+    NSString *name = i == 50 ? @"Tie A" : i == 51 ? @"Tie B" : [NSString stringWithFormat:@"R%03lu", (unsigned long)i];
+    [rows addObject:@{ @"Name" : name, @"Key" : @(i == 51 ? 50 : i) }];
+  }
+  ds.rows = rows;
+  [r.dataSets addObject:ds];
+  RDLTablix *tab = [[RDLTablix alloc] init];
+  tab.name = @"Rows";
+  tab.dataSetName = @"Rows";
+  tab.width = 6;
+  tab.headerHeight = 0.3;
+  tab.rowHeight = 0.2;
+  tab.columnSpecs = @[ @{ @"width" : @3.0, @"header" : @"Name", @"value" : @"=Fields!Name.Value" } ];
+  [tab rebuildTablix];
+  [tab.sortExpressions addObject:RDLSortBy(@"=Fields!Key.Value", RDLSortDirectionAscending)];
+  [tab.sortExpressions addObject:RDLSortBy(@"=Code.Counted(Fields!Name.Value)", RDLSortDirectionDescending)];
+  [r.body.items addObject:tab];
+  // The footer is placed after the body, and reads the count as it stands.
+  r.pageFooter.height = 0.5;
+  [r.pageFooter.items addObject:RDLNoteAt(@"=\"calls \" & Code.Calls()", 0)];
+
+  NSArray<RDLLaidOutPage *> *pages = [RDLGenerator pagesForReport:r parameters:@{}];
+  NSMutableArray<NSString *> *shown = [NSMutableArray array];
+  for (RDLLaidOutPage *p in pages)
+    for (RDLLaidOutItem *it in p.items)
+      if ([RDLLaidText(it) hasPrefix:@"Tie"])
+        [shown addObject:RDLLaidText(it)];
+  if (![shown isEqualToArray:@[ @"Tie B", @"Tie A" ]])
+    XCTFail(@"%@", [NSString stringWithFormat:@"the tie is broken by the second key, descending: %@", shown]);
+  NSInteger calls = -1;
+  for (RDLLaidOutItem *it in [pages lastObject].items)
+    if ([RDLLaidText(it) hasPrefix:@"calls "])
+      calls = [[RDLLaidText(it) substringFromIndex:6] integerValue];
+  // Each time the rows are sorted, the two that tie: never every row.
+  if (calls <= 0 || calls % 2 != 0 || calls >= (NSInteger)count)
+    XCTFail(@"%@", [NSString stringWithFormat:@"the second key worked out for the two tied rows of each sort, "
+                                              @"not %ld times",
+                                              (long)calls]);
+}
+
 // Sorting finishes by their total sorts by each finish's own total. The key
 // used to be worked out over the whole dataset, so every group tied and they
 // stayed in the order they first appeared: Oil, Lacquer, Wax.

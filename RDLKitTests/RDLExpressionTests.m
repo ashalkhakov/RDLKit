@@ -1,6 +1,8 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
 #import "RDLTestSupport.h"
 #import "RDLCode.h"
+#import "RDLKeptCulture.h"
+#import "RDLRuntimeLibrary.h"
 #import "RDLDataProvider.h"
 #import <objc/runtime.h>
 
@@ -875,6 +877,97 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
         first = f;
     if (first == nil || first.dataType != RDLFieldDataTypeFloat)
       XCTFail(@"%@", @"a field's declared type should survive being written and read");
+  }
+}
+
+// The cultures kept per thread keep the machine's own locale apart from a
+// plain one of the same identifier: the machine's carries what System
+// Settings overrides -- a comma for a decimal point -- and whichever was asked
+// for first used to be handed out for both. GNUstep hands out the one locale
+// for both, without overrides, and then one culture is right.
+- (void)testTheMachinesCultureIsKeptApartFromItsNamesake {
+  NSLocale *machine = [NSLocale currentLocale];
+  NSLocale *plain = [NSLocale localeWithLocaleIdentifier:[machine localeIdentifier]];
+  BOOL apart = plain != machine;
+  __block NSUInteger built = 0;
+  id<NSCopying> (^build)(void) = ^id<NSCopying> {
+    built++;
+    return [NSString stringWithFormat:@"%lu", (unsigned long)built];
+  };
+  NSString *store = @"RDLKitTestsCultures";
+  NSString *mine = RDLKeptCulture(store, machine, @"", build);
+  NSString *named = RDLKeptCulture(store, plain, @"", build);
+  if (apart && [mine isEqualToString:named])
+    XCTFail(@"%@", @"the machine's locale and a plain one of its identifier should not share a culture");
+  if (![RDLKeptCulture(store, machine, @"", build) isEqualToString:mine] ||
+      ![RDLKeptCulture(store, [NSLocale autoupdatingCurrentLocale], @"", build) isEqualToString:mine] ||
+      ![RDLKeptCulture(store, plain, @"", build) isEqualToString:named])
+    XCTFail(@"%@", @"each should be kept once made");
+  NSUInteger want = apart ? 2 : 1;
+  if (built != want)
+    XCTFail(@"%@", [NSString stringWithFormat:@"%lu cultures should be made, not %lu", (unsigned long)want,
+                                              (unsigned long)built]);
+  [[[NSThread currentThread] threadDictionary] removeObjectForKey:store];
+}
+
+// A date read in a POSIX pattern is read in the time zone that is default
+// when it is read, though the formatter that reads it is made once and kept.
+// No caller is handed the formatter, so none can change it for the next.
+- (void)testADateInAPOSIXPatternIsReadInTheDefaultZone {
+  NSTimeZone *was = [NSTimeZone defaultTimeZone];
+  [NSTimeZone setDefaultTimeZone:[NSTimeZone timeZoneWithName:@"UTC"]];
+  NSDate *utc = RDLDateInPOSIXPattern(@"2020-01-05 10:00", @"yyyy-MM-dd HH:mm", RDLDateReadingPlain);
+  NSDate *again = RDLDateInPOSIXPattern(@"2020-01-05 10:00", @"yyyy-MM-dd HH:mm", RDLDateReadingPlain);
+  [NSTimeZone setDefaultTimeZone:[NSTimeZone timeZoneWithName:@"Asia/Tokyo"]];
+  NSDate *tokyo = RDLDateInPOSIXPattern(@"2020-01-05 10:00", @"yyyy-MM-dd HH:mm", RDLDateReadingPlain);
+  NSDate *none = RDLDateInPOSIXPattern(@"not a date", @"yyyy-MM-dd HH:mm", RDLDateReadingPlain);
+  [NSTimeZone setDefaultTimeZone:was];
+  if ([utc timeIntervalSince1970] != 1578218400)
+    XCTFail(@"%@", [NSString stringWithFormat:@"10:00 on 5 January 2020 in UTC, not %@", utc]);
+  if (![again isEqualToDate:utc])
+    XCTFail(@"%@", [NSString stringWithFormat:@"read again, the same date, not %@", again]);
+  if ([utc timeIntervalSinceDate:tokyo] != 9 * 3600)
+    XCTFail(@"%@", [NSString stringWithFormat:@"read in Tokyo, nine hours earlier: %@ / %@", utc, tokyo]);
+  if (none != nil)
+    XCTFail(@"%@", [NSString stringWithFormat:@"text that is no date reads as nothing, not %@", none]);
+}
+
+// What is kept per thread -- expressions' trees, dates read from text -- is
+// kept in a store of kRDLKeptPerThread that lets the least used go, and what
+// it let go is worked out again: more texts than it keeps all read right, and
+// so do the first of them after the rest. A dictionary used to be thrown away
+// whole at that many.
+- (void)testWhatIsKeptPerThreadIsBoundedAndStillRight {
+  NSUInteger many = kRDLKeptPerThread + 100;
+  RDLEvalScope *scope = [[RDLEvalScope alloc] init];
+  NSCalendar *gregorian = [[NSCalendar alloc] initWithCalendarIdentifier:NSCalendarIdentifierGregorian];
+  NSDateComponents *start = [[NSDateComponents alloc] init];
+  start.year = 2000;
+  start.month = 1;
+  start.day = 1;
+  NSDate *first = [gregorian dateFromComponents:start];
+  for (int pass = 0; pass < 2; pass++)
+    for (NSUInteger i = 0; i < many; i += pass ? 97 : 1) {
+      NSString *expr = [NSString stringWithFormat:@"=%lu + 1", (unsigned long)i];
+      if ([[RDLExpression evaluateText:expr scope:scope] integerValue] != (NSInteger)i + 1) {
+        XCTFail(@"%@", [NSString stringWithFormat:@"%@ should be %lu", expr, (unsigned long)i + 1]);
+        return;
+      }
+      NSDate *day = [gregorian dateByAddingUnit:NSCalendarUnitDay value:(NSInteger)i toDate:first options:0];
+      NSDateComponents *c = [gregorian components:NSCalendarUnitYear | NSCalendarUnitMonth | NSCalendarUnitDay
+                                         fromDate:day];
+      NSString *text = [NSString stringWithFormat:@"%04ld-%02ld-%02ld", (long)c.year, (long)c.month, (long)c.day];
+      if (![RDLDateFromText(text) isEqualToDate:day]) {
+        XCTFail(@"%@", [NSString stringWithFormat:@"%@ should read as %@, not %@", text, day, RDLDateFromText(text)]);
+        return;
+      }
+    }
+  NSMutableDictionary *thread = [[NSThread currentThread] threadDictionary];
+  for (NSString *store in @[ @"RDLParsedExpressions", @"RDLDatesFromText" ]) {
+    NSCache *kept = thread[store];
+    if (![kept isKindOfClass:[NSCache class]] || kept.countLimit != kRDLKeptPerThread)
+      XCTFail(@"%@", [NSString stringWithFormat:@"%@ should be a store of %lu, not %@", store,
+                                                (unsigned long)kRDLKeptPerThread, kept]);
   }
 }
 
