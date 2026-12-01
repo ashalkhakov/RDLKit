@@ -21,6 +21,14 @@ RDLKIT_EXPORT BOOL RDLAsBoolObj(id v, BOOL *out);
 RDLKIT_EXPORT NSString *RDLStr(id v);
 RDLKIT_EXPORT RDLNumber *RDLSingle(float v);
 RDLKIT_EXPORT NSLocale *RDLPOSIXLocale(void);
+// How a date formatter from RDLPOSIXDateFormatter is set up: with the 10.4
+// behaviour, and strict (not lenient) as well.
+typedef NS_OPTIONS(NSUInteger, RDLDateReading) {
+  RDLDateReadingPlain = 0,
+  RDLDateReadingBehavior10_4 = 1 << 0,
+  RDLDateReadingStrict = 1 << 1,
+};
+RDLKIT_EXPORT NSDateFormatter *RDLPOSIXDateFormatter(NSString *pattern, RDLDateReading reading);
 RDLKIT_EXPORT NSDate *RDLDateLiteral(NSString *text);
 RDLKIT_EXPORT RDLExprNode *RDLParse(NSString *src);
 RDLKIT_EXPORT NSString *RDLPrint(RDLExprNode *a);

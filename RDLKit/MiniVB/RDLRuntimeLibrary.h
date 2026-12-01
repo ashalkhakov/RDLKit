@@ -128,7 +128,7 @@ static const NSInteger kRDLTwoDigitYearMax = 2029;
 
 // What a culture writes dates with, as .NET's DateTimeFormatInfo would say: the
 // platform's patterns for the culture, in .NET's letters, and its names.
-@interface RDLDateCulture : NSObject
+@interface RDLDateCulture : NSObject <NSCopying>
 + (instancetype)cultureForLocale:(NSLocale *)locale;
 + (instancetype)invariantCulture;
 + (instancetype)cultureForLocale:(NSLocale *)locale calendar:(RDLCalendar)kind;

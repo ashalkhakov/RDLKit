@@ -2,6 +2,7 @@
 #import "RDLDataProvider.h"
 #import "RDLDataProviderInternal.h"
 #import "RDLExpression.h"
+#import "RDLExpressionInternal.h"
 // The binder hands out the three the kit implements unless a host replaces them.
 #import "RDLCSVDataProvider.h"
 #import "RDLJSONDataProvider.h"
@@ -290,11 +291,8 @@ static BOOL RDLLooksLikeADate(NSString *text) {
   });
   if ([text length] < 10)
     return NO;
-  NSDateFormatter *f = [[NSDateFormatter alloc] init];
-  f.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
   for (NSString *format in formats) {
-    f.dateFormat = format;
-    if ([f dateFromString:text] != nil)
+    if ([RDLPOSIXDateFormatter(format, RDLDateReadingPlain) dateFromString:text] != nil)
       return YES;
   }
   return NO;

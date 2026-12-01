@@ -157,7 +157,55 @@ static NSCalendar *RDLCalendarOfKind(RDLCalendar kind, NSLocale *locale, NSInteg
   return [self cultureForLocale:locale calendar:RDLCalendarUnspecified];
 }
 
+// Made once per thread, locale, calendar and default time zone, and handed out
+// as a copy: making one sets up ICU's formatter and reads its names, and
+// Format() asked for one each time it wrote a date -- once a row for a date
+// column. Per thread because an NSCalendar is not to be shared between threads;
+// per time zone because the machine's calendar takes the zone that is default
+// when it is copied.
 + (instancetype)cultureForLocale:(NSLocale *)locale calendar:(RDLCalendar)kind {
+  if (locale == nil)
+    return [self builtForLocale:locale calendar:kind];
+  NSMutableDictionary *thread = [[NSThread currentThread] threadDictionary];
+  NSMutableDictionary<NSString *, RDLDateCulture *> *kept = thread[@"RDLDateCultures"];
+  if (kept == nil) {
+    kept = [NSMutableDictionary dictionary];
+    thread[@"RDLDateCultures"] = kept;
+  }
+  NSString *key = [NSString stringWithFormat:@"%@\x1f%ld\x1f%@", [locale localeIdentifier], (long)kind,
+                                             [[NSTimeZone defaultTimeZone] name]];
+  RDLDateCulture *c = kept[key];
+  if (c == nil) {
+    c = [self builtForLocale:locale calendar:kind];
+    kept[key] = c;
+  }
+  return [c copy];
+}
+
+- (id)copyWithZone:(NSZone *)zone {
+  RDLDateCulture *c = [[[self class] allocWithZone:zone] init];
+  c.shortDate = self.shortDate;
+  c.longDate = self.longDate;
+  c.shortTime = self.shortTime;
+  c.longTime = self.longTime;
+  c.monthDay = self.monthDay;
+  c.yearMonth = self.yearMonth;
+  c.dateSeparator = self.dateSeparator;
+  c.timeSeparator = self.timeSeparator;
+  c.am = self.am;
+  c.pm = self.pm;
+  c.months = self.months;
+  c.standaloneMonths = self.standaloneMonths;
+  c.shortMonths = self.shortMonths;
+  c.days = self.days;
+  c.shortDays = self.shortDays;
+  c.eras = self.eras;
+  c.calendar = [self.calendar copy];
+  c.yearOffset = self.yearOffset;
+  return c;
+}
+
++ (instancetype)builtForLocale:(NSLocale *)locale calendar:(RDLCalendar)kind {
   NSInteger yearOffset = 0;
   NSLocale *names = locale;
   NSCalendar *calendar = RDLCalendarOfKind(kind, locale, &yearOffset, &names);

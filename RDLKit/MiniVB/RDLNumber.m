@@ -765,7 +765,27 @@ static NSInteger RDLCurrencyMinorUnits(NSString *code) {
   return 2;
 }
 
+// Made once per thread and locale, and handed out as a copy: making one sets
+// up three of ICU's number formatters, and Format() asked for one each time it
+// wrote a number -- once a cell for a column of amounts.
 + (instancetype)cultureForLocale:(NSLocale *)locale {
+  if (locale == nil)
+    return [self builtForLocale:locale];
+  NSMutableDictionary *thread = [[NSThread currentThread] threadDictionary];
+  NSMutableDictionary<NSString *, RDLNumberCulture *> *kept = thread[@"RDLNumberCultures"];
+  if (kept == nil) {
+    kept = [NSMutableDictionary dictionary];
+    thread[@"RDLNumberCultures"] = kept;
+  }
+  RDLNumberCulture *c = kept[[locale localeIdentifier]];
+  if (c == nil) {
+    c = [self builtForLocale:locale];
+    kept[[locale localeIdentifier]] = c;
+  }
+  return [c copy];
+}
+
++ (instancetype)builtForLocale:(NSLocale *)locale {
   RDLNumberCulture *c = [[self alloc] init];
   NSNumberFormatter *decimal = RDLFormatterInStyle(locale, NSNumberFormatterDecimalStyle);
   c.decimalSeparator = [decimal.decimalSeparator length] ? decimal.decimalSeparator : @".";
