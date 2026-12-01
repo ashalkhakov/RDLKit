@@ -2693,6 +2693,66 @@ static RDLFilter *RDLFilterOn(NSString *expr, RDLFilterOperator oper, NSString *
   }
 }
 
+// A sort's later keys are worked out only for rows that tie on the keys before
+// them, as the comparator always did: one that calls into the report's Code
+// may be slow or count its calls. Here only two of 200 rows tie on the first
+// key, and the second, descending, puts B before A.
+- (void)testASortWorksOutALaterKeyOnlyForTies {
+  RDLReport *r = [RDLReport emptyReportNamed:@"Ties"];
+  r.code = @"Dim seen As Integer\n"
+           @"Function Counted(v)\n"
+           @"  seen = seen + 1\n"
+           @"  Return v\n"
+           @"End Function\n"
+           @"Function Calls()\n"
+           @"  Return seen\n"
+           @"End Function\n";
+  RDLDataSet *ds = [[RDLDataSet alloc] init];
+  ds.name = @"Rows";
+  ds.dataSourceName = @"Demo";
+  [ds setFieldNames:@[ @"Name", @"Key" ]];
+  NSUInteger count = 200;
+  NSMutableArray *rows = [NSMutableArray array];
+  for (NSUInteger i = 0; i < count; i++) {
+    NSString *name = i == 50 ? @"Tie A" : i == 51 ? @"Tie B" : [NSString stringWithFormat:@"R%03lu", (unsigned long)i];
+    [rows addObject:@{ @"Name" : name, @"Key" : @(i == 51 ? 50 : i) }];
+  }
+  ds.rows = rows;
+  [r.dataSets addObject:ds];
+  RDLTablix *tab = [[RDLTablix alloc] init];
+  tab.name = @"Rows";
+  tab.dataSetName = @"Rows";
+  tab.width = 6;
+  tab.headerHeight = 0.3;
+  tab.rowHeight = 0.2;
+  tab.columnSpecs = @[ @{ @"width" : @3.0, @"header" : @"Name", @"value" : @"=Fields!Name.Value" } ];
+  [tab rebuildTablix];
+  [tab.sortExpressions addObject:RDLSortBy(@"=Fields!Key.Value", RDLSortDirectionAscending)];
+  [tab.sortExpressions addObject:RDLSortBy(@"=Code.Counted(Fields!Name.Value)", RDLSortDirectionDescending)];
+  [r.body.items addObject:tab];
+  // The footer is placed after the body, and reads the count as it stands.
+  r.pageFooter.height = 0.5;
+  [r.pageFooter.items addObject:RDLNoteAt(@"=\"calls \" & Code.Calls()", 0)];
+
+  NSArray<RDLLaidOutPage *> *pages = [RDLGenerator pagesForReport:r parameters:@{}];
+  NSMutableArray<NSString *> *shown = [NSMutableArray array];
+  for (RDLLaidOutPage *p in pages)
+    for (RDLLaidOutItem *it in p.items)
+      if ([RDLLaidText(it) hasPrefix:@"Tie"])
+        [shown addObject:RDLLaidText(it)];
+  if (![shown isEqualToArray:@[ @"Tie B", @"Tie A" ]])
+    XCTFail(@"%@", [NSString stringWithFormat:@"the tie is broken by the second key, descending: %@", shown]);
+  NSInteger calls = -1;
+  for (RDLLaidOutItem *it in [pages lastObject].items)
+    if ([RDLLaidText(it) hasPrefix:@"calls "])
+      calls = [[RDLLaidText(it) substringFromIndex:6] integerValue];
+  // Each time the rows are sorted, the two that tie: never every row.
+  if (calls <= 0 || calls % 2 != 0 || calls >= (NSInteger)count)
+    XCTFail(@"%@", [NSString stringWithFormat:@"the second key worked out for the two tied rows of each sort, "
+                                              @"not %ld times",
+                                              (long)calls]);
+}
+
 // Sorting finishes by their total sorts by each finish's own total. The key
 // used to be worked out over the whole dataset, so every group tied and they
 // stayed in the order they first appeared: Oil, Lacquer, Wax.
