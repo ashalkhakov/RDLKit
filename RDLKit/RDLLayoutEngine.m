@@ -1195,35 +1195,45 @@ static NSArray *RDLApplyFilters(NSArray *rows, NSArray<RDLFilter *> *filters, RD
   return result;
 }
 
-// `items` in SortExpressions order, each item's keys worked out once by
-// `keyOf` before sorting; items with equal keys keep the order they came in.
-// Worked out in the comparator instead, a key was evaluated about 2 log n times
-// an item, and one such as CDate(Fields!Date.Value) reads a date from text
-// each time.
+// `items` in SortExpressions order; items with equal keys keep the order they
+// came in. Each item's first key is worked out once before sorting -- in the
+// comparator it was worked out about 2 log n times an item, and one such as
+// CDate(Fields!Date.Value) reads a date from text each time. A later key is
+// worked out only for an item that ties with another on the keys before it,
+// as it always was, and kept once it is: one that calls into the report's
+// Code may be slow or count its calls.
 static NSArray *RDLSortedByKeys(NSArray *items, NSArray<RDLSortExpression *> *sorts, RDLEvalScope *scope,
                                 id (^keyOf)(id item, RDLValue *expression)) {
   RDLTextComparer *text = [RDLTextComparer comparerInScope:scope];
+  static id notYet;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    notYet = [[NSObject alloc] init];
+  });
   NSMutableArray *keyed = [NSMutableArray arrayWithCapacity:[items count]];
   for (id item in items) {
     NSMutableArray *keys = [NSMutableArray arrayWithCapacity:[sorts count]];
-    for (RDLSortExpression *sort in sorts)
-      [keys addObject:keyOf(item, sort.expression) ?: [NSNull null]];
+    for (NSUInteger i = 0; i < [sorts count]; i++)
+      [keys addObject:i == 0 ? (keyOf(item, sorts[0].expression) ?: [NSNull null]) : notYet];
     [keyed addObject:@[ item, keys ]];
   }
-  NSArray *sorted = [keyed
-      sortedArrayWithOptions:NSSortStable
-             usingComparator:^NSComparisonResult(NSArray *a, NSArray *b) {
-               for (NSUInteger i = 0; i < [sorts count]; i++) {
-                 id ka = a[1][i], kb = b[1][i];
-                 NSComparisonResult c = RDLCmp(ka == [NSNull null] ? nil : ka,
-                                               kb == [NSNull null] ? nil : kb, text);
-                 if (sorts[i].direction == RDLSortDirectionDescending)
-                   c = (NSComparisonResult)(-c);
-                 if (c != NSOrderedSame)
-                   return c;
-               }
-               return NSOrderedSame;
-             }];
+  id (^keyAt)(NSArray *, NSUInteger) = ^id(NSArray *pair, NSUInteger i) {
+    NSMutableArray *keys = pair[1];
+    if (keys[i] == notYet)
+      keys[i] = keyOf(pair[0], sorts[i].expression) ?: [NSNull null];
+    return keys[i] == [NSNull null] ? nil : keys[i];
+  };
+  NSArray *sorted = [keyed sortedArrayWithOptions:NSSortStable
+                                  usingComparator:^NSComparisonResult(NSArray *a, NSArray *b) {
+                                    for (NSUInteger i = 0; i < [sorts count]; i++) {
+                                      NSComparisonResult c = RDLCmp(keyAt(a, i), keyAt(b, i), text);
+                                      if (sorts[i].direction == RDLSortDirectionDescending)
+                                        c = (NSComparisonResult)(-c);
+                                      if (c != NSOrderedSame)
+                                        return c;
+                                    }
+                                    return NSOrderedSame;
+                                  }];
   NSMutableArray *out = [NSMutableArray arrayWithCapacity:[items count]];
   for (NSArray *pair in sorted)
     [out addObject:pair[0]];
@@ -2624,6 +2634,7 @@ static RDLEvalScope *RDLSubreportScope(RDLSubreport *sub, RDLEvalScope *outer) {
   inner.overallPageNumber = outer.overallPageNumber;
   inner.overallTotalPages = outer.overallTotalPages;
   inner.pageName = outer.pageName;
+  inner.pageGlobalReads = outer.pageGlobalReads;
   // The culture in force where the subreport sits, unless the definition names
   // one of its own -- the same inheritance an item's Language gets.
   inner.language = outer.language;
@@ -4196,17 +4207,35 @@ static void RDLMarkRegion(RDLLaidOutPage *page, NSUInteger from, RDLLaidOutRegio
   // column chunks, the page marks and every page it is placed on. Placing
   // expanded it again on each page -- every row evaluated and measured once
   // a page, so a long table took time in its rows times its pages. Its rows,
-  // their heights and their breaks are what the pages were cut from already;
-  // what a page changes (Globals!PageNumber and the like) its cells are
-  // evaluated with when they are placed.
+  // their heights and their breaks are what the pages were cut from already,
+  // and what a page changes its cells are evaluated with when they are placed.
+  // But a tablix whose rows read a page's own globals while they were laid
+  // out -- a Hidden, a filter, a sort or a grown cell on Globals!PageNumber --
+  // came out as the measuring pass's page 0, not as the page it is placed on:
+  // that one is laid out again on each page, as it always was.
   NSMapTable<RDLTablix *, NSArray *> *expansions = [NSMapTable strongToStrongObjectsMapTable];
+  NSHashTable<RDLTablix *> *readsPageGlobals = [NSHashTable hashTableWithOptions:NSPointerFunctionsObjectPointerPersonality];
   NSArray *(^expansionOf)(RDLTablix *) = ^NSArray *(RDLTablix *t) {
     NSArray *insts = [expansions objectForKey:t];
     if (insts == nil) {
-      insts = RDLExpandTablix(t, report, measure, bodyAvail, [plan objectForKey:t].top);
+      RDLPageGlobalReads *reads = [[RDLPageGlobalReads alloc] init];
+      RDLEvalScope *watched = [measure scopeBy:^(RDLEvalScope *s) {
+        s.pageGlobalReads = reads;
+      }];
+      insts = RDLExpandTablix(t, report, watched, bodyAvail, [plan objectForKey:t].top);
       [expansions setObject:insts forKey:t];
+      if (reads.happened)
+        [readsPageGlobals addObject:t];
     }
     return insts;
+  };
+  // The rows to place `t` with on a page: laid out once, unless they depend on
+  // the page; nil has placeTablix lay them out with the page's scope.
+  NSArray *(^placedExpansionOf)(RDLTablix *, RDLEvalScope *) = ^NSArray *(RDLTablix *t, RDLEvalScope *pageScope) {
+    if (RDLIsHiddenExpr(t.hidden, pageScope))
+      return nil;
+    NSArray *insts = expansionOf(t);
+    return [readsPageGlobals containsObject:t] ? nil : insts;
   };
   CGFloat expanded = 0, designBottom = 0;
   for (RDLItem *it in report.body.items) {
@@ -4428,7 +4457,7 @@ static void RDLMarkRegion(RDLLaidOutPage *page, NSUInteger from, RDLLaidOutRegio
                   chunkX0:cx0
                   chunkX1:cx1
                     hLead:lead
-                 expanded:RDLIsHiddenExpr(t.hidden, scope) ? nil : expansionOf(t)];
+                 expanded:placedExpansionOf(t, scope)];
       }
     }
     RDLMarkRegion(page, 0, RDLLaidOutRegionBody);

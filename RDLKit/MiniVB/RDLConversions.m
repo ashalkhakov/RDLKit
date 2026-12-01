@@ -167,24 +167,25 @@ static NSDate *RDLReadDateFromText(NSString *text);
 //
 // Each text is read once per thread and default time zone, and the date kept:
 // a date column's text was read again for every cell, sort key and filter that
-// asked, and reading tries several of ICU's patterns in turn. Up to a few
-// thousand texts are kept; past that the store starts again.
+// asked, and reading tries several of ICU's patterns in turn. Up to
+// kRDLKeptPerThread texts are kept, the least used let go past that.
 NSDate *RDLDateFromText(NSString *text) {
   if (text == nil)
     return nil;
   NSMutableDictionary *thread = [[NSThread currentThread] threadDictionary];
-  NSMutableDictionary<NSString *, id> *kept = thread[@"RDLDatesFromText"];
+  NSCache<NSString *, id> *kept = thread[@"RDLDatesFromText"];
   NSString *zone = [[NSTimeZone defaultTimeZone] name];
-  if (kept == nil || [kept count] >= 4096 || ![thread[@"RDLDatesFromTextZone"] isEqual:zone]) {
-    kept = [NSMutableDictionary dictionary];
+  if (kept == nil || ![thread[@"RDLDatesFromTextZone"] isEqual:zone]) {
+    kept = [[NSCache alloc] init];
+    kept.countLimit = kRDLKeptPerThread;
     thread[@"RDLDatesFromText"] = kept;
     thread[@"RDLDatesFromTextZone"] = zone;
   }
   NSString *key = [text copy];
-  id d = kept[key];
+  id d = [kept objectForKey:key];
   if (d == nil) {
     d = RDLReadDateFromText(key) ?: [NSNull null];
-    kept[key] = d;
+    [kept setObject:d forKey:key];
   }
   return d == [NSNull null] ? nil : d;
 }
@@ -203,7 +204,7 @@ static NSDate *RDLReadDateFromText(NSString *text) {
          @"MMMM d, yyyy h:mm a", @"yyyy-MM-dd'T'HH:mm:ssZZZZZ", @"yyyy-MM-dd'T'HH:mm:ss.SSS",
          @"yyyy-MM-dd'T'HH:mm:ss.SSSZZZZZ", @"MMMM d, yyyy", @"d MMMM yyyy", @"EEEE, MMMM d, yyyy"
        ]) {
-    if ((d = [RDLPOSIXDateFormatter(format, RDLDateReadingBehavior10_4) dateFromString:trimmed]))
+    if ((d = RDLDateInPOSIXPattern(trimmed, format, RDLDateReadingBehavior10_4)))
       return d;
   }
   return nil;

@@ -292,7 +292,7 @@ static BOOL RDLLooksLikeADate(NSString *text) {
   if ([text length] < 10)
     return NO;
   for (NSString *format in formats) {
-    if ([RDLPOSIXDateFormatter(format, RDLDateReadingPlain) dateFromString:text] != nil)
+    if (RDLDateInPOSIXPattern(text, format, RDLDateReadingPlain) != nil)
       return YES;
   }
   return NO;

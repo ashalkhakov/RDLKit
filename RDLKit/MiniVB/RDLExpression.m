@@ -9,6 +9,9 @@
 #import "RDLParameterValues.h"
 #import <math.h>
 
+@implementation RDLPageGlobalReads
+@end
+
 @implementation RDLEvalScope
 - (instancetype)init {
   self = [super init];
@@ -43,6 +46,7 @@
   copy->_overallPageNumber = _overallPageNumber;
   copy->_overallTotalPages = _overallTotalPages;
   copy->_pageName = _pageName;
+  copy->_pageGlobalReads = _pageGlobalReads;
   copy->_executionTime = _executionTime;
   copy->_paramValues = _paramValues;
   copy->_parameterValues = _parameterValues;
@@ -226,7 +230,7 @@ NSDate *RDLAsDate(id v, NSDate *fallback) {
            @"yyyy-MM-dd'T'HH:mm:ss", @"yyyy-MM-dd HH:mm:ss", @"yyyy-MM-dd", @"MM/dd/yyyy", @"d MMM yyyy",
            @"MMM d, yyyy"
          ]) {
-      NSDate *d = [RDLPOSIXDateFormatter(fmt, RDLDateReadingPlain) dateFromString:v];
+      NSDate *d = RDLDateInPOSIXPattern(v, fmt, RDLDateReadingPlain);
       if (d)
         return d;
     }
@@ -706,20 +710,21 @@ id RDLOperate(RDLExprOperator op, id a, id b) {
 // An expression's tree, parsed once per thread and kept with the chunk it
 // compiles to: a textbox's value was parsed and compiled again for every cell
 // it was measured and drawn in. The tree depends on the text alone, and
-// nothing changes it once parsed but the chunk it keeps. Up to a few thousand
-// are kept; past that the store starts again.
+// nothing changes it once parsed but the chunk it keeps. Up to
+// kRDLKeptPerThread are kept, the least used let go past that.
 static RDLExprNode *RDLParsedOnce(NSString *expr) {
   NSMutableDictionary *thread = [[NSThread currentThread] threadDictionary];
-  NSMutableDictionary<NSString *, id> *kept = thread[@"RDLParsedExpressions"];
-  if (kept == nil || [kept count] >= 4096) {
-    kept = [NSMutableDictionary dictionary];
+  NSCache<NSString *, id> *kept = thread[@"RDLParsedExpressions"];
+  if (kept == nil) {
+    kept = [[NSCache alloc] init];
+    kept.countLimit = kRDLKeptPerThread;
     thread[@"RDLParsedExpressions"] = kept;
   }
   NSString *key = [expr copy];
-  id ast = kept[key];
+  id ast = [kept objectForKey:key];
   if (ast == nil) {
     ast = RDLParse(key) ?: [NSNull null];
-    kept[key] = ast;
+    [kept setObject:ast forKey:key];
   }
   return ast == [NSNull null] ? nil : ast;
 }

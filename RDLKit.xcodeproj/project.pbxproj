@@ -536,6 +536,7 @@
 		28D4EAA738757128CB5DE2EF /* RDLDataProviderInternal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLDataProviderInternal.h; sourceTree = "<group>"; };
 		C0DE00000000000000000F40 /* RDLCodeInternal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLCodeInternal.h; sourceTree = "<group>"; };
 		C0DE00000000000000000FB0 /* RDLExpressionInternal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLExpressionInternal.h; sourceTree = "<group>"; };
+		C0DE000000000000000027A1 /* RDLKeptCulture.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLKeptCulture.h; sourceTree = "<group>"; };
 		7D6DCC59A96A905535ACA39E /* RDLCSVDataProvider.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLCSVDataProvider.h; sourceTree = "<group>"; };
 		5B10000000000000000001A1 /* RDLSubreportLoader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLSubreportLoader.h; sourceTree = "<group>"; };
 		BAAC3B561D3DDFFC8DD657F2 /* RDLXMLDataProvider.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLXMLDataProvider.h; sourceTree = "<group>"; };
@@ -1012,6 +1013,7 @@
 				1B73D39AEAC5AB3BBF0BBAEF /* RDLExpression.h */,
 				C0DE00000000000000000F40 /* RDLCodeInternal.h */,
 				C0DE00000000000000000FB0 /* RDLExpressionInternal.h */,
+				C0DE000000000000000027A1 /* RDLKeptCulture.h */,
 				7CECB821FFED22DFD87FEE06 /* RDLExpression.m */,
 				79BBBCA4D537CA0698FE43F8 /* RDLExpressionCatalog.m */,
 				690DD4BAEE75B7692F7F7A2F /* RDLExpressionCatalog.h */,

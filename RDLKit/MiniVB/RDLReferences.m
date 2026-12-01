@@ -89,6 +89,13 @@ static id RDLParam(RDLEvalScope *scope, NSString *name, NSString *prop) {
 
 static id RDLGlobal(RDLEvalScope *scope, NSString *name) {
   NSString *n = [name lowercaseString];
+  static NSSet<NSString *> *perPage;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    perPage = [NSSet setWithArray:@[ @"pagenumber", @"overallpagenumber", @"totalpages", @"overalltotalpages", @"pagename" ]];
+  });
+  if ([perPage containsObject:n])
+    scope.pageGlobalReads.happened = YES;
   if ([n isEqualToString:@"pagenumber"])
     return RDLInt((int32_t)scope.pageNumber);
   if ([n isEqualToString:@"overallpagenumber"])

@@ -2641,6 +2641,58 @@ static RDLFilter *RDLFilterOn(NSString *expr, RDLFilterOperator oper, NSString *
     XCTFail(@"%@", [NSString stringWithFormat:@"every row once, not %lu", (unsigned long)seen]);
 }
 
+// Laid out once for all its pages, a table still decides what to show on each
+// page with that page's globals: rows hidden after the first page are hidden
+// there. Laid out with the measuring pass's page 0, they showed on every page.
+- (void)testATableLaidOutOnceStillHidesRowsByItsPage {
+  RDLReport *r = [RDLReport emptyReportNamed:@"Long"];
+  RDLDataSet *ds = [[RDLDataSet alloc] init];
+  ds.name = @"Rows";
+  ds.dataSourceName = @"Demo";
+  [ds setFieldNames:@[ @"Name" ]];
+  NSMutableArray *rows = [NSMutableArray array];
+  for (int i = 0; i < 120; i++)
+    [rows addObject:@{ @"Name" : [NSString stringWithFormat:@"R%03d", i] }];
+  ds.rows = rows;
+  [r.dataSets addObject:ds];
+  RDLTablix *tab = [[RDLTablix alloc] init];
+  tab.name = @"Rows";
+  tab.dataSetName = @"Rows";
+  tab.width = 6;
+  tab.headerHeight = 0.3;
+  tab.rowHeight = 0.25;
+  tab.columnSpecs = @[ @{ @"width" : @3.0, @"header" : @"Name", @"value" : @"=Fields!Name.Value" } ];
+  [tab rebuildTablix];
+  RDLTablixMember *details = nil;
+  for (RDLTablixMember *m in tab.rowHierarchy.members)
+    if ([m.groupName length] && [m.groupExpressions count] == 0)
+      details = m;
+  if (details == nil) {
+    XCTFail(@"%@", @"the table should have a Details member");
+    return;
+  }
+  details.hidden = [RDLValue valueWithSource:@"=Globals!PageNumber > 1"];
+  [r.body.items addObject:tab];
+
+  NSArray<RDLLaidOutPage *> *pages = [RDLGenerator pagesForReport:r parameters:@{}];
+  if ([pages count] < 2) {
+    XCTFail(@"%@", [NSString stringWithFormat:@"120 rows should take more than a page, not %lu",
+                                              (unsigned long)[pages count]]);
+    return;
+  }
+  for (NSUInteger p = 0; p < [pages count]; p++) {
+    NSUInteger shown = 0;
+    for (RDLLaidOutItem *it in pages[p].items)
+      if ([RDLLaidText(it) hasPrefix:@"R"])
+        shown++;
+    if (p == 0 && shown == 0)
+      XCTFail(@"%@", @"the first page should show its rows");
+    if (p > 0 && shown != 0)
+      XCTFail(@"%@", [NSString stringWithFormat:@"page %lu should hide its %lu rows", (unsigned long)p + 1,
+                                                (unsigned long)shown]);
+  }
+}
+
 // Sorting finishes by their total sorts by each finish's own total. The key
 // used to be worked out over the whole dataset, so every group tied and they
 // stayed in the order they first appeared: Oil, Lacquer, Wax.

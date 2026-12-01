@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
 #import "RDLTestSupport.h"
 #import "RDLCode.h"
+#import "RDLKeptCulture.h"
 #import "RDLDataProvider.h"
 #import <objc/runtime.h>
 
@@ -876,6 +877,36 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     if (first == nil || first.dataType != RDLFieldDataTypeFloat)
       XCTFail(@"%@", @"a field's declared type should survive being written and read");
   }
+}
+
+// The cultures kept per thread keep the machine's own locale apart from a
+// plain one of the same identifier: the machine's carries what System
+// Settings overrides -- a comma for a decimal point -- and whichever was asked
+// for first used to be handed out for both. GNUstep hands out the one locale
+// for both, without overrides, and then one culture is right.
+- (void)testTheMachinesCultureIsKeptApartFromItsNamesake {
+  NSLocale *machine = [NSLocale currentLocale];
+  NSLocale *plain = [NSLocale localeWithLocaleIdentifier:[machine localeIdentifier]];
+  BOOL apart = plain != machine;
+  __block NSUInteger built = 0;
+  id<NSCopying> (^build)(void) = ^id<NSCopying> {
+    built++;
+    return [NSString stringWithFormat:@"%lu", (unsigned long)built];
+  };
+  NSString *store = @"RDLKitTestsCultures";
+  NSString *mine = RDLKeptCulture(store, machine, @"", build);
+  NSString *named = RDLKeptCulture(store, plain, @"", build);
+  if (apart && [mine isEqualToString:named])
+    XCTFail(@"%@", @"the machine's locale and a plain one of its identifier should not share a culture");
+  if (![RDLKeptCulture(store, machine, @"", build) isEqualToString:mine] ||
+      ![RDLKeptCulture(store, [NSLocale autoupdatingCurrentLocale], @"", build) isEqualToString:mine] ||
+      ![RDLKeptCulture(store, plain, @"", build) isEqualToString:named])
+    XCTFail(@"%@", @"each should be kept once made");
+  NSUInteger want = apart ? 2 : 1;
+  if (built != want)
+    XCTFail(@"%@", [NSString stringWithFormat:@"%lu cultures should be made, not %lu", (unsigned long)want,
+                                              (unsigned long)built]);
+  [[[NSThread currentThread] threadDictionary] removeObjectForKey:store];
 }
 
 // Language, at the level a value is formatted. What a culture's numbers look

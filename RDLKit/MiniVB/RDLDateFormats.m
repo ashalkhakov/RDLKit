@@ -3,6 +3,7 @@
 // .NET's date formats, the cultures and calendars a date is written in, the
 // digits a number is written with, and a value as a text box shows it.
 #import "RDLRuntimeLibrary.h"
+#import "RDLKeptCulture.h"
 
 // Ticks are .NET's hundred nanoseconds, the finest a date's fraction of a
 // second goes; f and F write at most seven of their digits.
@@ -164,22 +165,10 @@ static NSCalendar *RDLCalendarOfKind(RDLCalendar kind, NSLocale *locale, NSInteg
 // per time zone because the machine's calendar takes the zone that is default
 // when it is copied.
 + (instancetype)cultureForLocale:(NSLocale *)locale calendar:(RDLCalendar)kind {
-  if (locale == nil)
+  NSString *variant = [NSString stringWithFormat:@"%ld\x1f%@", (long)kind, [[NSTimeZone defaultTimeZone] name]];
+  return RDLKeptCulture(@"RDLDateCultures", locale, variant, ^id<NSCopying> {
     return [self builtForLocale:locale calendar:kind];
-  NSMutableDictionary *thread = [[NSThread currentThread] threadDictionary];
-  NSMutableDictionary<NSString *, RDLDateCulture *> *kept = thread[@"RDLDateCultures"];
-  if (kept == nil) {
-    kept = [NSMutableDictionary dictionary];
-    thread[@"RDLDateCultures"] = kept;
-  }
-  NSString *key = [NSString stringWithFormat:@"%@\x1f%ld\x1f%@", [locale localeIdentifier], (long)kind,
-                                             [[NSTimeZone defaultTimeZone] name]];
-  RDLDateCulture *c = kept[key];
-  if (c == nil) {
-    c = [self builtForLocale:locale calendar:kind];
-    kept[key] = c;
-  }
-  return [c copy];
+  });
 }
 
 - (id)copyWithZone:(NSZone *)zone {
@@ -617,6 +606,33 @@ NSString *RDLWithDigits(NSString *text, NSString *digits) {
 
 @implementation RDLTextFormatting
 @end
+
+id RDLKeptCulture(NSString *store, NSLocale *locale, NSString *variant, id<NSCopying> (^build)(void)) {
+  if (locale == nil)
+    return build();
+  // The auto-updating locale is the same object whatever the settings say; the
+  // current one is a new object once they change, so it is what is kept under.
+  if (locale == [NSLocale autoupdatingCurrentLocale])
+    locale = [NSLocale currentLocale];
+  BOOL machines = locale == [NSLocale currentLocale];
+  NSMutableDictionary *thread = [[NSThread currentThread] threadDictionary];
+  NSMutableDictionary<NSString *, NSArray *> *kept = thread[store];
+  if (kept == nil) {
+    kept = [NSMutableDictionary dictionary];
+    thread[store] = kept;
+  }
+  // Each entry is the locale it was made for and the culture. Under the
+  // machine's own key there is only ever its latest locale: one from before
+  // the settings changed is made again.
+  NSString *key = [NSString stringWithFormat:@"%@\x1f%@\x1f%@", machines ? @"machine" : @"named",
+                                             [locale localeIdentifier], variant];
+  NSArray *entry = kept[key];
+  if (entry == nil || (machines && entry[0] != locale)) {
+    entry = @[ locale, build() ];
+    kept[key] = entry;
+  }
+  return [entry[1] copy];
+}
 
 NSLocale *RDLLocaleForLanguage(NSString *language) {
   if ([language length] == 0)

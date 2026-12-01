@@ -180,12 +180,14 @@ NSLocale *RDLPOSIXLocale(void) {
 }
 
 // A formatter that reads `pattern` in the POSIX locale, made once and kept.
+// Only RDLDateInPOSIXPattern has it: set up differently by one caller, it
+// would read differently for the next under the same key.
 // Making a formatter, or giving one another pattern, sets ICU's formatter up
 // again, and a sort that read a date in each comparison did that tens of
 // thousands of times for a few hundred rows. Kept per thread, as a formatter
 // is not to be shared between threads, and per default time zone, which a
 // formatter takes when it is made.
-NSDateFormatter *RDLPOSIXDateFormatter(NSString *pattern, RDLDateReading reading) {
+static NSDateFormatter *RDLPOSIXDateFormatter(NSString *pattern, RDLDateReading reading) {
   NSMutableDictionary *thread = [[NSThread currentThread] threadDictionary];
   NSMutableDictionary<NSString *, NSDateFormatter *> *kept = thread[@"RDLPOSIXDateFormatters"];
   if (kept == nil) {
@@ -206,6 +208,10 @@ NSDateFormatter *RDLPOSIXDateFormatter(NSString *pattern, RDLDateReading reading
     kept[key] = f;
   }
   return f;
+}
+
+NSDate *RDLDateInPOSIXPattern(NSString *text, NSString *pattern, RDLDateReading reading) {
+  return [RDLPOSIXDateFormatter(pattern, reading) dateFromString:text];
 }
 
 static BOOL RDLIsNameCharacter(unichar c) {
@@ -386,18 +392,18 @@ NSDate *RDLDateLiteral(NSString *text) {
     if (hasTime) {
       for (NSString *tm in times) {
         NSString *pattern = [NSString stringWithFormat:@"%@ %@", datePattern, tm];
-        NSDate *found = [RDLPOSIXDateFormatter(pattern, strict) dateFromString:t];
+        NSDate *found = RDLDateInPOSIXPattern(t, pattern, strict);
         if (found)
           return found;
       }
     } else {
-      return [RDLPOSIXDateFormatter(datePattern, strict) dateFromString:t];
+      return RDLDateInPOSIXPattern(t, datePattern, strict);
     }
   }
   if (!hasTime)
     return nil;
   for (NSString *tm in times) {
-    NSDate *found = [RDLPOSIXDateFormatter(tm, strict) dateFromString:t];
+    NSDate *found = RDLDateInPOSIXPattern(t, tm, strict);
     if (found == nil)
       continue;
     NSCalendar *cal = [NSCalendar currentCalendar];

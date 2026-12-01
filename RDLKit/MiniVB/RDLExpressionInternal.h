@@ -21,14 +21,20 @@ RDLKIT_EXPORT BOOL RDLAsBoolObj(id v, BOOL *out);
 RDLKIT_EXPORT NSString *RDLStr(id v);
 RDLKIT_EXPORT RDLNumber *RDLSingle(float v);
 RDLKIT_EXPORT NSLocale *RDLPOSIXLocale(void);
-// How a date formatter from RDLPOSIXDateFormatter is set up: with the 10.4
-// behaviour, and strict (not lenient) as well.
+// How RDLDateInPOSIXPattern reads: with the 10.4 behaviour, and strict (not
+// lenient) as well.
 typedef NS_OPTIONS(NSUInteger, RDLDateReading) {
   RDLDateReadingPlain = 0,
   RDLDateReadingBehavior10_4 = 1 << 0,
   RDLDateReadingStrict = 1 << 1,
 };
-RDLKIT_EXPORT NSDateFormatter *RDLPOSIXDateFormatter(NSString *pattern, RDLDateReading reading);
+// `text` read as a date in `pattern` and the POSIX locale; nil when it is not
+// one. The formatter that reads it is made once a thread and kept, and is
+// never handed out, so nobody can set it up differently for the next reader.
+RDLKIT_EXPORT NSDate *RDLDateInPOSIXPattern(NSString *text, NSString *pattern, RDLDateReading reading);
+// How many things a per-thread store of worked-out values -- parsed
+// expressions, dates read from text -- keeps before it lets the least used go.
+static const NSUInteger kRDLKeptPerThread = 4096;
 RDLKIT_EXPORT NSDate *RDLDateLiteral(NSString *text);
 RDLKIT_EXPORT RDLExprNode *RDLParse(NSString *src);
 RDLKIT_EXPORT NSString *RDLPrint(RDLExprNode *a);
