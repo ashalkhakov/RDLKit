@@ -1320,6 +1320,63 @@ static NSTabView *_centerTabViewOf(id wc) {
     XCTFail(@"%@", @"the group the pane has picked out should open in the properties panel");
 }
 
+// A date is asked for with a date picker, not a field to type into: one that
+// may be null has a box, unticked while it has no value; ticked, or the date
+// changed, the parameter has the date, in the ISO form it reads back.
+- (void)testADateIsAskedForWithADatePicker {
+  RDLReport *report = [RDLReport emptyReportNamed:@"Dated"];
+  RDLParameter *from = [[RDLParameter alloc] init];
+  from.name = @"From";
+  from.prompt = @"From";
+  from.dataType = RDLParameterDataTypeDateTime;
+  from.nullable = YES;
+  [report.parameters addObject:from];
+  RDLParameter *due = [[RDLParameter alloc] init];
+  due.name = @"Due";
+  due.prompt = @"Due";
+  due.dataType = RDLParameterDataTypeDateTime;
+  due.defaultValue = [RDLValue literal:@"2026-03-01"];
+  [report.parameters addObject:due];
+  RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
+  RDLParameterPrompts *prompts = [[RDLParameterPrompts alloc] initWithFrame:NSMakeRect(0, 0, 400, 0) document:ctx.document];
+  [prompts reload];
+  NSMutableArray<NSDatePicker *> *pickers = [NSMutableArray array];
+  NSButton *box = nil;
+  BOOL typed = NO;
+  for (NSView *v in RDLEveryViewUnder(prompts)) {
+    if ([v isKindOfClass:[NSDatePicker class]])
+      [pickers addObject:(NSDatePicker *)v];
+    else if ([v isKindOfClass:[NSButton class]])
+      box = (NSButton *)v;
+    else if ([v isKindOfClass:[NSTextField class]] && [(NSTextField *)v isEditable])
+      typed = YES;
+  }
+  if ([pickers count] != 2 || typed)
+    XCTFail(@"each date should be a date picker, and nothing typed: %lu pickers, a field %d", (unsigned long)[pickers count], typed);
+  if (box == nil || [box state] != NSOffState || [pickers[0] isEnabled])
+    XCTFail(@"%@", @"the date that may be null and has none: its box unticked, its picker dimmed");
+  if ([pickers count] != 2 || box == nil)
+    return;
+  NSDateComponents *parts = [[NSCalendar currentCalendar] components:NSCalendarUnitYear | NSCalendarUnitMonth | NSCalendarUnitDay
+                                                            fromDate:[pickers[1] dateValue]];
+  if (parts.year != 2026 || parts.month != 3 || parts.day != 1)
+    XCTFail(@"the due date should show its default, 2026-03-01: %@", [pickers[1] dateValue]);
+  [box setState:NSOnState];
+  [box sendAction:[box action] to:[box target]];
+  NSDateComponents *day = [[NSDateComponents alloc] init];
+  day.year = 2026;
+  day.month = 1;
+  day.day = 15;
+  [pickers[0] setDateValue:[[NSCalendar currentCalendar] dateFromComponents:day]];
+  [pickers[0] sendAction:[pickers[0] action] to:[pickers[0] target]];
+  if (![pickers[0] isEnabled] || ![ctx.document.paramValues[@"From"] hasPrefix:@"2026-01-15"])
+    XCTFail(@"ticked and set: the parameter has the date, %@", ctx.document.paramValues[@"From"]);
+  [box setState:NSOffState];
+  [box sendAction:[box action] to:[box target]];
+  if ([ctx.document.paramValues[@"From"] length] != 0)
+    XCTFail(@"unticked: none, %@", ctx.document.paramValues[@"From"]);
+}
+
 // The preview: the report as it comes out, walked through page by page, with
 // what could not be read said rather than left to be puzzled over, and a print
 // operation that is paginated rather than one tall image.
