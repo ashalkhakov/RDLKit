@@ -19,6 +19,9 @@ static const CGFloat kPromptLeft = 10;
   NSMutableArray<NSButton *> *_choiceButtons;
   NSMutableArray<NSString *> *_choiceValues;
   NSMapTable<NSTextView *, NSNumber *> *_valueLists;
+  // A DateTime parameter's picker, by its tag; its box, where it may be null.
+  NSMutableDictionary<NSNumber *, NSDatePicker *> *_datePickers;
+  NSMutableDictionary<NSNumber *, NSButton *> *_dateBoxes;
 }
 
 - (instancetype)initWithFrame:(NSRect)frame document:(RDLDocument *)document {
@@ -53,6 +56,30 @@ static NSString *RDLParameterValueText(id value) {
     return [iso stringFromDate:value];
   }
   return value ? [RDLExpression formatValue:value format:nil language:nil] : @"";
+}
+
+// A DateTime parameter's text as a date: the ISO form the prompts write
+// (with or without its time), else nil.
+static NSDate *RDLParameterDateOfText(NSString *text) {
+  if ([text length] == 0)
+    return nil;
+  NSDateFormatter *iso = [[NSDateFormatter alloc] init];
+  iso.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+  for (NSString *format in @[ @"yyyy-MM-dd'T'HH:mm:ss", @"yyyy-MM-dd'T'HH:mm", @"yyyy-MM-dd" ]) {
+    iso.dateFormat = format;
+    NSDate *date = [iso dateFromString:text];
+    if (date)
+      return date;
+  }
+  return nil;
+}
+
+// Whether a date has a time of day other than midnight, here.
+static BOOL RDLParameterDateHasTime(NSDate *date) {
+  NSDateComponents *parts =
+      [[NSCalendar currentCalendar] components:NSCalendarUnitHour | NSCalendarUnitMinute | NSCalendarUnitSecond
+                                      fromDate:date];
+  return parts.hour || parts.minute || parts.second;
 }
 
 // Whether a parameter after the one at `index` reads its valid values or
@@ -113,6 +140,8 @@ static BOOL RDLLaterParameterReadsADataSet(NSArray<RDLParameter *> *parameters, 
   _choiceButtons = [NSMutableArray array];
   _choiceValues = [NSMutableArray array];
   _valueLists = [NSMapTable strongToStrongObjectsMapTable];
+  _datePickers = [NSMutableDictionary dictionary];
+  _dateBoxes = [NSMutableDictionary dictionary];
   for (NSView *v in [self.subviews copy])
     [v removeFromSuperview];
   RDLDocument *doc = _document;
@@ -163,6 +192,8 @@ static BOOL RDLLaterParameterReadsADataSet(NSArray<RDLParameter *> *parameters, 
       [pop setAction:@selector(paramChanged:)];
       [self addSubview:pop];
       y += 28;
+    } else if (p.dataType == RDLParameterDataTypeDateTime) {
+      y = [self addDateOf:p current:current tag:tag atX:x atY:y];
     } else {
       NSTextField *f = [[NSTextField alloc] initWithFrame:NSMakeRect(x, y, kPromptWidth, 22)];
       // The default as written: an expression shows its source, which is what
@@ -191,6 +222,70 @@ static BOOL RDLLaterParameterReadsADataSet(NSArray<RDLParameter *> *parameters, 
   [self setFrameSize:NSMakeSize(MAX(width, NSWidth(self.frame)), deepest)];
   _reloading = NO;
   return deepest;
+}
+
+// A date is asked for with a date picker, not typed: the day (and its time,
+// where the value has one), stepped or typed in the picker's own fields. One
+// that may be null has a box before it, ticked while it has a value: unticked,
+// the picker is dimmed and the parameter has none. Returns where the next
+// control goes.
+- (CGFloat)addDateOf:(RDLParameter *)p current:(NSString *)current tag:(NSInteger)tag atX:(CGFloat)x atY:(CGFloat)y {
+  NSDate *date = RDLParameterDateOfText(current);
+  CGFloat left = x;
+  if (p.nullable) {
+    NSButton *box = [[NSButton alloc] initWithFrame:NSMakeRect(x, y + 2, 20, 18)];
+    [box setButtonType:NSSwitchButton];
+    [box setTitle:@""];
+    [box setState:date ? NSOnState : NSOffState];
+    [box setToolTip:@"Given: ticked; none: not ticked"];
+    [box setTag:tag];
+    [box setTarget:self];
+    [box setAction:@selector(dateBoxClicked:)];
+    [self addSubview:box];
+    _dateBoxes[@(tag)] = box;
+    left += 22;
+  }
+  NSDatePicker *picker = [[NSDatePicker alloc] initWithFrame:NSMakeRect(left, y, kPromptWidth - (left - x), 22)];
+  [picker setDatePickerStyle:NSTextFieldAndStepperDatePickerStyle];
+  [picker setDatePickerElements:date && RDLParameterDateHasTime(date)
+                                    ? NSYearMonthDayDatePickerElementFlag | NSHourMinuteDatePickerElementFlag
+                                    : NSYearMonthDayDatePickerElementFlag];
+  [picker setDateValue:date ?: [NSDate date]];
+  [picker setEnabled:date != nil || !p.nullable];
+  [picker setTag:tag];
+  [picker setTarget:self];
+  [picker setAction:@selector(dateChanged:)];
+  [self addSubview:picker];
+  _datePickers[@(tag)] = picker;
+  return y + 28;
+}
+
+- (void)dateChanged:(NSDatePicker *)sender {
+  [self giveDateOf:[sender tag]];
+}
+
+- (void)dateBoxClicked:(NSButton *)sender {
+  NSDatePicker *picker = _datePickers[@([sender tag])];
+  [picker setEnabled:[sender state] == NSOnState];
+  [self giveDateOf:[sender tag]];
+}
+
+// The parameter of the tag given the picker's date, or none where its box is
+// not ticked.
+- (void)giveDateOf:(NSInteger)tag {
+  if (_reloading)
+    return;
+  NSArray *params = _document.report.parameters;
+  if (tag < 0 || tag >= (NSInteger)[params count])
+    return;
+  NSButton *box = _dateBoxes[@(tag)];
+  NSDatePicker *picker = _datePickers[@(tag)];
+  NSString *value = box && [box state] != NSOnState ? @"" : RDLParameterValueText([picker dateValue]);
+  _applying = YES;
+  [_document setParamValue:value forName:[params[tag] name]];
+  _applying = NO;
+  if (RDLLaterParameterReadsADataSet(params, tag))
+    [self rebuildSoon];
 }
 
 // A parameter of several values is asked for as a report server asks: a box to
