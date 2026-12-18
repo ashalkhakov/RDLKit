@@ -1466,8 +1466,10 @@ static NSViewController *RDLTakePage(NSTabViewItem *item, NSString *title) {
   dispatch_once(&once, ^{
     // RDLReportDesignerCommands.xib's menu: a submenu a group.
     NSNib *nib = [[NSNib alloc] initWithNibNamed:@"RDLReportDesignerCommands" bundle:RDLKitUIBundle()];
+    // An owner the XIB does not use: GNUstep will not load one without.
+    NSObject *owner = [[NSObject alloc] init];
     NSArray *objects = nil;
-    if (![nib instantiateWithOwner:nil topLevelObjects:&objects])
+    if (![nib instantiateWithOwner:owner topLevelObjects:&objects])
       objects = @[];
     NSMutableArray *built = [NSMutableArray array];
     for (id object in objects) {

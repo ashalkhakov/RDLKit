@@ -218,7 +218,6 @@ static CGFloat RDLPlaceRow(NSView *view, CGFloat y, CGFloat advance) {
   y += 26;
 
   NSTextField *field = [self rowFrom:_documentFieldPrototype atY:y];
-  [field setDelegate:[_documentFieldPrototype delegate]];
   [field setStringValue:document ?: @""];
   [field setTag:index];
   if ([inlineText length])
