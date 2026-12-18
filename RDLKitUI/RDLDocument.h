@@ -20,6 +20,8 @@
 
 @class RDLParameterValues;
 @class RDLDataBinder;
+@class RDLRenderEnvironment;
+@class RDLStringTable;
 
 @interface RDLDocument : NSDocument
 // Replacing the report wholesale (open, revert) is a load, not an edit: it
@@ -98,6 +100,20 @@
 // A binder for this document: documents beside its file, and remote ones as the
 // last reading of its data allowed. What previews and exports read images with.
 - (RDLDataBinder *)dataBinder;
+
+// Who the preview and an export are for: what User!Language answers, and the
+// language the report's text (stringTable) is read in. nil is this machine's.
+// A reader being tried out, like the parameter values: setting it is not a
+// document edit and does not dirty the file.
+@property (nonatomic, copy) NSString *previewLanguage;
+// The report's localized text, bound to the dataset it declares as Strings
+// (RDLStringTable). A host sets its own -- its bundle's table; unset, it is
+// the text kept beside the report's file (+[RDLStringTable
+// stringTableForReportAtURL:]), and nil when there is none.
+@property (nonatomic, strong) RDLStringTable *stringTable;
+// What every evaluation and render of this document is given: the reader's
+// language, the report's text and where its documents are read from.
+- (RDLRenderEnvironment *)renderEnvironment;
 
 
 // Whether reading this document's data may fetch remote (http/https)

@@ -2,6 +2,8 @@
 #import "RDLSubreportLoader.h"
 #import "RDLDataProvider.h"
 #import "RDLParser.h"
+#import "RDLLayoutEngine.h"
+#import "RDLStringTable.h"
 
 static NSError *RDLSubreportError(NSInteger code, NSString *message) {
   return [NSError errorWithDomain:@"RDLKit"
@@ -136,6 +138,12 @@ static NSError *RDLSubreportError(NSInteger code, NSString *message) {
     if (![_notes containsObject:line])
       [_notes addObject:line];
   }
+  // Its text, for the reader: its own where it keeps some, else the render's.
+  RDLStringTable *text = [RDLStringTable stringTableForReportAtURL:url] ?: _environment.stringTable;
+  NSError *textError = nil;
+  if (text != nil && ![text bindToReport:report language:_environment.userLanguage error:&textError])
+    [_notes addObject:[NSString stringWithFormat:@"%@: %@: %@", report.name, RDLStringTableDataSetName,
+                                                 textError.localizedDescription ?: @"could not bind"]];
   return report;
 }
 

@@ -6,6 +6,11 @@ static void RDLUsage(void) {
           "RDLDesigner generator — RDL + data + parameters → PDF or HTML\n"
           "usage: rdlgen report.rdl [-o out.pdf|out.html|out.rdl] [-f pdf|html|rdl]\n"
           "                [-p Name=Value] [-d DataSet=file.json] [--language en-US]\n"
+          "                [--strings dir [--strings-table Localizable]]\n"
+          "                the report's text: dir/<language>.lproj/<table>.strings,\n"
+          "                bound for --language to the dataset it declares as Strings;\n"
+          "                without it, <language>.lproj/<report>.strings (or Localizable.strings)\n"
+          "                beside the report\n"
           "                -p again with the same Name for a MultiValue parameter's next value;\n"
           "                -p Name:isnull=true for Nothing\n"
           "                [--allow-remote]   fetch http(s) documents a report points at\n"
@@ -27,6 +32,9 @@ int main(int argc, const char *argv[]) {
     // Who the report is being rendered for. A report that names its own
     // Language keeps it; one written as "=User!Language" follows this.
     NSString *userLanguage = nil;
+    // Where the report's localized text is, as an app keeps its own.
+    NSString *stringsPath = nil;
+    NSString *stringsTable = RDLStringTableDefaultName;
     // A report's own data sources name documents. Local ones are read without
     // asking; a remote one is not fetched unless the person running this says
     // so, because the report itself may have come from anywhere.
@@ -64,6 +72,10 @@ int main(int argc, const char *argv[]) {
         [binds addObject:[NSString stringWithUTF8String:argv[++i]]];
       } else if ([a isEqualToString:@"--language"] && i + 1 < argc) {
         userLanguage = [NSString stringWithUTF8String:argv[++i]];
+      } else if ([a isEqualToString:@"--strings"] && i + 1 < argc) {
+        stringsPath = [NSString stringWithUTF8String:argv[++i]];
+      } else if ([a isEqualToString:@"--strings-table"] && i + 1 < argc) {
+        stringsTable = [NSString stringWithUTF8String:argv[++i]];
       } else if ([a isEqualToString:@"--allow-remote"]) {
         allowRemote = YES;
       } else if ([a isEqualToString:@"--check"]) {
@@ -105,7 +117,13 @@ int main(int argc, const char *argv[]) {
       [loader loadSubreportsInReport:report error:NULL];
       for (NSString *note in loader.notes)
         fprintf(stderr, "subreport: %s\n", note.UTF8String);
-      NSArray<RDLDiagnostic *> *ds = [RDLChecker checkReport:report];
+      // Against the report's text, given or kept beside it.
+      RDLStringTable *text = stringsPath != nil
+                                 ? [RDLStringTable stringTableNamed:stringsTable
+                                                        inDirectory:[NSURL fileURLWithPath:stringsPath]
+                                                              error:NULL]
+                                 : [RDLStringTable stringTableForReportAtURL:[NSURL fileURLWithPath:rdlPath]];
+      NSArray<RDLDiagnostic *> *ds = [RDLChecker checkReport:report stringTable:text];
       NSUInteger errors = 0;
       for (RDLDiagnostic *d in ds) {
         printf("%s: %s\n", [rdlPath UTF8String], [[d oneLineDescription] UTF8String]);
@@ -166,11 +184,34 @@ int main(int argc, const char *argv[]) {
     for (NSString *note in binder.notes)
       fprintf(stderr, "data source: %s\n", note.UTF8String);
 
+    id<RDLBackend> backend = [RDLGenerator backendNamed:format];
+    if (backend == nil) {
+      fprintf(stderr, "unknown backend: %s (pdf or html)\n", format.UTF8String);
+      return 2;
+    }
+    RDLRenderEnvironment *environment = [[RDLRenderEnvironment alloc] init];
+    environment.userLanguage = userLanguage;
+    environment.documentBinder = binder;
+    if (stringsPath != nil) {
+      environment.stringTable = [RDLStringTable stringTableNamed:stringsTable
+                                                     inDirectory:[NSURL fileURLWithPath:stringsPath]
+                                                           error:&err];
+      if (environment.stringTable == nil) {
+        fprintf(stderr, "strings: %s\n", err.localizedDescription.UTF8String);
+        return 1;
+      }
+    } else {
+      // The text kept beside the report, as the designer's preview finds it.
+      environment.stringTable = [RDLStringTable stringTableForReportAtURL:[NSURL fileURLWithPath:rdlPath]];
+    }
+    environment.renderFormat = [RDLGenerator renderFormatForBackend:backend];
     // The reports this one shows inside itself, found beside it, each with its
     // own data -- under the same policy about what may be fetched.
     RDLSubreportLoader *subreports = [[RDLSubreportLoader alloc]
         initWithBaseURL:[[NSURL fileURLWithPath:rdlPath] URLByDeletingLastPathComponent]];
     subreports.binder = binder;
+    // Each with its own text, or this render's, for the same reader.
+    subreports.environment = environment;
     [subreports loadSubreportsInReport:report error:NULL];
     for (NSString *note in subreports.notes)
       fprintf(stderr, "subreport: %s\n", note.UTF8String);
@@ -188,15 +229,6 @@ int main(int argc, const char *argv[]) {
       }
       [RDLGenerator bindJSONString:json toDataSet:name inReport:report error:&err];
     }
-    id<RDLBackend> backend = [RDLGenerator backendNamed:format];
-    if (backend == nil) {
-      fprintf(stderr, "unknown backend: %s (pdf or html)\n", format.UTF8String);
-      return 2;
-    }
-    RDLRenderEnvironment *environment = [[RDLRenderEnvironment alloc] init];
-    environment.userLanguage = userLanguage;
-    environment.documentBinder = binder;
-    environment.renderFormat = [RDLGenerator renderFormatForBackend:backend];
     // As a report server does, nothing is rendered with a parameter it would
     // refuse: missing, of the wrong type, not a valid value, or not asked for.
     // The data sources that read the parameters, evaluated with them before

@@ -10,6 +10,8 @@
 @property (nonatomic, copy) NSArray<RDLLaidOutPage *> *pages;
 // Where the report's external images are read from; see RDLRenderEnvironment.
 @property (nonatomic, strong) RDLDataBinder *documentBinder;
+// Who it is laid out for: what User!Language answers; nil is this machine's.
+@property (nonatomic, copy) NSString *userLanguage;
 - (void)applyPages:(NSArray<RDLLaidOutPage *> *)pages;
 - (void)reloadLayout;
 - (NSData *)PDFData;

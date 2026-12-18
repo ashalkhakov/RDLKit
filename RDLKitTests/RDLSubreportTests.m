@@ -178,6 +178,62 @@ withIntermediateDirectories:YES
   return out;
 }
 
+#pragma mark - Localized text
+
+// A subreport that declares its own Strings dataset reads its text for the
+// reader the render is for: the text kept beside its own file when it has
+// some -- what it reads when opened on its own -- else the render's.
+- (void)testASubreportReadsItsTextForTheReader {
+  [self write:@"<?xml version=\"1.0\"?>"
+              @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2010/01/reportdefinition\">"
+              @"<DataSources><DataSource Name=\"Text\"><ConnectionProperties><DataProvider>JSON</DataProvider>"
+              @"  <ConnectString>jsondata=[]</ConnectString></ConnectionProperties></DataSource></DataSources>"
+              @"<DataSets><DataSet Name=\"Strings\"><Query><DataSourceName>Text</DataSourceName>"
+              @"  <CommandText>$[*]</CommandText></Query>"
+              @"  <Fields><Field Name=\"Key\"><DataField>Key</DataField></Field>"
+              @"          <Field Name=\"Value\"><DataField>Value</DataField></Field></Fields></DataSet></DataSets>"
+              @"<Body><Height>0.3in</Height><ReportItems>"
+              @"  <Textbox Name=\"NoteTitle\"><Top>0in</Top><Left>0in</Left><Width>2in</Width><Height>0.25in</Height>"
+              @"    <Paragraphs><Paragraph><TextRuns><TextRun>"
+              @"      <Value>=Lookup(\"Title\", Fields!Key.Value, Fields!Value.Value, \"Strings\")</Value>"
+              @"    </TextRun></TextRuns></Paragraph></Paragraphs></Textbox>"
+              @"</ReportItems></Body><Width>2in</Width>"
+              @"<Page><PageHeight>11in</PageHeight><PageWidth>8.5in</PageWidth></Page></Report>"
+             as:@"Notes.rdl"];
+  NSString *path = [self write:@"<?xml version=\"1.0\"?>"
+                               @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2010/01/reportdefinition\">"
+                               @"<Body><Height>1in</Height><ReportItems>"
+                               @"  <Subreport Name=\"NotesHere\"><Top>0in</Top><Left>0in</Left><Width>2in</Width>"
+                               @"    <Height>0.3in</Height><ReportName>Notes</ReportName></Subreport>"
+                               @"</ReportItems></Body><Width>4in</Width>"
+                               @"<Page><PageHeight>11in</PageHeight><PageWidth>8.5in</PageWidth></Page></Report>"
+                              as:@"Main.rdl"];
+  NSURL *base = [[NSURL fileURLWithPath:path] URLByDeletingLastPathComponent];
+  RDLReport *report = [RDLParser reportFromXMLString:[NSString stringWithContentsOfFile:path
+                                                                              encoding:NSUTF8StringEncoding
+                                                                                 error:NULL]
+                                               error:NULL];
+  RDLRenderEnvironment *environment = [[RDLRenderEnvironment alloc] init];
+  environment.userLanguage = @"fr-FR";
+  environment.stringTable = [[RDLStringTable alloc]
+      initWithStringsByLocalization:@{ @"en" : @{ @"Title" : @"Notes" }, @"fr" : @{ @"Title" : @"Remarques" } }
+                developmentLanguage:nil];
+  NSArray<NSString *> * (^shown)(void) = ^NSArray<NSString *> *(void) {
+    RDLSubreportLoader *loader = [[RDLSubreportLoader alloc] initWithBaseURL:base];
+    loader.environment = environment;
+    [loader loadSubreportsInReport:report error:NULL];
+    return [self textOfPages:[RDLGenerator pagesForReport:report parameters:@{} environment:environment]];
+  };
+  NSArray<NSString *> *fromTheRender = shown();
+  if (![fromTheRender containsObject:@"Remarques"])
+    XCTFail(@"%@", [NSString stringWithFormat:@"with no text of its own, the render's, in French: %@", fromTheRender]);
+
+  [self write:@"\"Title\" = \"Notes à part\";\n" as:@"fr.lproj/Notes.strings"];
+  NSArray<NSString *> *itsOwn = shown();
+  if (![itsOwn containsObject:@"Notes à part"])
+    XCTFail(@"%@", [NSString stringWithFormat:@"with text beside it, its own: %@", itsOwn]);
+}
+
 #pragma mark - The element
 
 - (void)testASubreportRoundTripsThroughTheWriter {

@@ -79,7 +79,7 @@ static NSArray<RDLDiagnostic *> *RDLWorstFirst(NSArray<RDLDiagnostic *> *found) 
 - (void)check {
   [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(check) object:nil];
   RDLReport *report = _context.report;
-  [self showProblems:report ? RDLWorstFirst([RDLChecker checkReport:report]) : @[]];
+  [self showProblems:report ? RDLWorstFirst([RDLChecker checkReport:report stringTable:[_context.document stringTable]]) : @[]];
 }
 
 - (void)showProblems:(NSArray<RDLDiagnostic *> *)problems {

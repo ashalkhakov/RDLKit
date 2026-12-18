@@ -143,6 +143,8 @@ static const CGFloat kRowGap = 8;
     y += asked + kRowGap;
   }
 
+  y = [self addReaderRowsAtY:y + kRowGap];
+
   y += kRowGap;
   [_stack addSubview:[self label:@"Data" at:NSMakeRect(kRowLeft, y, kRowWidth, 16) bold:YES]];
   y += 18;
@@ -170,6 +172,30 @@ static const CGFloat kRowGap = 8;
   [_stack setFrameSize:NSMakeSize(kRowWidth + 2 * kRowLeft, y + kRowGap)];
   [_scroll setDocumentView:_stack];
   [_headingLabel setStringValue:@"What this report needs before it can be rendered."];
+}
+
+// Who the report is for: the language User!Language answers, and the one its
+// text is read in -- offered the languages that text is kept in, and saying
+// where it was found, so a report that reads no text of its own says so.
+- (CGFloat)addReaderRowsAtY:(CGFloat)y {
+  RDLDocument *document = _context.document;
+  RDLStringTable *text = [document stringTable];
+  [_stack addSubview:[self label:@"Reader" at:NSMakeRect(kRowLeft, y, kRowWidth, 16) bold:YES]];
+  y += 20;
+  [_stack addSubview:[self label:@"Language" at:NSMakeRect(kRowLeft, y + 4, 80, 14) bold:NO]];
+  _languageBox = [[NSComboBox alloc] initWithFrame:NSMakeRect(kRowLeft + 84, y, 160, 24)];
+  [_languageBox setCompletes:YES];
+  [_languageBox addItemsWithObjectValues:text.localizations ?: @[]];
+  [_languageBox setStringValue:document.previewLanguage ?: @""];
+  [[_languageBox cell] setPlaceholderString:[NSString stringWithFormat:@"this Mac's (%@)", RDLHostLanguage()]];
+  [_stack addSubview:_languageBox];
+  y += 28;
+  NSString *where = text == nil
+                        ? @"No localized text: no Strings beside the report."
+                        : [NSString stringWithFormat:@"Text in %@ (the report's Strings dataset).",
+                                                     [text.localizations componentsJoinedByString:@", "]];
+  [_stack addSubview:[self label:where at:NSMakeRect(kRowLeft, y, kRowWidth, 14) bold:NO]];
+  return y + 20;
 }
 
 // One data source: what it is called and reads with, the file it reads, and a
@@ -340,6 +366,8 @@ static const CGFloat kRowGap = 8;
 }
 
 - (BOOL)apply {
+  _context.document.previewLanguage = [[_languageBox stringValue]
+      stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
   BOOL any = NO;
   [_context.editor beginGroup:@"Data Documents"];
   for (NSUInteger i = 0; i < [_sources count] && i < [_documentFields count]; i++) {

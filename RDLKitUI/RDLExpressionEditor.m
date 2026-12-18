@@ -61,6 +61,9 @@
     [categories addObject:[RDLFunctionCategory categoryNamed:@"Variables" containing:variables]];
   if ([code count])
     [categories addObject:[RDLFunctionCategory categoryNamed:@"Code" containing:code]];
+  NSArray<RDLFunctionInfo *> *text = [self localizedTextEntries];
+  if ([text count])
+    [categories addObject:[RDLFunctionCategory categoryNamed:@"Localized Text" containing:text]];
   [categories addObjectsFromArray:[RDLExpressionCatalog categories]];
   _categories = [categories copy];
 }
@@ -109,6 +112,28 @@ static RDLFunctionInfo *RDLEntry(NSString *name, NSString *summary) {
     if ([p.name length])
       [out addObject:RDLEntry([NSString stringWithFormat:@"Parameters!%@.Value", p.name],
                               [NSString stringWithFormat:@"The %@ parameter.", p.name])];
+  return out;
+}
+
+// The report's localized text: a key of its Strings dataset, looked up for
+// the reader -- shown with its text as the data last read gives it, in the
+// language the preview is for.
+- (NSArray<RDLFunctionInfo *> *)localizedTextEntries {
+  RDLDataSet *strings = [_report dataSetNamed:RDLStringTableDataSetName];
+  NSMutableArray<RDLFunctionInfo *> *out = [NSMutableArray array];
+  for (id row in strings.rows) {
+    NSString *key = [row isKindOfClass:[NSDictionary class]] ? row[RDLStringTableKeyField] : nil;
+    if (![key isKindOfClass:[NSString class]] || [key length] == 0)
+      continue;
+    NSString *text = row[RDLStringTableValueField];
+    NSString *literal = [key stringByReplacingOccurrencesOfString:@"\"" withString:@"\"\""];
+    // Listed by its key, with its text; what goes in is the lookup.
+    RDLFunctionInfo *f = RDLEntry(key, [text isKindOfClass:[NSString class]] ? text : @"");
+    f.insertion = [NSString stringWithFormat:@"Lookup(\"%@\", Fields!%@.Value, Fields!%@.Value, \"%@\")", literal,
+                                             RDLStringTableKeyField, RDLStringTableValueField, RDLStringTableDataSetName];
+    f.signature = f.insertion;
+    [out addObject:f];
+  }
   return out;
 }
 

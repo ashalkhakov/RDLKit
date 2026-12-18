@@ -42,7 +42,8 @@ RDLKit_HEADER_FILES = \
   RDLBorderPainter.h \
   RDLLinePainter.h \
   RDLParameterValues.h \
-  RDLDataEvaluation.h
+  RDLDataEvaluation.h \
+  RDLStringTable.h
 RDLKit_OBJC_FILES = \
   RDLReport.m \
   RDLParser.m \
@@ -94,7 +95,8 @@ RDLKit_OBJC_FILES = \
   MiniVB/RDLExpressionParser.m \
   RDLParameterValues.m \
   MiniVB/RDLNumber.m \
-  RDLDataEvaluation.m
+  RDLDataEvaluation.m \
+  RDLStringTable.m
 
 # The app, instrumented. "corrupted double-linked list" is reported by whatever
 # allocation happens to notice, long after the write that did the damage, so it

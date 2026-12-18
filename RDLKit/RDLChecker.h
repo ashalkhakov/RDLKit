@@ -1,5 +1,6 @@
 #import <Foundation/Foundation.h>
 #import "RDLReport.h"
+@class RDLStringTable;
 
 // Static checking of a report, without running it.
 //
@@ -33,7 +34,7 @@ typedef NS_ENUM(NSInteger, RDLDiagnosticSeverity) {
 // The expression the complaint is about, as it was written.
 @property (nonatomic, copy) NSString *source;
 // "unknown-field", "unknown-function", "arity", "type", "scope", "syntax",
-// "no-data-source", so a caller can filter or suppress by kind rather than by
+// "no-data-source", "missing-text", so a caller can filter or suppress by kind rather than by
 // message text.
 @property (nonatomic, copy) NSString *rule;
 - (NSString *)oneLineDescription;
@@ -43,6 +44,10 @@ typedef NS_ENUM(NSInteger, RDLDiagnosticSeverity) {
 // Every problem found, in report order. An empty array means nothing was
 // found, which is not the same as the report being correct.
 + (NSArray<RDLDiagnostic *> *)checkReport:(RDLReport *)report;
+// The same, with the report's localized text: a Lookup into the Strings
+// dataset by a key the text does not have, in its development language, is a
+// warning ("missing-text").
++ (NSArray<RDLDiagnostic *> *)checkReport:(RDLReport *)report stringTable:(RDLStringTable *)stringTable;
 // One expression, as it would be checked in the body of `report` reading the
 // dataset named -- or, naming none, the report's only dataset if it has one.
 // What an editor asks while the expression is being written. A literal has

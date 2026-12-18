@@ -634,4 +634,86 @@
     XCTFail(@"%@", [NSString stringWithFormat:@"query parameters should follow the query string: %@", web]);
 }
 
+#pragma mark - Localized text
+
+// A folder laid out as an app's Resources: <language>.lproj/<table>.strings.
+- (NSURL *)stringsFolder:(NSDictionary<NSString *, NSString *> *)filesByLocalization table:(NSString *)table {
+  NSString *folder = [NSTemporaryDirectory() stringByAppendingPathComponent:[[NSUUID UUID] UUIDString]];
+  for (NSString *localization in filesByLocalization) {
+    NSString *lproj = [folder stringByAppendingPathComponent:[localization stringByAppendingPathExtension:@"lproj"]];
+    [[NSFileManager defaultManager] createDirectoryAtPath:lproj withIntermediateDirectories:YES attributes:nil error:NULL];
+    [filesByLocalization[localization] writeToFile:[lproj stringByAppendingPathComponent:[table stringByAppendingPathExtension:@"strings"]]
+                                        atomically:YES
+                                          encoding:NSUTF8StringEncoding
+                                             error:NULL];
+  }
+  return [NSURL fileURLWithPath:folder isDirectory:YES];
+}
+
+- (void)testAStringTableFallsBackKeyByKey {
+  NSURL *folder = [self stringsFolder:@{
+    @"en" : @"\"Title\" = \"Invoice\";\n\"Total\" = \"Total\";\n\"Due\" = \"Due\";\n",
+    @"fr" : @"/* French */\n\"Title\" = \"Facture\";\n\"Total\" = \"Total TTC\";\n",
+    @"fr_CA" : @"\"Title\" = \"Facture (Canada)\";\n",
+  } table:@"Report"];
+  NSError *err = nil;
+  RDLStringTable *table = [RDLStringTable stringTableNamed:@"Report" inDirectory:folder error:&err];
+  if (table == nil) {
+    XCTFail(@"%@", [NSString stringWithFormat:@"the table should load: %@", err]);
+    return;
+  }
+  NSDictionary *canada = [table stringsForLanguage:@"fr-CA"];
+  if (![canada isEqual:(@{ @"Title" : @"Facture (Canada)", @"Total" : @"Total TTC", @"Due" : @"Due" })])
+    XCTFail(@"%@", [NSString stringWithFormat:@"fr-CA, then fr, then en, key by key: %@", canada]);
+  if (![[table stringForKey:@"Title" language:@"fr-BE"] isEqualToString:@"Facture"])
+    XCTFail(@"%@", @"fr-BE has no table of its own and should read fr's");
+  if (![[table stringForKey:@"Title" language:@"de-DE"] isEqualToString:@"Invoice"])
+    XCTFail(@"%@", @"a language with no table should read the development language's");
+  if (![[table stringForKey:@"Title" language:nil] isEqualToString:@"Invoice"])
+    XCTFail(@"%@", @"no language should read the development language's");
+  if ([table stringForKey:@"Nowhere" language:@"fr"] != nil)
+    XCTFail(@"%@", @"a key no table has should be nil");
+  NSArray *rows = [table rowsForLanguage:@"fr"];
+  if (![rows isEqual:(@[
+        @{ @"Key" : @"Due", @"Value" : @"Due" }, @{ @"Key" : @"Title", @"Value" : @"Facture" },
+        @{ @"Key" : @"Total", @"Value" : @"Total TTC" }
+      ])])
+    XCTFail(@"%@", [NSString stringWithFormat:@"the dataset's rows, by key: %@", rows]);
+  if ([RDLStringTable stringTableNamed:@"Missing" inDirectory:folder error:&err] != nil || err == nil)
+    XCTFail(@"%@", @"a table no localization has should be an error");
+}
+
+- (void)testAReportReadsItsTextForTheReader {
+  NSURL *folder = [self stringsFolder:@{
+    @"en" : @"\"Title\" = \"Invoice\";\n",
+    @"fr" : @"\"Title\" = \"Facture\";\n",
+  } table:@"Localizable"];
+  RDLReport *report = [RDLReport emptyReportNamed:@"Localized"];
+  RDLDataSet *strings = [self dataSetNamed:RDLStringTableDataSetName query:nil source:@"Text"];
+  [strings setFieldNames:@[ RDLStringTableKeyField, RDLStringTableValueField ]];
+  [report.dataSets addObject:strings];
+  RDLTextbox *title = [[RDLTextbox alloc] init];
+  title.name = @"Title";
+  title.value = @"=Lookup(\"Title\", Fields!Key.Value, Fields!Value.Value, \"Strings\")";
+  title.width = 3;
+  title.height = 0.3;
+  [report.body.items addObject:title];
+
+  NSString * (^titleFor)(NSString *) = ^NSString *(NSString *language) {
+    RDLRenderEnvironment *environment = [[RDLRenderEnvironment alloc] init];
+    environment.userLanguage = language;
+    environment.stringTable = [RDLStringTable stringTableNamed:@"Localizable" inDirectory:folder error:NULL];
+    RDLDataEvaluation *evaluation = [[RDLDataEvaluation alloc] initWithReport:report binder:nil];
+    [evaluation evaluateWithParameters:@{} environment:environment];
+    for (RDLLaidOutPage *page in [RDLGenerator pagesForReport:report parameters:@{} environment:environment])
+      for (RDLLaidOutItem *item in page.items)
+        if ([item.name isEqualToString:@"Title"])
+          return [item isKindOfClass:[RDLLaidOutTextbox class]] ? [(RDLLaidOutTextbox *)item text] : nil;
+    return nil;
+  };
+  NSString *french = titleFor(@"fr-FR"), *english = titleFor(@"en-US");
+  if (![french isEqualToString:@"Facture"] || ![english isEqualToString:@"Invoice"])
+    XCTFail(@"%@", [NSString stringWithFormat:@"the title should follow the reader: fr-FR %@, en-US %@", french, english]);
+}
+
 @end

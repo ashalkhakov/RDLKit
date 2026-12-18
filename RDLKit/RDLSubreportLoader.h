@@ -3,6 +3,7 @@
 #import "RDLReport.h"
 
 @class RDLDataBinder;
+@class RDLRenderEnvironment;
 
 // Finds the report definitions a report's Subreports name, and loads them.
 //
@@ -27,6 +28,12 @@
 // same folder, unless a host supplies one -- which is how a host that allows
 // remote documents says so.
 @property (nonatomic, strong) RDLDataBinder *binder;
+// Who the render is for. A definition that declares a Strings dataset is
+// given its text for this reader as it is loaded: the text kept beside its
+// own file (+[RDLStringTable stringTableForReportAtURL:]), which is what it
+// reads when opened on its own, else the environment's stringTable. nil reads
+// only its own, for this machine's language.
+@property (nonatomic, strong) RDLRenderEnvironment *environment;
 // How long a chain of subreports may be. A report that reaches itself is a
 // cycle at any depth and is stopped by identity, not by this; this is for the
 // honest chain that is simply too long to be meant.
