@@ -251,7 +251,7 @@ repository whose `.github/pins.env` says `RDLKIT_VERSION=<version>`:
 
 | Platform | Archive | What is in it | Compile and link |
 | --- | --- | --- | --- |
-| macOS | `rdlkit-<version>-apple.zip`, unpacked into `.deps/` | `RDLKit.xcframework`, `RDLKitUI.xcframework` (arm64 and x86_64) | add them to the Xcode project, or `-F .deps/RDLKit.xcframework/macos-arm64_x86_64 -F .deps/RDLKitUI.xcframework/macos-arm64_x86_64 -framework RDLKitUI -framework RDLKit`; embed both |
+| macOS | `rdlkit-<version>-apple.zip`, unpacked into `.deps/` | `RDLKit.xcframework`, `RDLKitUI.xcframework` (arm64 and x86_64), and `bin/rdlgen` (universal; finds `RDLKit.framework` in the zip beside it) | add them to the Xcode project, or `-F .deps/RDLKit.xcframework/macos-arm64_x86_64 -F .deps/RDLKitUI.xcframework/macos-arm64_x86_64 -framework RDLKitUI -framework RDLKit`; embed both |
 | GNUstep | `rdlkit-<version>-ubuntu22.04-<arch>.tar.xz` (x86_64, aarch64), unpacked at `/` | `libRDLKit`, `libRDLKitUI`, their headers in `Library/Headers/RDLKit` and `…/RDLKitUI`, `RDLKitUI`'s XIBs in `Library/Libraries/RDLKitUI/Versions/0/Resources`, and `rdlgen`, `RDLDesigner` | `-lRDLKitUI -lRDLKit` (gnustep-make: `xxx_GUI_LIBS += -lRDLKitUI -lRDLKit`; the headers are on GNUstep's header path) |
 
 On both, `#import <RDLKit/RDLKit.h>` and `#import <RDLKitUI/RDLKitUI.h>`.

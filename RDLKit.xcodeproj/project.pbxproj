@@ -2235,6 +2235,7 @@
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path",
+					"@executable_path/../RDLKit.xcframework/macos-arm64_x86_64",
 				);
 				MARKETING_VERSION = 0.0.0;
 				OTHER_CFLAGS = (
@@ -2452,6 +2453,7 @@
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path",
+					"@executable_path/../RDLKit.xcframework/macos-arm64_x86_64",
 				);
 				MARKETING_VERSION = 0.0.0;
 				OTHER_CFLAGS = (

@@ -5,7 +5,8 @@
 # rendered to PDF and HTML) and the example host, Examples/ReportHost (the
 # viewer and the designer embedded, --self-test).
 #
-#   Scripts/installcheck.sh apple   <DESTDIR>   DESTDIR/RDLKit.xcframework, RDLKitUI.xcframework
+#   Scripts/installcheck.sh apple   <DESTDIR>   DESTDIR/RDLKit.xcframework, RDLKitUI.xcframework,
+#                                               bin/rdlgen
 #   Scripts/installcheck.sh gnustep <DESTDIR>   DESTDIR/opt/gnustep/...: libRDLKit, libRDLKitUI,
 #                                               their headers, RDLKitUI's XIBs
 #
@@ -49,6 +50,17 @@ apple)
   # shellcheck disable=SC2086
   clang -fobjc-arc $flags -framework RDLKitUI -framework RDLKit -framework AppKit \
     "$root/Examples/ReportHost/ReportHost.m" -o "$out/ReportHost"
+  # bin/rdlgen, universal, run where a build that pins RDLKit unpacks the
+  # zip (.deps/, the XCFrameworks beside bin/): it finds RDLKit.framework
+  # by its runpath alone.
+  [ -x "$destdir/bin/rdlgen" ] || fail "no bin/rdlgen in $destdir"
+  archs=$(lipo -archs "$destdir/bin/rdlgen")
+  for arch in arm64 x86_64; do
+    case " $archs " in *" $arch "*) ;; *) fail "bin/rdlgen is $archs, not arm64 and x86_64";; esac
+  done
+  mkdir "$out/deps"
+  cp -R "$destdir"/RDLKit.xcframework "$destdir"/bin "$out/deps/"
+  (cd "$root" && env -u DYLD_FRAMEWORK_PATH -u DYLD_LIBRARY_PATH Scripts/rdlgen-smoke.sh "$out/deps/bin/rdlgen")
   run=""
   ;;
 gnustep)
