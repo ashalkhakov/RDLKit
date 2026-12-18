@@ -60,16 +60,12 @@
     expr = [(RDLValue *)held expression];
   else if ([held isKindOfClass:[RDLExpr class]])
     expr = held;
-  else if ([held isKindOfClass:[NSString class]])
-    expr = [RDLExpr expressionWithSource:held];
   NSString *renamed = [expr sourceRenamingReferenceIn:@"ReportItems" from:name to:newName];
   if (renamed == nil)
     return nil;
   if ([held isKindOfClass:[RDLValue class]])
     return [RDLValue valueWithSource:renamed];
-  if ([held isKindOfClass:[RDLExpr class]])
-    return [RDLExpr expressionWithSource:renamed];
-  return renamed;
+  return [RDLExpr expressionWithSource:renamed];
 }
 
 @end
@@ -85,15 +81,6 @@ static BOOL RDLKeyIsNotWalked(id owner, NSString *key) {
   return ([owner isKindOfClass:[RDLSubreport class]] && [key isEqualToString:@"definition"]) ||
          ([owner isKindOfClass:[RDLDataSet class]] && [key isEqualToString:@"rows"]) ||
          ([owner isKindOfClass:[RDLReport class]] && [key isEqualToString:@"codeModule"]);
-}
-
-// Text that is an expression when it begins with "=": the values that are not
-// RDLValues, because a text box and a run build theirs from paragraphs.
-static BOOL RDLKeyHoldsSourceText(id owner, NSString *key) {
-  if (![key isEqualToString:@"value"])
-    return NO;
-  return [owner isKindOfClass:[RDLTextbox class]] || [owner isKindOfClass:[RDLTextRun class]] ||
-         [owner isKindOfClass:[RDLImage class]];
 }
 
 // One of the kit's own model classes, as opposed to Foundation's.
@@ -172,8 +159,6 @@ static BOOL RDLIsExpressionValue(id value) {
   } else if ([held isKindOfClass:[NSString class]]) {
     if ([key isEqualToString:@"toggleItem"] && [(NSString *)held length])
       [self add:RDLReferenceSiteKindToggleItem owner:owner key:key index:-1 entry:nil];
-    else if (RDLKeyHoldsSourceText(owner, key) && [RDLExpr isExpressionSource:held])
-      [self add:RDLReferenceSiteKindExpression owner:owner key:key index:-1 entry:nil];
   } else if ([held isKindOfClass:[NSArray class]] || [held isKindOfClass:[NSDictionary class]]) {
     [self collection:held owner:owner key:key];
   } else if (RDLIsModelObject(held)) {

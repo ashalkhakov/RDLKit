@@ -69,8 +69,8 @@ static RDLTextAlign RDLAlignName(NSDictionary *attrs) {
 }
 
 @interface RDLRichTextResult ()
-@property (nonatomic, copy) NSString *text;
-@property (nonatomic, strong) NSMutableArray *paragraphs;
+@property (nonatomic, strong) RDLValue *value;
+@property (nonatomic, strong) NSMutableArray<RDLParagraph *> *paragraphs;
 @end
 @implementation RDLRichTextResult
 @end
@@ -82,7 +82,7 @@ BOOL RDLTextboxHoldsRichText(RDLTextbox *box) {
     for (RDLTextRun *run in paragraph.runs)
       // An expression is the one a plain field cannot show at all; a run with
       // a style of its own is the one it cannot keep.
-      if ([RDLExpr isExpressionSource:run.value] || run.style != nil)
+      if (run.value.isExpression || run.style != nil)
         return YES;
   return NO;
 }
@@ -122,7 +122,7 @@ BOOL RDLTextboxHoldsRichText(RDLTextbox *box) {
   NSString *flat = nil;
   BOOL rich = [self convert:text forItem:item paragraphs:&paragraphs flattened:&flat];
   RDLRichTextResult *r = [[RDLRichTextResult alloc] init];
-  r.text = flat;
+  r.value = rich ? nil : [RDLValue valueWithSource:flat];
   r.paragraphs = rich ? paragraphs : nil;
   return r;
 }
@@ -134,12 +134,12 @@ BOOL RDLTextboxHoldsRichText(RDLTextbox *box) {
     // to arrive in the editor as one, or the first thing the editor does is
     // turn it into literal text that happens to begin with "=".
     NSMutableAttributedString *plain =
-        [[RDLTextAttributes attributedStringForText:item.value ?: @""
+        [[RDLTextAttributes attributedStringForText:item.value.source ?: @""
                                               style:item.style
                                               scale:1.0] mutableCopy];
-    if ([RDLExpr isExpressionSource:item.value] && [plain length])
+    if (item.value.isExpression && [plain length])
       [plain addAttribute:RDLExpressionRunAttributeName
-                    value:item.value
+                    value:item.value.source
                     range:NSMakeRange(0, [plain length])];
     return plain;
   }
@@ -162,10 +162,10 @@ BOOL RDLTextboxHoldsRichText(RDLTextbox *box) {
     if ([marker length])
       at += [marker length] + 1;  // the list marker and its tab
     for (RDLTextRun *run in para.runs) {
-      NSUInteger length = [run.value length];
-      if (length && [RDLExpr isExpressionSource:run.value] && at + length <= [out length])
+      NSUInteger length = [run.value.source length];
+      if (length && run.value.isExpression && at + length <= [out length])
         [out addAttribute:RDLExpressionRunAttributeName
-                    value:run.value
+                    value:run.value.source
                     range:NSMakeRange(at, length)];
       if (length && [run hasOwnProperties] && at + length <= [out length]) {
         RDLTextRun *extras = [[RDLTextRun alloc] init];
@@ -208,7 +208,7 @@ BOOL RDLTextboxHoldsRichText(RDLTextbox *box) {
 
 + (void)applyAttributedString:(NSAttributedString *)text toItem:(RDLTextbox *)item {
   RDLRichTextResult *r = [self resultForAttributedString:text item:item];
-  item.value = r.text;
+  item.value = r.value;
   item.paragraphs = r.paragraphs;
 }
 
@@ -223,6 +223,7 @@ BOOL RDLTextboxHoldsRichText(RDLTextbox *box) {
   NSMutableArray *paragraphs = [NSMutableArray array];
   NSMutableArray *flat = [NSMutableArray array];
   BOOL rich = NO;
+  BOOL holdsExpression = NO;
   NSUInteger paraStart = 0;
   NSUInteger len = [plain length];
   while (paraStart <= len) {
@@ -265,19 +266,22 @@ BOOL RDLTextboxHoldsRichText(RDLTextbox *box) {
       // but the mark is what says it was meant as one rather than as a literal
       // that happens to begin with "=".
       NSString *expression = attrs[RDLExpressionRunAttributeName];
-      run.value = [expression length] ? expression : [plain substringWithRange:runRange];
+      NSString *written = [expression length] ? expression : [plain substringWithRange:runRange];
       // A list marker is drawn, not typed: leave it out, and keep only what was
       // typed after it if the editor carried the marker's attributes onward.
       NSString *marker = attrs[RDLListMarkerAttributeName];
       if ([marker length] && ![expression length]) {
-        NSString *typed = [run.value hasPrefix:marker] ? [run.value substringFromIndex:[marker length]]
-                          : [marker hasPrefix:run.value] ? @""
-                                                         : run.value;
+        NSString *typed = [written hasPrefix:marker] ? [written substringFromIndex:[marker length]]
+                          : [marker hasPrefix:written] ? @""
+                                                       : written;
         loc = NSMaxRange(runRange);
         if ([typed length] == 0)
           continue;
-        run.value = typed;
+        written = typed;
       }
+      run.value = [RDLValue valueWithSource:written];
+      if (run.value.isExpression)
+        holdsExpression = YES;
       RDLStyle *sparse = RDLSparseRunStyle(attrs, base);
       RDLTextRun *extras = attrs[RDLRunOwnPropertiesAttributeName];
       if ([extras isKindOfClass:[RDLTextRun class]] && [extras hasOwnProperties]) {
@@ -294,14 +298,11 @@ BOOL RDLTextboxHoldsRichText(RDLTextbox *box) {
       if (paraAlign == RDLTextAlignUnspecified)
         paraAlign = RDLAlignName(attrs);
       [para.runs addObject:run];
-      [paraText appendString:run.value];
+      [paraText appendString:written];
       loc = NSMaxRange(runRange);
     }
-    if ([para.runs count] == 0) {
-      RDLTextRun *run = [[RDLTextRun alloc] init];
-      run.value = @"";
-      [para.runs addObject:run];
-    }
+    if ([para.runs count] == 0)
+      [para.runs addObject:[[RDLTextRun alloc] init]];
     // What the editor shows for text nobody has aligned. General -- the spec's
     // default -- draws text left, and NSTextView reports Left for a paragraph
     // with no alignment of its own, so a paragraph saying Left over a base of
@@ -324,9 +325,7 @@ BOOL RDLTextboxHoldsRichText(RDLTextbox *box) {
     paraStart = NSMaxRange(nl);
     if (paraStart == len) { // trailing newline: a final empty paragraph
       RDLParagraph *last = [[RDLParagraph alloc] init];
-      RDLTextRun *run = [[RDLTextRun alloc] init];
-      run.value = @"";
-      [last.runs addObject:run];
+      [last.runs addObject:[[RDLTextRun alloc] init]];
       [paragraphs addObject:last];
       [flat addObject:@""];
       break;
@@ -334,7 +333,10 @@ BOOL RDLTextboxHoldsRichText(RDLTextbox *box) {
   }
   // Note: multiple paragraphs alone do NOT make it rich. Plain multi-line text
   // round-trips perfectly through `value` with newlines, and emitting
-  // Paragraphs for it would add noise to every saved report.
+  // Paragraphs for it would add noise to every saved report. Lines of which one
+  // is an expression are not one value, though.
+  if ([paragraphs count] > 1 && holdsExpression)
+    rich = YES;
   if (outParagraphs)
     *outParagraphs = paragraphs;
   if (outFlat)

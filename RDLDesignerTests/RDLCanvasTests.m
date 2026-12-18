@@ -648,7 +648,7 @@ paperOrigin:NSMakePoint(0, 0)];
   for (NSUInteger i = 0; i < 3; i++) {
     RDLTextbox *box = [[RDLTextbox alloc] init];
     box.name = [NSString stringWithFormat:@"Box%lu", (unsigned long)i + 1];
-    box.value = box.name;
+    box.value = RDLV(box.name);
     box.left = 0.5;
     box.top = 0.5 + i * 0.75;
     box.width = 1.5;
@@ -1063,7 +1063,7 @@ static NSEvent *RDLKeyDownEvent(unichar c) {
   RDLTextbox * (^box)(NSString *, CGFloat) = ^RDLTextbox *(NSString *name, CGFloat top) {
     RDLTextbox *b = [[RDLTextbox alloc] init];
     b.name = name;
-    b.value = name;
+    b.value = RDLV(name);
     b.left = 1;
     b.top = top;
     b.width = 2;

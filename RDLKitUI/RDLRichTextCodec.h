@@ -21,9 +21,11 @@
 
 // What an attributed string implies for an item, computed without touching it.
 @interface RDLRichTextResult : NSObject
-@property (nonatomic, readonly, copy) NSString *text;
+// The box's value when the text is plain enough to be one; nil when it needs
+// paragraphs, or says nothing.
+@property (nonatomic, readonly, strong) RDLValue *value;
 // nil when the text is plain enough not to need Paragraphs.
-@property (nonatomic, readonly, strong) NSMutableArray *paragraphs;
+@property (nonatomic, readonly, strong) NSMutableArray<RDLParagraph *> *paragraphs;
 @end
 
 @interface RDLRichTextCodec : NSObject
@@ -55,11 +57,11 @@ RDLKITUI_EXPORT NSString * const RDLExpressionRunAttributeName;
 + (NSAttributedString *)expressionRun:(NSString *)source
                             baseStyle:(RDLStyle *)style;
 
-// Text → model. Sets `value` to the flattened text always, and `paragraphs`
-// only when the text is genuinely rich — more than one run, a run that differs
-// from the item's style, or a paragraph that differs in alignment. Plain
-// single-run text stays a plain `value`, so an untouched textbox does not grow
-// a Paragraphs element it does not need.
+// Text → model. Sets `paragraphs` when the text is genuinely rich -- more than
+// one run, a run that differs from the item's style, a paragraph that differs
+// in alignment, or an expression on one of several lines -- and `value`
+// otherwise. Plain text stays a plain `value`, so an untouched textbox does not
+// grow a Paragraphs element it does not need.
 + (void)applyAttributedString:(NSAttributedString *)text toItem:(RDLTextbox *)item;
 
 // YES when `text` would need Paragraphs to represent it faithfully against

@@ -98,7 +98,7 @@ static NSAttributedString *RDLTextboxText(RDLTextbox *item, RDLStyle *st, RDLEva
     NSArray<RDLLaidOutParagraph *> *paragraphs = RDLEvaluatedParagraphs(item, st ?: item.style, scope, plain);
     return [RDLTextAttributes attributedStringForParagraphs:paragraphs baseStyle:st scale:1.0];
   }
-  NSString *text = [RDLExpression formatValue:[RDLExpression evaluate:item.value scope:scope]
+  NSString *text = [RDLExpression formatValue:[item.value evaluateInScope:scope]
                                    formatting:RDLFormattingOf(st, scope.language)];
   if (plain)
     *plain = text;
@@ -240,16 +240,16 @@ static NSData *RDLExternalImageData(NSString *location, RDLEvalScope *scope) {
 // external one's from where it names, a Database one's as its value evaluates
 // -- bytes, or nothing. `mimeType` is what they are: the embedded image's, the
 // Database image's MIMEType, or read off the bytes. `name` is the value itself.
-NSData *RDLImageBytes(RDLImageSource source, NSString *value, NSString *declaredType, RDLEvalScope *scope,
+NSData *RDLImageBytes(RDLImageSource source, RDLValue *value, NSString *declaredType, RDLEvalScope *scope,
                              NSString **mimeType, NSString **name) {
   NSData *data = nil;
   NSString *type = nil;
   if (source == RDLImageSourceDatabase) {
-    id bytes = [RDLValue valueWithSource:value] ? [[RDLValue valueWithSource:value] evaluateInScope:scope] : nil;
+    id bytes = [value evaluateInScope:scope];
     data = [bytes isKindOfClass:[NSData class]] ? bytes : nil;
     type = declaredType;
   } else {
-    NSString *text = [RDLExpr isExpressionSource:value] ? [RDLExpression evaluateText:value scope:scope] : value;
+    NSString *text = value ? [value evaluateTextInScope:scope] : nil;
     if (name)
       *name = text;
     if (source == RDLImageSourceEmbedded) {

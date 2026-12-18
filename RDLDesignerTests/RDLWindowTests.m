@@ -1144,8 +1144,8 @@ static NSTabView *_centerTabViewOf(id wc) {
     if ([it isKindOfClass:[RDLTextbox class]])
       box = (RDLTextbox *)it;
   [ctx.selection selectItem:box inBandWithKey:@"body"];
-  [ctx.editor setValue:@"=Globals!ExecutionTime" forKeyPath:@"value" ofItem:box];
-  if (![box.value isEqualToString:@"=Globals!ExecutionTime"])
+  [ctx.editor setValue:RDLV(@"=Globals!ExecutionTime") forKeyPath:@"value" ofItem:box];
+  if (![box.value.source isEqualToString:@"=Globals!ExecutionTime"])
     XCTFail(@"%@", @"the textbox did not take the expression");
 
   // And the report still renders: a date reaching the page is where the
@@ -1218,7 +1218,7 @@ static NSTabView *_centerTabViewOf(id wc) {
     return;
   }
   RDLTextbox *made = (RDLTextbox *)[body.band.items lastObject];
-  if (![made.value isEqualToString:@"=Fields!Amount.Value"])
+  if (![made.value.source isEqualToString:@"=Fields!Amount.Value"])
     XCTFail(@"%@", [NSString stringWithFormat:@"the textbox reads %@", made.value]);
   if ([made.name rangeOfString:@"Amount"].location == NSNotFound)
     XCTFail(@"%@", [NSString stringWithFormat:@"it is named %@", made.name]);
@@ -1445,7 +1445,7 @@ static NSTabView *_centerTabViewOf(id wc) {
   RDLReport *report = [RDLReport emptyReportNamed:@"Asked"];
   RDLTextbox *shown = [[RDLTextbox alloc] init];
   shown.name = @"Shown";
-  shown.value = @"=Parameters!Season.Value";
+  shown.value = RDLV(@"=Parameters!Season.Value");
   shown.left = 0.5;
   shown.top = 0.5;
   shown.width = 3;
@@ -1591,13 +1591,13 @@ static NSTabView *_centerTabViewOf(id wc) {
   [report.dataSets addObject:strings];
   RDLTextbox *title = [[RDLTextbox alloc] init];
   title.name = @"Title";
-  title.value = @"=Lookup(\"Title\", Fields!Key.Value, Fields!Value.Value, \"Strings\")";
+  title.value = RDLV(@"=Lookup(\"Title\", Fields!Key.Value, Fields!Value.Value, \"Strings\")");
   title.width = 3;
   title.height = 0.3;
   [report.body.items addObject:title];
   RDLTextbox *missing = [[RDLTextbox alloc] init];
   missing.name = @"Missing";
-  missing.value = @"=Lookup(\"Nowhere\", Fields!Key.Value, Fields!Value.Value, \"Strings\")";
+  missing.value = RDLV(@"=Lookup(\"Nowhere\", Fields!Key.Value, Fields!Value.Value, \"Strings\")");
   missing.top = 0.5;
   missing.width = 3;
   missing.height = 0.3;
@@ -1780,7 +1780,7 @@ static NSTabView *_centerTabViewOf(id wc) {
   for (NSUInteger i = 0; i < 60; i++) {
     RDLTextbox *line = [[RDLTextbox alloc] init];
     line.name = [NSString stringWithFormat:@"Line%lu", (unsigned long)i + 1];
-    line.value = [NSString stringWithFormat:@"Line %lu", (unsigned long)i + 1];
+    line.value = RDLV([NSString stringWithFormat:@"Line %lu", (unsigned long)i + 1]);
     line.left = 0.5;
     line.top = 0.5 * i;
     line.width = 3;
@@ -1895,7 +1895,7 @@ static NSTabView *_centerTabViewOf(id wc) {
     return;
   }
   RDLTextbox *made = (RDLTextbox *)[repeated.items lastObject];
-  if (![[made.value description] isEqualToString:@"=Fields!Crate.Value"])
+  if (![made.value.source isEqualToString:@"=Fields!Crate.Value"])
     XCTFail(@"it should be bound to the field, it reads %@", made.value);
   if (made.left < 0 || made.top < 0 || made.width > repeated.width)
     XCTFail(@"%@", @"and should fit inside the rectangle it was put in");
@@ -1959,10 +1959,10 @@ static NSTabView *_centerTabViewOf(id wc) {
   if ([report.body.items count] != inBand)
     XCTFail(@"%@", @"a field dropped on a table should not also land in the band");
   RDLTextbox *filled = (RDLTextbox *)[RDLTablixGeometry itemOf:tablix inRow:1 column:0];
-  if (![[filled.value description] isEqualToString:@"=Fields!Amount.Value"])
+  if (![filled.value.source isEqualToString:@"=Fields!Amount.Value"])
     XCTFail(@"the cell should hold the binding, holds %@", filled.value);
   RDLTextbox *heading = (RDLTextbox *)[RDLTablixGeometry itemOf:tablix inRow:0 column:0];
-  if (![[heading.value description] isEqualToString:@"Amount"])
+  if (![heading.value.source isEqualToString:@"Amount"])
     XCTFail(@"the blank heading should be named after the field, reads %@", heading.value);
   if ([ctx selectedItem] != filled)
     XCTFail(@"%@", @"what the field landed in should be selected");
@@ -1970,7 +1970,7 @@ static NSTabView *_centerTabViewOf(id wc) {
   // Binding the cell and naming its column are one thing that was done, so
   // they are one thing to undo.
   [[ctx.document undoManager] undo];
-  if ([[filled.value description] length] || [[heading.value description] length])
+  if ([filled.value.source length] || [heading.value.source length])
     XCTFail(@"undo should empty both the cell and its heading, reads %@ / %@", filled.value,
             heading.value);
   [[ctx.document undoManager] redo];
@@ -1986,7 +1986,7 @@ static NSTabView *_centerTabViewOf(id wc) {
   }
   RDLTextbox *made = (RDLTextbox *)[RDLTablixGeometry itemOf:tablix inRow:1 column:1];
   if (![made isKindOfClass:[RDLTextbox class]] ||
-      ![[made.value description] isEqualToString:@"=Fields!Region.Value"])
+      ![made.value.source isEqualToString:@"=Fields!Region.Value"])
     XCTFail(@"an empty cell should be given a bound text box, holds %@", made);
   if ([made.name rangeOfString:@"Region"].location == NSNotFound)
     XCTFail(@"it should be named after the field, is named %@", made.name);
@@ -1996,7 +1996,7 @@ static NSTabView *_centerTabViewOf(id wc) {
   if (![canvas dropBinding:@{ @"expression" : @"=Fields!Region.Value", @"label" : @"Region" }
                    atPoint:NSMakePoint(NSMidX(detail), NSMidY(detail))])
     XCTFail(@"%@", @"the canvas refused a field dropped on a cell that holds one");
-  if (![[heading.value description] isEqualToString:@"Amount"])
+  if (![heading.value.source isEqualToString:@"Amount"])
     XCTFail(@"the heading should have been left alone, reads %@", heading.value);
 }
 
@@ -2513,7 +2513,7 @@ static NSTabView *_centerTabViewOf(id wc) {
   [report.parameters addObjectsFromArray:@[ kilns, tags ]];
   RDLTextbox *joined = [[RDLTextbox alloc] init];
   joined.name = @"Joined";
-  joined.value = @"=Join(Parameters!Kilns.Value, \"+\") & \"/\" & Join(Parameters!Tags.Value, \"+\")";
+  joined.value = RDLV(@"=Join(Parameters!Kilns.Value, \"+\") & \"/\" & Join(Parameters!Tags.Value, \"+\")");
   joined.width = 3;
   joined.height = 0.3;
   [report.body.items addObject:joined];
@@ -2660,12 +2660,12 @@ static NSTabView *_centerTabViewOf(id wc) {
   [report.dataSets addObject:ds];
   RDLTextbox *sound = [[RDLTextbox alloc] init];
   sound.name = @"Sound";
-  sound.value = @"=Sum(Fields!Amount.Value)";
+  sound.value = RDLV(@"=Sum(Fields!Amount.Value)");
   sound.width = 2;
   sound.height = 0.3;
   RDLTextbox *broken = [[RDLTextbox alloc] init];
   broken.name = @"Broken";
-  broken.value = @"=Fields!Nope.Value";
+  broken.value = RDLV(@"=Fields!Nope.Value");
   broken.top = 0.5;
   broken.width = 2;
   broken.height = 0.3;
@@ -2689,7 +2689,7 @@ static NSTabView *_centerTabViewOf(id wc) {
     XCTFail(@"choosing the problem should select the text box, selects %@", [ctx selectedItem].name);
 
   // Put right, the pane says so -- after the report is edited, not before.
-  [ctx.editor setValue:@"=Sum(Fields!Amount.Value)" forKeyPath:@"value" ofItem:broken];
+  [ctx.editor setValue:RDLV(@"=Sum(Fields!Amount.Value)") forKeyPath:@"value" ofItem:broken];
   [pane check];
   if ([pane.problems count] || [pane.status rangeOfString:@"Nothing"].location == NSNotFound)
     XCTFail(@"a sound report should report nothing, says %@ (%@)", pane.status,
@@ -2697,7 +2697,7 @@ static NSTabView *_centerTabViewOf(id wc) {
   // Errors come before warnings, whatever order the checker walks in.
   RDLTextbox *late = [[RDLTextbox alloc] init];
   late.name = @"Late";
-  late.value = @"=Frobnicate(1)";
+  late.value = RDLV(@"=Frobnicate(1)");
   late.top = 1;
   late.width = 2;
   late.height = 0.3;
@@ -2737,7 +2737,7 @@ static NSTabView *_centerTabViewOf(id wc) {
   RDLReport *report = [RDLReport emptyReportNamed:@"Typed"];
   RDLTextbox *box = [[RDLTextbox alloc] init];
   box.name = @"Title";
-  box.value = @"Before";
+  box.value = RDLV(@"Before");
   box.width = 2;
   box.height = 0.3;
   [report.body.items addObject:box];
@@ -2763,7 +2763,7 @@ static NSTabView *_centerTabViewOf(id wc) {
   if (![pane apply:nil])
     XCTFail(@"%@ should have applied: %@", @"the edited source", pane.status);
   RDLTextbox *now = (RDLTextbox *)[ctx.report.body.items firstObject];
-  if (![[now.value description] isEqualToString:@"After"])
+  if (![now.value.source isEqualToString:@"After"])
     XCTFail(@"the report should hold what was typed, holds %@", now.value);
   if (ctx.selectedItem == box)
     XCTFail(@"%@", @"the selection is still holding an item from the report that was replaced");
@@ -2773,12 +2773,12 @@ static NSTabView *_centerTabViewOf(id wc) {
   // One step, and it undoes.
   [[ctx.document undoManager] undo];
   RDLTextbox *back = (RDLTextbox *)[ctx.report.body.items firstObject];
-  if (![[back.value description] isEqualToString:@"Before"])
+  if (![back.value.source isEqualToString:@"Before"])
     XCTFail(@"undo should put the report back, holds %@", back.value);
   if ([pane.sourceText rangeOfString:@"Before"].location == NSNotFound)
     XCTFail(@"the pane should follow the report back, shows %@", pane.sourceText);
   [[ctx.document undoManager] redo];
-  if (![[[(RDLTextbox *)[ctx.report.body.items firstObject] value] description] isEqualToString:@"After"])
+  if (![[[(RDLTextbox *)[ctx.report.body.items firstObject] value] source] isEqualToString:@"After"])
     XCTFail(@"%@", @"redo should apply the edit again");
 
   // Text that is not a report changes nothing and says why.
@@ -2788,7 +2788,7 @@ static NSTabView *_centerTabViewOf(id wc) {
     XCTFail(@"%@", @"half a document should not have applied");
   if ([pane.status length] == 0)
     XCTFail(@"%@", @"the pane should say why the text would not parse");
-  if (![[[(RDLTextbox *)[ctx.report.body.items firstObject] value] description] isEqualToString:@"After"])
+  if (![[[(RDLTextbox *)[ctx.report.body.items firstObject] value] source] isEqualToString:@"After"])
     XCTFail(@"%@", @"the report should be untouched by text that does not parse");
 
   // Reverting throws the edits away.
@@ -3274,7 +3274,7 @@ static NSTabView *_centerTabViewOf(id wc) {
   report.pageHeader.height = 0.5;
   RDLTextbox *stamp = [[RDLTextbox alloc] init];
   stamp.name = @"Stamp";
-  stamp.value = @"Quarterly";
+  stamp.value = RDLV(@"Quarterly");
   stamp.left = 0.5;
   stamp.top = 0.1;
   stamp.width = 2;
@@ -3657,7 +3657,7 @@ static NSTabView *_centerTabViewOf(id wc) {
             [(RDLTablixMember *)[outline itemAtRow:1] groupName]);
   // A group keeps what it groups on and the header that shows it.
   RDLTablixMember *nowOuter = [outline itemAtRow:1];
-  if (![[(RDLTextbox *)nowOuter.header.item value]
+  if (![[(RDLTextbox *)nowOuter.header.item value].source
           isEqualToString:[[nowOuter.groupExpressions firstObject] source]])
     XCTFail(@"%@", @"a group's header should go with it");
 
@@ -4986,7 +4986,7 @@ static RDLTablix *RDLFirstTablixOf(RDLReport *report) {
 static NSArray<NSString *> *RDLHeadingsOf(RDLTablix *tablix) {
   NSMutableArray<NSString *> *headings = [NSMutableArray array];
   for (RDLTablixCell *cell in tablix.tablixBody.rows.firstObject.cells)
-    [headings addObject:[cell.item isKindOfClass:[RDLTextbox class]] ? [(RDLTextbox *)cell.item value] ?: @"" : @""];
+    [headings addObject:[cell.item isKindOfClass:[RDLTextbox class]] ? [(RDLTextbox *)cell.item textAsWritten] : @""];
   return headings;
 }
 
@@ -5093,7 +5093,7 @@ static NSPoint RDLCanvasPointOfCell(RDLTablix *tablix, NSRect itemRect, NSUInteg
                                                       object:field
                                                     userInfo:@{ @"NSTextMovement" : @(NSTabTextMovement) }];
   [editor performSelector:@selector(controlTextDidEndEditing:) withObject:tab];
-  if (![[(RDLTextbox *)content value] isEqualToString:@"=Fields!Edited.Value"])
+  if (![[(RDLTextbox *)content value].source isEqualToString:@"=Fields!Edited.Value"])
     XCTFail(@"the cell's textbox should say what was typed, not %@", [(RDLTextbox *)content value]);
   if (tablix.tablixBody.rows[1].cells[0].item != beside || tablix.tablixBody.rows[1].cells[1].item != content)
     XCTFail(@"%@", @"editing a cell should leave the table as it was, not rebuild it");
@@ -5163,7 +5163,7 @@ static NSPoint RDLCanvasPointOfCell(RDLTablix *tablix, NSRect itemRect, NSUInteg
     XCTFail(@"%@", @"the matrix should have a text box in its corner");
     return;
   }
-  NSString *was = [(RDLTextbox *)corner value];
+  NSString *was = [(RDLTextbox *)corner value].source;
 #ifdef GNUSTEP
   NSArray<NSString *> *escapes = @[ @"cancelOperation:", @"complete:" ];
 #else
@@ -5182,7 +5182,7 @@ static NSPoint RDLCanvasPointOfCell(RDLTablix *tablix, NSRect itemRect, NSUInteg
                                        doCommandBySelector:NSSelectorFromString(escape)];
     if (!taken || editor.isEditing)
       XCTFail(@"%@ should end the edit", escape);
-    if (![[(RDLTextbox *)corner value] isEqualToString:was])
+    if (![[(RDLTextbox *)corner value].source isEqualToString:was])
       XCTFail(@"%@ should leave the text box as it was, not %@", escape, [(RDLTextbox *)corner value]);
   }
 }
@@ -5217,7 +5217,7 @@ static NSPoint RDLCanvasPointOfCell(RDLTablix *tablix, NSRect itemRect, NSUInteg
                                                       object:field
                                                     userInfo:@{ @"NSTextMovement" : @(NSTabTextMovement) }];
   [editor performSelector:@selector(controlTextDidEndEditing:) withObject:tab];
-  if (![[(RDLTextbox *)corner value] isEqualToString:@"Where \\ When"])
+  if (![[(RDLTextbox *)corner value].source isEqualToString:@"Where \\ When"])
     XCTFail(@"the corner should say what was typed, not %@", [(RDLTextbox *)corner value]);
   if (editor.editingItem != first)
     XCTFail(@"Tab should go on from the corner to %@, not %@", first.name, editor.editingItem.name);
@@ -5654,7 +5654,7 @@ static NSPoint RDLCanvasPointOfCell(RDLTablix *tablix, NSRect itemRect, NSUInteg
   RDLReport *report = [RDLReport emptyReportNamed:@"Styled"];
   RDLTextbox *box = [[RDLTextbox alloc] init];
   box.name = @"Box";
-  box.value = @"Total";
+  box.value = RDLV(@"Total");
   box.style.fontWeight = RDLFontWeightSemiBold;
   box.style.textAlign = RDLTextAlignJustify;
   box.style.verticalAlign = RDLVerticalAlignMiddle;

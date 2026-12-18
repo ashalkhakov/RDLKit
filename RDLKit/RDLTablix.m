@@ -542,13 +542,11 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
       agg = [RDLValue sourceAggregating:@"Sum" field:fallbackField];
     }
     if (agg) {
-      t.value = agg;
+      t.value = [RDLValue valueWithSource:agg];
     } else if (i == 0) {
-      t.value = label;
+      t.value = [RDLValue valueWithSource:label];
       t.style.fontStyle = RDLFontStyleItalic;
       t.style.color = @"#5c574e";
-    } else {
-      t.value = @"";
     }
     RDLTablixCell *c = [[RDLTablixCell alloc] init];
     c.item = t;
@@ -577,7 +575,7 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
   data.height = rh;
   RDLTextbox *cell = [[RDLTextbox alloc] init];
   cell.name = [NSString stringWithFormat:@"%@Cell", self.name ?: @"T"];
-  cell.value = cellValue;
+  cell.value = [RDLValue valueWithSource:cellValue];
   cell.style.textAlign = m.align != RDLTextAlignUnspecified ? m.align : RDLTextAlignRight;
   RDLTablixCell *dc = [[RDLTablixCell alloc] init];
   dc.item = cell;
@@ -604,7 +602,7 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
     chd.size = hh;
     RDLTextbox *cht = [[RDLTextbox alloc] init];
     cht.name = [NSString stringWithFormat:@"%@CHdr%@", self.name ?: @"T", RDLGroupSuffix(index)];
-    cht.value = [RDLValue sourceReadingField:field];
+    cht.value = [RDLValue valueReadingField:field];
     cht.style.fontWeight = RDLFontWeightBold;
     cht.style.backgroundColor = @"#ece6d8";
     cht.style.textAlign = RDLTextAlignCenter;
@@ -631,7 +629,7 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
     rhd.size = 1.2;
     RDLTextbox *rht = [[RDLTextbox alloc] init];
     rht.name = [NSString stringWithFormat:@"%@RHdr%@", self.name ?: @"T", RDLGroupSuffix(index)];
-    rht.value = [RDLValue sourceReadingField:field];
+    rht.value = [RDLValue valueReadingField:field];
     rht.style.fontWeight = RDLFontWeightBold;
     rhd.item = rht;
     rMem.header = rhd;
@@ -649,7 +647,7 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
     total.height = rh;
     RDLTextbox *tcell = [[RDLTextbox alloc] init];
     tcell.name = [NSString stringWithFormat:@"%@GT", self.name ?: @"T"];
-    tcell.value = cellValue;
+    tcell.value = [RDLValue valueWithSource:cellValue];
     tcell.style.fontWeight = RDLFontWeightBold;
     tcell.style.textAlign = cell.style.textAlign;
     tcell.style.borderTop = [RDLBorder solidColor:@"#1a1916"];
@@ -669,9 +667,9 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
   RDLTablixCell *corner = [[RDLTablixCell alloc] init];
   RDLTextbox *ct = [[RDLTextbox alloc] init];
   ct.name = [NSString stringWithFormat:@"%@Corner", self.name ?: @"T"];
-  ct.value = [NSString stringWithFormat:@"%@ \\ %@",
-                                        [rowGroups componentsJoinedByString:@" / "],
-                                        [columnGroups componentsJoinedByString:@" / "]];
+  ct.value = [RDLValue literal:[NSString stringWithFormat:@"%@ \\ %@",
+                                                         [rowGroups componentsJoinedByString:@" / "],
+                                                         [columnGroups componentsJoinedByString:@" / "]]];
   ct.style.fontWeight = RDLFontWeightBold;
   ct.style.fontSize = [RDLLength points:8];
   ct.style.color = @"#5c574e";
@@ -723,7 +721,7 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
   th.size = kRDLGroupHeaderWidth;
   RDLTextbox *gh = [[RDLTextbox alloc] init];
   gh.name = [NSString stringWithFormat:@"%@G%@", self.name ?: @"T", suffix];
-  gh.value = [RDLValue sourceReadingField:field];
+  gh.value = [RDLValue valueReadingField:field];
   gh.style.fontWeight = RDLFontWeightBold;
   gh.style.backgroundColor = @"#ece6d8";
   gh.style.verticalAlign = RDLVerticalAlignMiddle;
@@ -773,7 +771,7 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
     RDLTextAlign align = c.align;
     RDLTextbox *ht = [[RDLTextbox alloc] init];
     ht.name = [NSString stringWithFormat:@"%@H%ld", self.name ?: @"T", (long)i];
-    ht.value = c.header ?: @"";
+    ht.value = [RDLValue valueWithSource:c.header];
     ht.style.fontWeight = RDLFontWeightBold;
     if (align != RDLTextAlignUnspecified)
       ht.style.textAlign = align;
@@ -799,7 +797,7 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
     } else {
       RDLTextbox *dt = [[RDLTextbox alloc] init];
       dt.name = [NSString stringWithFormat:@"%@D%ld", self.name ?: @"T", (long)i];
-      dt.value = c.value ?: @"";
+      dt.value = [RDLValue valueWithSource:c.value];
       if (align != RDLTextAlignUnspecified)
         dt.style.textAlign = align;
       dc.item = dt;
@@ -860,7 +858,7 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
     RDLTablixCell *corner = [[RDLTablixCell alloc] init];
     RDLTextbox *ct = [[RDLTextbox alloc] init];
     ct.name = [NSString stringWithFormat:@"%@Corner", self.name ?: @"T"];
-    ct.value = [rowGroups componentsJoinedByString:@" / "];
+    ct.value = [RDLValue literal:[rowGroups componentsJoinedByString:@" / "]];
     ct.style.fontWeight = RDLFontWeightBold;
     ct.style.fontSize = [RDLLength points:8];
     ct.style.color = @"#5c574e";

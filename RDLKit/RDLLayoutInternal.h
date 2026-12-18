@@ -203,7 +203,7 @@ CGFloat RDLRectangleContentHeight(RDLRectangle *rect, CGFloat top, RDLEvalScope 
 
 NSSize RDLImageNaturalSize(NSData *data);
 
-NSData *RDLImageBytes(RDLImageSource source, NSString *value, NSString *declaredType, RDLEvalScope *scope,
+NSData *RDLImageBytes(RDLImageSource source, RDLValue *value, NSString *declaredType, RDLEvalScope *scope,
                              NSString **mimeType, NSString **name);
 
 NSSize RDLImageBoxSize(RDLImage *image, RDLEvalScope *scope);

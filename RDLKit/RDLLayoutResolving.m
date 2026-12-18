@@ -258,7 +258,7 @@ NSArray<RDLLaidOutParagraph *> *RDLEvaluatedParagraphs(RDLTextbox *tb, RDLStyle 
       RDLStyle *runStyle = RDLResolveStyle(run.style, scope);
       outRun.style = runStyle;
       // The run's own Format, culture, calendar and digits, else the text box's.
-      outRun.text = [RDLExpression formatValue:[RDLExpression evaluate:run.value scope:scope]
+      outRun.text = [RDLExpression formatValue:[run.value evaluateInScope:scope]
                                      formatting:RDLFormattingOf([RDLStyle styleByMerging:runStyle over:style], scope.language)];
       outRun.label = RDLEvaluatedText(run.label, scope);
       outRun.toolTip = RDLEvaluatedText(run.toolTip, scope);

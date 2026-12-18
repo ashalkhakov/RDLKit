@@ -724,7 +724,7 @@
   [report.dataSets addObject:strings];
   RDLTextbox *title = [[RDLTextbox alloc] init];
   title.name = @"Title";
-  title.value = @"=Lookup(\"Title\", Fields!Key.Value, Fields!Value.Value, \"Strings\")";
+  title.value = [RDLValue valueWithSource:@"=Lookup(\"Title\", Fields!Key.Value, Fields!Value.Value, \"Strings\")"];
   title.width = 3;
   title.height = 0.3;
   [report.body.items addObject:title];

@@ -124,7 +124,7 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
   RDLRichTextResult *result = [RDLRichTextCodec resultForAttributedString:marked item:item];
   RDLTextbox *scratch = [[RDLTextbox alloc] init];
   scratch.style = item.style;
-  scratch.value = result.text;
+  scratch.value = result.value;
   scratch.paragraphs = result.paragraphs;
   NSAttributedString *out = [RDLRichTextCodec attributedStringForItem:scratch];
   if (selection) {

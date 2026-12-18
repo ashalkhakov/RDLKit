@@ -29,7 +29,7 @@
   RDLReport *report = [RDLReport emptyReportNamed:@"All of it"];
   RDLTextbox *box = [[RDLTextbox alloc] init];
   box.name = @"Title";
-  box.value = @"Words";
+  box.value = RDLV(@"Words");
   box.width = 2;
   box.height = 0.3;
   [report.body.items addObject:box];
@@ -87,7 +87,7 @@
   RDLReport *report = [RDLReport emptyReportNamed:@"Two tabs"];
   RDLTextbox *box = [[RDLTextbox alloc] init];
   box.name = @"Title";
-  box.value = @"Words";
+  box.value = RDLV(@"Words");
   box.width = 2;
   box.height = 0.3;
   [report.body.items addObject:box];
@@ -139,7 +139,7 @@
   RDLReport *report = [RDLReport emptyReportNamed:@"Undoing"];
   RDLTextbox *box = [[RDLTextbox alloc] init];
   box.name = @"Title";
-  box.value = @"Before";
+  box.value = RDLV(@"Before");
   box.left = 1;
   box.top = 1;
   box.width = 2;
@@ -156,11 +156,11 @@
   NSTextField *value = [inspector valueForKey:@"valueField"];
   [value setStringValue:@"After"];
   [inspector changed:value];
-  if (![[box.value description] isEqualToString:@"After"])
+  if (![box.value.source isEqualToString:@"After"])
     XCTFail(@"the edit should reach the model, it reads %@", box.value);
 
   [[ctx.document undoManager] undo];
-  if (![[box.value description] isEqualToString:@"Before"])
+  if (![box.value.source isEqualToString:@"Before"])
     XCTFail(@"undo should put the value back, it reads %@", box.value);
   if (![[value stringValue] isEqualToString:@"Before"])
     XCTFail(@"the field should show what the report now says, it shows %@", [value stringValue]);
@@ -684,7 +684,7 @@
   [report.body.items addObject:sub];
   RDLTextbox *text = [[RDLTextbox alloc] init];
   text.name = @"Kind";
-  text.value = @"Hello";
+  text.value = RDLV(@"Hello");
   text.width = 2;
   text.height = 0.24;
   [report.body.items addObject:text];
@@ -722,7 +722,7 @@
   RDLReport *report = [RDLReport emptyReportNamed:@"Padded"];
   RDLTextbox *box = [[RDLTextbox alloc] init];
   box.name = @"Padded";
-  box.value = @"Hello";
+  box.value = RDLV(@"Hello");
   box.width = 2;
   box.height = 0.25;
   box.style.paddingLeft = [RDLLength points:6];
@@ -784,7 +784,7 @@
   RDLReport *report = [RDLReport emptyReportNamed:@"Edged"];
   RDLTextbox *box = [[RDLTextbox alloc] init];
   box.name = @"Edged";
-  box.value = @"Hello";
+  box.value = RDLV(@"Hello");
   box.width = 2;
   box.height = 0.25;
   box.style.border = [RDLBorder solidColor:@"#336699"];
@@ -1019,8 +1019,8 @@
   RDLTextbox *blank = (RDLTextbox *)empty.item;
   // Blank the way a file's blank cell is: an empty value, not a missing one,
   // which the canvas would label "Textbox".
-  if (![blank.value isEqualToString:@""])
-    XCTFail(@"the cell's text box should have an empty value, not %@", blank.value);
+  if ([[blank textAsWritten] length] != 0)
+    XCTFail(@"the cell's text box should say nothing, it says %@", [blank textAsWritten]);
   if ([blank.style borderForEdge:RDLBoxEdgeBottom].style != RDLBorderStyleSolid ||
       ![[blank.style borderForEdge:RDLBoxEdgeBottom].color isEqualToString:@"#336699"])
     XCTFail(@"%@", @"the cell should draw the border it was given on every edge");
@@ -1163,14 +1163,14 @@
   RDLReport *report = [RDLReport emptyReportNamed:@"Renamed"];
   RDLTextbox *total = [[RDLTextbox alloc] init];
   total.name = @"Total";
-  total.value = @"=Sum(Fields!A.Value)";
+  total.value = RDLV(@"=Sum(Fields!A.Value)");
   RDLTextbox *detail = [[RDLTextbox alloc] init];
   detail.name = @"Detail";
   detail.toggleItem = @"Total";
-  detail.value = @"=\"of \" & ReportItems!Total.Value";
+  detail.value = RDLV(@"=\"of \" & ReportItems!Total.Value");
   RDLTextbox *footer = [[RDLTextbox alloc] init];
   footer.name = @"Footer";
-  footer.value = @"=ReportItems!Total.Value";
+  footer.value = RDLV(@"=ReportItems!Total.Value");
   [report.body.items addObjectsFromArray:@[ total, detail ]];
   [report.pageFooter.items addObject:footer];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -1194,13 +1194,13 @@
   if (![total.name isEqualToString:@"GrandTotal"])
     XCTFail(@"the item is called %@", total.name);
   if (![detail.toggleItem isEqualToString:@"GrandTotal"] ||
-      ![detail.value isEqualToString:@"=\"of \" & ReportItems!GrandTotal.Value"] ||
-      ![footer.value isEqualToString:@"=ReportItems!GrandTotal.Value"])
+      ![detail.value.source isEqualToString:@"=\"of \" & ReportItems!GrandTotal.Value"] ||
+      ![footer.value.source isEqualToString:@"=ReportItems!GrandTotal.Value"])
     XCTFail(@"the references read %@, %@ and %@", detail.toggleItem, detail.value, footer.value);
 
   [ctx.document.undoManager undo];
   if (![total.name isEqualToString:@"Total"] || ![detail.toggleItem isEqualToString:@"Total"] ||
-      ![footer.value isEqualToString:@"=ReportItems!Total.Value"])
+      ![footer.value.source isEqualToString:@"=ReportItems!Total.Value"])
     XCTFail(@"%@", @"one undo should put the name and every reference back");
 
   // A text box in a cell shows its name, and not its geometry.
@@ -1836,15 +1836,15 @@ static NSData *RDLTinyPNG(void) {
   RDLEmbeddedImage *first = [report.embeddedImages firstObject];
   if (![first.name isEqualToString:@"Kiln_Photo"] || ![first.mimeType isEqualToString:@"image/png"] ||
       ![first.imageData isEqualToData:RDLTinyPNG()] || image.source != RDLImageSourceEmbedded ||
-      ![image.value isEqualToString:@"Kiln_Photo"])
+      ![image.value.source isEqualToString:@"Kiln_Photo"])
     XCTFail(@"the image should show the embedded picture, shows %@ from %ld", image.value, (long)image.source);
   if (![embedded isEnabled] || ![[embedded titleOfSelectedItem] isEqualToString:@"Kiln_Photo"] || [mime isEnabled])
     XCTFail(@"%@", @"the embedded picture should be chosen, and no type asked for");
   [inspector importImageFromURL:photo error:NULL];
-  if (![[report.embeddedImages[1] name] isEqualToString:@"Kiln_Photo2"] || ![image.value isEqualToString:@"Kiln_Photo2"])
+  if (![[report.embeddedImages[1] name] isEqualToString:@"Kiln_Photo2"] || ![image.value.source isEqualToString:@"Kiln_Photo2"])
     XCTFail(@"a second import should be named apart, is %@", [report.embeddedImages[1] name]);
   [ctx.document.undoManager undo];
-  if ([report.embeddedImages count] != 1 || ![image.value isEqualToString:@"Kiln_Photo"])
+  if ([report.embeddedImages count] != 1 || ![image.value.source isEqualToString:@"Kiln_Photo"])
     XCTFail(@"%@", @"one undo should take back the second import, picture and all");
   if ([inspector importImageFromURL:notes error:&error] || error == nil || [report.embeddedImages count] != 1)
     XCTFail(@"%@", @"a file that is no picture should be refused, saying why");
@@ -1855,10 +1855,10 @@ static NSData *RDLTinyPNG(void) {
   renamed.mimeType = first.mimeType;
   renamed.imageData = first.imageData;
   [ctx.editor setEmbeddedImages:@[ renamed ] renaming:@{@"Kiln_Photo" : @"Kiln"}];
-  if (![image.value isEqualToString:@"Kiln"])
+  if (![image.value.source isEqualToString:@"Kiln"])
     XCTFail(@"the image should follow its picture's new name, shows %@", image.value);
   [ctx.document.undoManager undo];
-  if (![image.value isEqualToString:@"Kiln_Photo"] || ![[report.embeddedImages firstObject].name isEqualToString:@"Kiln_Photo"])
+  if (![image.value.source isEqualToString:@"Kiln_Photo"] || ![[report.embeddedImages firstObject].name isEqualToString:@"Kiln_Photo"])
     XCTFail(@"%@", @"undo should put the old name back, on both");
   [ctx.document.undoManager redo];
   [inspector reload];
@@ -1876,7 +1876,7 @@ static NSData *RDLTinyPNG(void) {
   RDLReport *back = [RDLParser reportFromXMLString:[RDLWriter XMLStringFromReport:report] error:NULL];
   RDLImage *saved = (RDLImage *)[back itemNamed:image.name inBand:NULL];
   if (saved.source != RDLImageSourceDatabase || ![saved.mimeType isEqualToString:@"image/jpeg"] ||
-      ![saved.value isEqualToString:@"=Fields!Photo.Value"] || ![[back embeddedImageNamed:@"Kiln"].imageData
+      ![saved.value.source isEqualToString:@"=Fields!Photo.Value"] || ![[back embeddedImageNamed:@"Kiln"].imageData
                                                                      isEqualToData:RDLTinyPNG()])
     XCTFail(@"%@", @"the image and the embedded picture should survive a save");
   [[NSFileManager defaultManager] removeItemAtPath:folder error:NULL];
@@ -1914,7 +1914,7 @@ static NSData *RDLTinyPNG(void) {
     XCTFail(@"%@", @"a name a report cannot use should be refused");
   [panel setName:@"Seal" atRow:1];
   [panel setName:@"Letterhead" atRow:0];
-  if (![panel apply] || [report.embeddedImages count] != 2 || ![image.value isEqualToString:@"Letterhead"] ||
+  if (![panel apply] || [report.embeddedImages count] != 2 || ![image.value.source isEqualToString:@"Letterhead"] ||
       ![[report embeddedImageNamed:@"Seal"].mimeType isEqualToString:@"image/gif"])
     XCTFail(@"the pictures should be kept as the panel had them, the image following, shows %@", image.value);
   [ctx.selection selectReport];
@@ -2073,7 +2073,7 @@ static NSData *RDLTinyPNG(void) {
       style.numeralVariant != 3 || style.backgroundGradientType != RDLGradientTypeTopBottom ||
       ![style.backgroundGradientEndColor isEqualToString:@"LightBlue"] ||
       style.backgroundImage.source != RDLImageSourceEmbedded ||
-      ![style.backgroundImage.value isEqualToString:@"Letterhead"] ||
+      ![style.backgroundImage.value.source isEqualToString:@"Letterhead"] ||
       style.backgroundImage.repeat != RDLBackgroundRepeatNoRepeat || style.unicodeBiDi != RDLUnicodeBiDiUnspecified)
     XCTFail(@"%@", @"the style should be set as the panel had it, what was not chosen left unset");
   RDLReport *back = [RDLParser reportFromXMLString:[RDLWriter XMLStringFromReport:report] error:NULL];
@@ -2088,7 +2088,7 @@ static NSData *RDLTinyPNG(void) {
   if (![[saved.shadowOffset stringValue] isEqualToString:@"2pt"] ||
       ![[saved.expressions.lineHeight source] isEqualToString:[style.expressions.lineHeight source]] ||
       saved.backgroundImage.repeat != RDLBackgroundRepeatNoRepeat ||
-      ![saved.backgroundImage.value isEqualToString:@"Letterhead"])
+      ![saved.backgroundImage.value.source isEqualToString:@"Letterhead"])
     XCTFail(@"%@", @"the lengths, the expression and the picture should survive a save");
   [ctx.document.undoManager undo];
   if (![[RDLEditor XMLStringForItem:box] isEqualToString:before])
@@ -2256,7 +2256,7 @@ static NSData *RDLTinyPNG(void) {
   RDLReport *report = [RDLReport emptyReportNamed:@"Named"];
   RDLTextbox *box = [[RDLTextbox alloc] init];
   box.name = @"Title";
-  box.value = @"Words";
+  box.value = RDLV(@"Words");
   box.left = 1;
   box.top = 1;
   box.width = 2;

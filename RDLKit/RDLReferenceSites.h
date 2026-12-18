@@ -8,8 +8,7 @@
 
 typedef NS_ENUM(NSInteger, RDLReferenceSiteKind) {
   RDLReferenceSiteKindUnspecified = 0,
-  // An RDLValue or RDLExpr that is an expression, or text that may be one --
-  // a text box's, a text run's or an image's value.
+  // An RDLValue or RDLExpr that is an expression.
   RDLReferenceSiteKindExpression,
   // The name of the text box that shows and hides something.
   RDLReferenceSiteKindToggleItem,

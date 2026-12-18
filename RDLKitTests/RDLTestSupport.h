@@ -46,6 +46,12 @@ NSString *RDLFixturesDirectory(void);
 // load-bearing on GNUstep: nothing that touches a font may run before the
 // shared application exists. Inherited rather than copied into each suite --
 // there were five copies of it, and splitting the files lost six more.
+// A value as a report file writes it: text, or an expression when it starts
+// with "=". nil for empty text.
+static inline RDLValue *RDLV(NSString *source) {
+  return [RDLValue valueWithSource:source];
+}
+
 // A column of a table to build, everything said: what the tests' tables are
 // made of.
 static inline RDLTablixColumnSpec *RDLTestColumn(CGFloat width, NSString *header, NSString *value,

@@ -124,15 +124,16 @@ static CGFloat RDLBoxHeight(NSAttributedString *text, CGFloat width, RDLStyle *s
 // the body and in the page footer, so the bare form would be invalid
 // everywhere the import puts it. It stays correct if the user later moves the
 // box into a region.
-static NSString *RDLRunExpression(RDLImportRun *run) {
+// What a run says: a placeholder reads its field, anything else is text.
+static RDLValue *RDLRunValue(RDLImportRun *run) {
   if (run.fieldName)
-    return [RDLValue sourceAggregating:@"First" field:run.fieldName scope:kRDLImportDataSetName];
-  return run.text ?: @"";
+    return [RDLValue valueWithSource:[RDLValue sourceAggregating:@"First"
+                                                            field:run.fieldName
+                                                            scope:kRDLImportDataSetName]];
+  return [RDLValue literal:run.text ?: @""];
 }
 
-// What a person reads where a placeholder was: the placeholder itself. Used
-// for the flattened `value` beside Paragraphs, which must be text rather than
-// a run of concatenated expressions.
+// What a person reads where a placeholder was: the placeholder itself.
 static NSString *RDLRunDisplayText(RDLImportRun *run) {
   if (run.fieldName)
     return [NSString stringWithFormat:@"{%@}", run.fieldName];
@@ -144,14 +145,12 @@ static NSString *RDLRunDisplayText(RDLImportRun *run) {
 // from that one".
 static void RDLFillTextbox(RDLTextbox *box, NSArray<RDLImportRun *> *runs, RDLTextAlign alignment) {
   box.canGrow = NO;
-  if ([runs count] == 0) {
-    box.value = @"";
+  if ([runs count] == 0)
     return;
-  }
   BOOL uniform = [runs count] == 1;
   if (uniform) {
     RDLImportRun *only = [runs firstObject];
-    box.value = RDLRunExpression(only);
+    box.value = RDLRunValue(only);
     if (only.style)
       box.style = only.style;
     if (alignment != RDLTextAlignUnspecified)
@@ -166,19 +165,13 @@ static void RDLFillTextbox(RDLTextbox *box, NSArray<RDLImportRun *> *runs, RDLTe
     para.style.textAlign = alignment;
     box.style.textAlign = alignment;
   }
-  NSMutableString *flattened = [NSMutableString string];
   for (RDLImportRun *run in runs) {
     RDLTextRun *out = [[RDLTextRun alloc] init];
-    out.value = RDLRunExpression(run);
+    out.value = RDLRunValue(run);
     out.style = run.style;
     [para.runs addObject:out];
-    [flattened appendString:RDLRunDisplayText(run)];
   }
   box.paragraphs = [NSMutableArray arrayWithObject:para];
-  // `value` is what a reader that ignores Paragraphs falls back to, so it is
-  // the text a person would read -- not the run expressions strung together,
-  // which would parse as one nonsensical expression.
-  box.value = flattened;
 }
 
 #pragma mark - Naming
@@ -671,7 +664,7 @@ static CGFloat RDLPlaceBlocks(NSArray<RDLImportBlock *> *blocks, NSMutableArray<
       embedded.imageData = block.imageData;
       [placement.images addObject:embedded];
       image.source = RDLImageSourceEmbedded;
-      image.value = embedded.name;
+      image.value = [RDLValue literal:embedded.name];
       // Word has already decided how big it should be; keep that and let the
       // picture fit inside it rather than restating its aspect ratio.
       image.sizing = RDLImageSizingFitProportional;

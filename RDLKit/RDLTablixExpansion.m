@@ -906,7 +906,7 @@ NSArray<RDLTablixInst *> *RDLExpandTablix(RDLTablix *tab, RDLReport *report, RDL
     cell.height = inst.height;
     RDLTextbox *tb = [[RDLTextbox alloc] init];
     tb.name = [NSString stringWithFormat:@"%@NoRows", tab.name ?: @"T"];
-    tb.value = tab.noRowsMessage;
+    tb.value = [RDLValue valueWithSource:tab.noRowsMessage];
     tb.style.fontStyle = RDLFontStyleItalic;
     cell.item = tb;
     inst.cells = [NSMutableArray arrayWithObject:cell];

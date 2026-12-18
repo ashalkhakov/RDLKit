@@ -122,7 +122,7 @@ static NSString *RDLEnt(NSString *name) {
     for (NSUInteger i = 0; i < pages; i++) {
       RDLTextbox *line = [[RDLTextbox alloc] init];
       line.name = [NSString stringWithFormat:@"Mark%lu", (unsigned long)i + 1];
-      line.value = [NSString stringWithFormat:@"Page %lu", (unsigned long)i + 1];
+      line.value = RDLV([NSString stringWithFormat:@"Page %lu", (unsigned long)i + 1]);
       line.left = 0.5;
       line.top = 3.4 * (CGFloat)i + 0.2;
       line.width = 3;
@@ -268,8 +268,8 @@ static NSString *RDLEnt(NSString *name) {
     if ([it.name isEqualToString:@"L1"])
       list = (RDLTablix *)it;
   }
-  if (![multi.value isEqualToString:@"Hello World\nLine2"])
-    XCTFail(@"%@", [NSString stringWithFormat:@"multi TextRun concat → %@", multi.value]);
+  if (![[multi textAsWritten] isEqualToString:@"Hello World\nLine2"])
+    XCTFail(@"%@", [NSString stringWithFormat:@"multi TextRun concat → %@", [multi textAsWritten]]);
   if (![[multi.hyperlink source] isEqualToString:@"https://example.com"])
     XCTFail(@"%@", @"Hyperlink not parsed");
   if (![[ghost.hidden source] isEqualToString:@"true"])
@@ -354,7 +354,7 @@ static NSString *RDLEnt(NSString *name) {
   [sr.dataSets addObject:ds];
   RDLTextbox *tb = [[RDLTextbox alloc] init];
   tb.name = @"Styled";
-  tb.value = @"styled";
+  tb.value = RDLV(@"styled");
   tb.left = 0.5;
   tb.top = 0.2;
   tb.width = 3;
@@ -382,7 +382,7 @@ static NSString *RDLEnt(NSString *name) {
   [sr.body.items addObject:vline];
   RDLTextbox *below = [[RDLTextbox alloc] init];
   below.name = @"Below";
-  below.value = @"below";
+  below.value = RDLV(@"below");
   below.left = 0.5;
   below.top = 0.6;
   below.width = 3;
@@ -391,8 +391,8 @@ static NSString *RDLEnt(NSString *name) {
   [sr.body.items addObject:below];
   RDLTextbox *grow = [[RDLTextbox alloc] init];
   grow.name = @"Grow";
-  grow.value = @"word word word word word word word word word word word word word word word word "
-               @"word word word word word word word word word word word word word word word word";
+  grow.value = RDLV(@"word word word word word word word word word word word word word word word word "
+               @"word word word word word word word word word word word word word word word word");
   grow.left = 0.5;
   grow.top = 1.0;
   grow.width = 1.5;
@@ -457,7 +457,7 @@ static NSString *RDLEnt(NSString *name) {
   [fr.dataSets addObject:fds];
   RDLTextbox *ftb = [[RDLTextbox alloc] init];
   ftb.name = @"FSum";
-  ftb.value = @"=Sum(Fields!Amount.Value, \"Items\")";
+  ftb.value = RDLV(@"=Sum(Fields!Amount.Value, \"Items\")");
   ftb.left = 0.5;
   ftb.top = 0.2;
   ftb.width = 2;
@@ -703,13 +703,13 @@ static NSString *RDLEnt(NSString *name) {
   gm.pageName = [RDLValue valueWithSource:@"=Fields!Finish.Value"];
   RDLTextbox *hdrNum = [[RDLTextbox alloc] init];
   hdrNum.name = @"HdrNum";
-  hdrNum.value = @"=Globals!PageNumber";
+  hdrNum.value = RDLV(@"=Globals!PageNumber");
   hdrNum.width = 1;
   hdrNum.height = 0.25;
   [brk.pageHeader.items addObject:hdrNum];
   RDLTextbox *hdrName = [[RDLTextbox alloc] init];
   hdrName.name = @"HdrName";
-  hdrName.value = @"=Globals!PageName";
+  hdrName.value = RDLV(@"=Globals!PageName");
   hdrName.left = 2;
   hdrName.width = 2;
   hdrName.height = 0.25;
@@ -748,7 +748,7 @@ static NSString *RDLEnt(NSString *name) {
   kt.pageFooter.height = 0.4;
   RDLTextbox *keep = [[RDLTextbox alloc] init];
   keep.name = @"KeepMe";
-  keep.value = @"kept";
+  keep.value = RDLV(@"kept");
   keep.top = 2.5;
   keep.height = 1.0;
   keep.width = 2;
@@ -802,7 +802,7 @@ static NSString *RDLEnt(NSString *name) {
   RDLReport *r = [RDLReport emptyReportNamed:@"Swatches"];
   RDLTextbox *tb = [[RDLTextbox alloc] init];
   tb.name = @"Swatch";
-  tb.value = @"Swatch";
+  tb.value = RDLV(@"Swatch");
   tb.width = 2;
   tb.height = 0.5;
   RDLStyle *st = [[RDLStyle alloc] init];

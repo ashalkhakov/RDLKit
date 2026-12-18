@@ -270,11 +270,9 @@ static const CGFloat kRDLZoomSame = 0.001;
   if (![item isKindOfClass:[RDLTextbox class]])
     return nil;
   // Blank: the stand-in words a text box inserted from the menu gets would be
-  // text nobody asked for in a cell that was only being given a border. Empty
-  // rather than nil, which is how a blank cell reads from a file -- and a nil
-  // value is what the canvas labels with the element's name.
+  // text nobody asked for in a cell that was only being given a border.
   RDLTextbox *blank = (RDLTextbox *)item;
-  blank.value = @"";
+  blank.value = nil;
   return blank;
 }
 

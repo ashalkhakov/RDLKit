@@ -35,7 +35,7 @@ static NSMutableArray<RDLTablixMember *> *RDLSiblingsOf(RDLTablixMember *member,
 static RDLTextbox *RDLNewTextbox(NSString *prefix, NSString *value, RDLTablix *tablix, RDLReport *report) {
   RDLTextbox *box = [[RDLTextbox alloc] init];
   box.name = [report itemNameWithPrefix:prefix besides:tablix];
-  box.value = value;
+  box.value = [RDLValue valueWithSource:value];
   [RDLItemFactory applyTextboxPaddingTo:box];
   return box;
 }
@@ -286,17 +286,17 @@ static BOOL RDLAggregates(RDLExprNode *node) {
 // What a total shows for a cell showing `item`: a Sum of a numeric field; an
 // aggregate as it is, since it aggregates over whatever scope it is in; nil
 // for anything else.
-static NSString *RDLTotalFor(RDLItem *item, RDLDataSet *dataSet) {
+static RDLValue *RDLTotalFor(RDLItem *item, RDLDataSet *dataSet) {
   if (![item isKindOfClass:[RDLTextbox class]])
     return nil;
-  NSString *value = [(RDLTextbox *)item value];
-  if ([value length] == 0)
+  RDLValue *value = [(RDLTextbox *)item value];
+  if (!value.isExpression)
     return nil;
-  if (RDLAggregates([RDLExpr expressionWithSource:value].root))
+  if (RDLAggregates(value.expression.root))
     return value;
-  NSString *field = [RDLValue fieldReadBySource:value];
+  NSString *field = value.fieldRead;
   return field != nil && RDLIsNumeric([dataSet fieldNamed:field].dataType)
-             ? [RDLValue sourceAggregating:@"Sum" field:field]
+             ? [RDLValue valueAggregating:@"Sum" field:field]
              : nil;
 }
 
@@ -662,7 +662,7 @@ static BOOL RDLSpanCrosses(RDLTablix *tablix, NSUInteger left) {
   for (NSUInteger c = 0; c < [body.columns count]; c++) {
     RDLTextbox *box = (RDLTextbox *)body.rows[last].cells[c].item;
     RDLItem *detail = detailRow != NSNotFound ? body.rows[detailRow].cells[c].item : nil;
-    box.value = c == 0 ? kRDLTotalLabel : RDLTotalFor(detail, dataSet) ?: @"";
+    box.value = c == 0 ? [RDLValue literal:kRDLTotalLabel] : RDLTotalFor(detail, dataSet);
   }
   RDLTablixMember *total = [[RDLTablixMember alloc] init];
   total.keepWithGroup = RDLKeepWithGroupBefore;
@@ -877,8 +877,8 @@ static BOOL RDLSpanCrosses(RDLTablix *tablix, NSUInteger left) {
       continue;
     // From the group's last line up: its details, or the innermost total,
     // before any heading above them.
-    for (NSUInteger i = range.length; i > 0 && [box.value length] == 0; i--)
-      box.value = RDLTotalFor(RDLCellAt(tablix, axis, first + i - 1, place).item, dataSet) ?: @"";
+    for (NSUInteger i = range.length; i > 0 && box.value == nil && box.paragraphs == nil; i--)
+      box.value = RDLTotalFor(RDLCellAt(tablix, axis, first + i - 1, place).item, dataSet);
   }
   RDLTablixMember *total = [[RDLTablixMember alloc] init];
   // On the page with the group it totals. KeepWithGroup is a row member's.
@@ -888,8 +888,8 @@ static BOOL RDLSpanCrosses(RDLTablix *tablix, NSUInteger left) {
     total.header = RDLNewHeader(member.header.size, @"Textbox", kRDLTotalLabel, tablix, report);
   } else {
     RDLTextbox *label = (RDLTextbox *)RDLCellAt(tablix, axis, line, 0).item;
-    if ([label isKindOfClass:[RDLTextbox class]] && [label.value length] == 0)
-      label.value = kRDLTotalLabel;
+    if ([label isKindOfClass:[RDLTextbox class]] && label.value == nil && label.paragraphs == nil)
+      label.value = [RDLValue literal:kRDLTotalLabel];
   }
   [siblings insertObject:total atIndex:after ? at + 1 : at];
   RDLFitHeaders(tablix, axis, hierarchy, headers);

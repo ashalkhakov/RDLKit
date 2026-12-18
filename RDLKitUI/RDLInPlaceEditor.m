@@ -79,7 +79,7 @@
   // weight, italic — all zoom-scaled), alignment and text color.
   [self startFieldForItem:hit
                     rect:r
-                 initial:[(RDLTextbox *)hit value] ?: @""
+                 initial:[(RDLTextbox *)hit textAsWritten]
                     font:[RDLTextAttributes fontForStyle:hit.style scale:_ctx.zoom]
                    align:[RDLTextAttributes textAlignmentForAlign:hit.style.textAlign]
                    color:RDLColorFromHex(hit.style.color)];

@@ -13,6 +13,12 @@
 #import "RDLItemFactory.h"
 #import "RDLSamples.h"
 
+// A value as a report file writes it: text, or an expression when it starts
+// with "=". nil for empty text.
+static inline RDLValue *RDLV(NSString *source) {
+  return [RDLValue valueWithSource:source];
+}
+
 // A column of a table to build, everything said: what the tests' tables are
 // made of.
 static inline RDLTablixColumnSpec *RDLTestColumn(CGFloat width, NSString *header, NSString *value,

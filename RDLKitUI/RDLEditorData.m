@@ -226,7 +226,7 @@
 // What a name became, compared as an embedded image's name is: without regard
 // to case. nil when it was not renamed, or is an expression.
 static NSString *RDLRenamed(NSDictionary<NSString *, NSString *> *renames, NSString *name) {
-  if ([name length] == 0 || [RDLExpr isExpressionSource:name])
+  if ([name length] == 0)
     return nil;
   for (NSString *old in renames)
     if ([old caseInsensitiveCompare:name] == NSOrderedSame)
@@ -266,9 +266,10 @@ static NSString *RDLRenamed(NSDictionary<NSString *, NSString *> *renames, NSStr
     if (![item isKindOfClass:[RDLImage class]])
       continue;
     RDLImage *image = (RDLImage *)item;
-    NSString *renamed = image.source == RDLImageSourceEmbedded ? RDLRenamed(renames, image.value) : nil;
+    // By name, not by an expression, which says its name only when it runs.
+    NSString *renamed = image.source == RDLImageSourceEmbedded ? RDLRenamed(renames, image.value.literal) : nil;
     if (renamed != nil)
-      [self setValue:renamed forKeyPath:@"value" ofItem:image];
+      [self setValue:[RDLValue literal:renamed] forKeyPath:@"value" ofItem:image];
   }
   [self endGroup];
   [self noteChange:[RDLChange changeWithScope:RDLChangeScopeReport]];

@@ -127,14 +127,14 @@ static NSDictionary<NSString *, NSNumber *> *RDLTally(RDLReport *report) {
 
   // A property, a measurement, a style, a rename, a new item, a new dataset,
   // a new parameter, and a structural edit of the table.
-  [ctx.editor setValue:@"Round tripped" forKeyPath:@"value" ofItem:box];
+  [ctx.editor setValue:RDLV(@"Round tripped") forKeyPath:@"value" ofItem:box];
   [ctx.editor moveItem:box toLeft:1.25 top:0.75];
   [ctx.editor setValue:@"#c0392b" forKeyPath:@"style.backgroundColor" ofItem:box];
   [ctx.editor renameItem:box to:@"TheBox"];
 
   RDLTextbox *added = [[RDLTextbox alloc] init];
   added.name = @"Added";
-  added.value = @"=Globals!PageNumber";
+  added.value = RDLV(@"=Globals!PageNumber");
   added.left = 0.5;
   added.top = 2.5;
   added.width = 1.5;
@@ -180,7 +180,7 @@ static NSDictionary<NSString *, NSNumber *> *RDLTally(RDLReport *report) {
   }
   if (theBox == nil)
     XCTFail(@"%@", @"the renamed text box should be in the file");
-  if (![[theBox.value description] isEqualToString:@"Round tripped"])
+  if (![theBox.value.source isEqualToString:@"Round tripped"])
     XCTFail(@"its value should be what was typed, it is %@", theBox.value);
   if (fabs(theBox.left - 1.25) > 0.001 || fabs(theBox.top - 0.75) > 0.001)
     XCTFail(@"it should be where it was moved to, it is at %.3f, %.3f", theBox.left, theBox.top);
@@ -322,7 +322,7 @@ static NSDictionary<NSString *, NSNumber *> *RDLTally(RDLReport *report) {
   for (RDLItem *item in [doc.report allItemsIncludingNested])
     if (box == nil && [item isKindOfClass:[RDLTextbox class]])
       box = (RDLTextbox *)item;
-  [ctx.editor setValue:@"Edited elsewhere" forKeyPath:@"value" ofItem:box];
+  [ctx.editor setValue:RDLV(@"Edited elsewhere") forKeyPath:@"value" ofItem:box];
 
   RDLDocument *again = RDLSaveAndOpen(doc, @"kept.rdl");
   if (again == nil) {

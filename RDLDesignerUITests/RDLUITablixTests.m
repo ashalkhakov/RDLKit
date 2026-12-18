@@ -148,7 +148,7 @@ static NSArray<NSString *> *RDLUIGroupNames(RDLTablix *tablix) {
   RDLTextbox *box = (RDLTextbox *)tablix.tablixBody.rows[last].cells[0].item;
   NSString * (^text)(void) = ^NSString * {
     RDLTextbox *b = (RDLTextbox *)tablix.tablixBody.rows[last].cells[[tablix.tablixBody.columns count] > 0 ? 0 : 0].item;
-    return [b.paragraphs count] ? [[b.paragraphs[0].runs valueForKey:@"value"] componentsJoinedByString:@""] : b.value;
+    return [b textAsWritten];
   };
   (void)box;
   XCTAssertEqualObjects(text(), @"=Fields!Name.Value & \"*\"", @"the cell holds the expression typed");

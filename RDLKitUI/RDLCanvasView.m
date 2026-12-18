@@ -245,7 +245,7 @@ typedef NS_ENUM(NSInteger, RDLTablixMenuTag) {
   // The same size and style an inserted textbox gets, so a dropped one is not
   // a differently shaped kind of textbox.
   [RDLItemFactory applyDefaultsTo:box report:_context.report];
-  box.value = expression;
+  box.value = [RDLValue valueWithSource:expression];
   box.left = MAX(0, [RDLEditor snap:left]);
   box.top = MAX(0, [RDLEditor snap:top]);
   [_context.editor addItem:box into:target.band.items bandKey:target.bandKey];
@@ -299,7 +299,7 @@ typedef NS_ENUM(NSInteger, RDLTablixMenuTag) {
     RDLTextbox *box = [[RDLTextbox alloc] init];
     box.name = [_context.report itemNameWithPrefix:label besides:nil];
     [RDLItemFactory applyDefaultsTo:box report:_context.report];
-    box.value = expression;
+    box.value = [RDLValue valueWithSource:expression];
     [_context.editor setItem:box inCell:cell ofTablix:tablix];
     held = box;
   } else {
@@ -319,7 +319,7 @@ typedef NS_ENUM(NSInteger, RDLTablixMenuTag) {
   RDLTextbox *made = [[RDLTextbox alloc] init];
   made.name = [_context.report itemNameWithPrefix:label besides:nil];
   [RDLItemFactory applyDefaultsTo:made report:_context.report];
-  made.value = expression;
+  made.value = [RDLValue valueWithSource:expression];
   made.left = 0;
   CGFloat top = 0;
   for (RDLItem *sibling in box.items)
@@ -345,7 +345,7 @@ typedef NS_ENUM(NSInteger, RDLTablixMenuTag) {
   RDLItem *above = [RDLTablixGeometry itemOf:tablix inRow:row - 1 column:column];
   if (![above isKindOfClass:[RDLTextbox class]])
     return;
-  NSString *heading = [[(RDLTextbox *)above value] description];
+  NSString *heading = [(RDLTextbox *)above textAsWritten];
   if ([[heading stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] length])
     return;
   // The field's own name, not the expression: a heading is a caption. The

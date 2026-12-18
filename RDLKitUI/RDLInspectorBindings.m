@@ -283,7 +283,7 @@ static void RDLFillStyleChoices(NSPopUpButton *pop, NSInteger first, NSInteger l
 
   // Image.
   [self.bindings bind:self.imageValueField keyPath:@"value" scope:RDLFieldScopeItem
-             kind:RDLFieldKindText];
+             kind:RDLFieldKindValue];
   [self.bindings bind:self.imageSourcePop
           keyPath:@"source"
             scope:RDLFieldScopeItem

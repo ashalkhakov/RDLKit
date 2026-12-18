@@ -1153,11 +1153,11 @@ static void RDLCheckItem(RDLItem *item, RDLScope *outer, RDLCheckRun *run) {
                                                          u.rdlElementName]);
   } else if ([item isKindOfClass:[RDLTextbox class]]) {
     RDLTextbox *tb = (RDLTextbox *)item;
-    RDLCheckSource(tb.value, RDLSubScope(scope, @"Value", nil), run);
+    RDLCheckValue(tb.value, RDLSubScope(scope, @"Value", nil), run);
     for (RDLParagraph *para in tb.paragraphs) {
       RDLCheckStyle(para.style, RDLSubScope(scope, @"Paragraph", nil), run);
       for (RDLTextRun *r in para.runs) {
-        RDLCheckSource(r.value, RDLSubScope(scope, @"TextRun", nil), run);
+        RDLCheckValue(r.value, RDLSubScope(scope, @"TextRun", nil), run);
         RDLCheckStyle(r.style, RDLSubScope(scope, @"TextRun", nil), run);
         RDLCheckValue(r.label, RDLSubScope(scope, @"TextRun Label", nil), run);
         RDLCheckValue(r.toolTip, RDLSubScope(scope, @"TextRun ToolTip", nil), run);
@@ -1166,7 +1166,7 @@ static void RDLCheckItem(RDLItem *item, RDLScope *outer, RDLCheckRun *run) {
     }
   } else if ([item isKindOfClass:[RDLImage class]]) {
     RDLImage *image = (RDLImage *)item;
-    RDLCheckSource(image.value, RDLSubScope(scope, @"Value", nil), run);
+    RDLCheckValue(image.value, RDLSubScope(scope, @"Value", nil), run);
     // A Database image is bytes and nothing else, so what they are has to be
     // said: MS-RDL requires MIMEType there, from the five it names.
     if (image.source == RDLImageSourceDatabase && [image.mimeType length] == 0)

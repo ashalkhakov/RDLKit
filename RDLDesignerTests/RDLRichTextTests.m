@@ -39,7 +39,7 @@ static NSMutableAttributedString *RDLSampleRichText(void) {
 
 static RDLTextRun *RDLRun(NSString *value, RDLStyle *style) {
   RDLTextRun *run = [[RDLTextRun alloc] init];
-  run.value = value;
+  run.value = RDLV(value);
   run.style = style;
   return run;
 }
@@ -56,7 +56,7 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
   for (RDLParagraph *paragraph in paragraphs) {
     NSMutableArray *runs = [NSMutableArray array];
     for (RDLTextRun *run in paragraph.runs)
-      [runs addObject:run.value ?: @""];
+      [runs addObject:run.value.source ?: @""];
     [out addObject:[runs componentsJoinedByString:@"|"]];
   }
   return [out componentsJoinedByString:@"/"];
@@ -72,7 +72,7 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
   RDLReport *report = [RDLReport emptyReportNamed:@"Undoing rich text"];
   RDLTextbox *box = [[RDLTextbox alloc] init];
   box.name = @"Note";
-  box.value = @"Plain words";
+  box.value = RDLV(@"Plain words");
   box.width = 2.5;
   box.height = 0.4;
   [report.body.items addObject:box];
@@ -107,8 +107,8 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
   if ([box.paragraphs count])
     XCTFail(@"one undo should take the runs back off, %lu paragraphs remain",
             (unsigned long)[box.paragraphs count]);
-  if (![[box.value description] isEqualToString:@"Plain words"])
-    XCTFail(@"and the words should be as they were, they read %@", box.value);
+  if (![box.value.source isEqualToString:@"Plain words"])
+    XCTFail(@"and the words should be as they were, they read '%@' (%lu)", box.value.source, (unsigned long)[box.value.source length]);
 
   [ctx.document.undoManager redo];
   if (![[RDLEditor XMLStringForItem:box] isEqualToString:wrote])
@@ -124,14 +124,14 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
   RDLReport *report = [RDLReport emptyReportNamed:@"Rich"];
   RDLTextbox *box = [[RDLTextbox alloc] init];
   box.name = @"Total";
-  box.value = @"Total: ";
+  box.value = RDLV(@"Total: ");
   box.width = 2;
   box.height = 0.3;
   RDLParagraph *paragraph = [[RDLParagraph alloc] init];
   RDLTextRun *words = [[RDLTextRun alloc] init];
-  words.value = @"Total: ";
+  words.value = RDLV(@"Total: ");
   RDLTextRun *sum = [[RDLTextRun alloc] init];
-  sum.value = @"=Sum(Fields!Amount.Value)";
+  sum.value = RDLV(@"=Sum(Fields!Amount.Value)");
   paragraph.runs = [@[ words, sum ] mutableCopy];
   box.paragraphs = [@[ paragraph ] mutableCopy];
   [report.body.items addObject:box];
@@ -171,7 +171,7 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
   // A plain box reads as plainly, and is edited the same way.
   RDLTextbox *plain = [[RDLTextbox alloc] init];
   plain.name = @"Plain";
-  plain.value = @"Just words";
+  plain.value = RDLV(@"Just words");
   plain.top = 1;
   plain.width = 2;
   plain.height = 0.3;
@@ -188,7 +188,7 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
   item.name = @"Box";
   item.style.fontSize = [RDLLength points:10];
   item.style.color = @"#1a1916";
-  item.value = @"plain text";
+  item.value = RDLV(@"plain text");
 
   // Plain in, plain out: an untouched textbox must not grow a Paragraphs
   // element it does not need.
@@ -198,7 +198,7 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
   [RDLRichTextCodec applyAttributedString:plain toItem:item];
   if (item.paragraphs != nil)
     XCTFail(@"%@", @"round-tripping plain text should leave paragraphs nil");
-  if (![item.value isEqualToString:@"plain text"])
+  if (![item.value.source isEqualToString:@"plain text"])
     XCTFail(@"%@", @"round-tripping plain text should preserve the value");
 
   // Multi-line but unstyled is still not rich: it round-trips through `value`.
@@ -211,7 +211,7 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
   [RDLRichTextCodec applyAttributedString:multi toItem:item];
   if (item.paragraphs != nil)
     XCTFail(@"%@", @"plain multi-line text should not need Paragraphs");
-  if (![item.value isEqualToString:@"one\ntwo"])
+  if (![item.value.source isEqualToString:@"one\ntwo"])
     XCTFail(@"%@", [NSString stringWithFormat:@"multi-line value %@", item.value]);
 
   // A bold span makes it rich, and only the differing run carries a style.
@@ -245,8 +245,8 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
         XCTFail(@"%@", @"a run style should be sparse, not restate the family");
     }
   }
-  if (![item.value isEqualToString:@"normal bold"])
-    XCTFail(@"%@", @"the flattened value should hold the whole text");
+  if (![[item textAsWritten] isEqualToString:@"normal bold"])
+    XCTFail(@"%@", @"the paragraphs should hold the whole text");
 
   // Alignment differing from the item's makes the paragraph carry a style.
   RDLStyle *centered = [RDLStyle styleByMerging:nil over:item.style];
@@ -271,7 +271,7 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
                                                                   scale:1.0]];
   NSMutableArray *paras = nil;
   [RDLRichTextCodec applyAttributedString:trailing toItem:item];
-  if (![item.value isEqualToString:@"line\n"])
+  if (![item.value.source isEqualToString:@"line\n"])
     XCTFail(@"%@", [NSString stringWithFormat:@"trailing newline value %@", item.value]);
   (void)paras;
 
@@ -280,9 +280,9 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
   round.style.fontSize = [RDLLength points:10];
   RDLParagraph *rp = [[RDLParagraph alloc] init];
   RDLTextRun *ra = [[RDLTextRun alloc] init];
-  ra.value = @"a";
+  ra.value = RDLV(@"a");
   RDLTextRun *rb = [[RDLTextRun alloc] init];
-  rb.value = @"b";
+  rb.value = RDLV(@"b");
   RDLStyle *redBold = [[RDLStyle alloc] init];
   redBold.fontWeight = RDLFontWeightBold;
   redBold.color = @"#cc0000";
@@ -290,7 +290,7 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
   [rp.runs addObject:ra];
   [rp.runs addObject:rb];
   round.paragraphs = [NSMutableArray arrayWithObject:rp];
-  round.value = @"ab";
+  round.value = RDLV(@"ab");
   NSAttributedString *asText = [RDLRichTextCodec attributedStringForItem:round];
   [RDLRichTextCodec applyAttributedString:asText toItem:round];
   if ([round.paragraphs count] != 1 || [[round.paragraphs.firstObject runs] count] != 2)
@@ -356,7 +356,7 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
       XCTFail(@"typing %@ lost the first run's style or tooltip", c[0]);
   }
   // The paragraphs given are left as they were, for undo to put back.
-  if (![RDLTextOfParagraphs(paragraphs) isEqualToString:text] || ![label.value isEqualToString:@"Total: "])
+  if (![RDLTextOfParagraphs(paragraphs) isEqualToString:text] || ![label.value.source isEqualToString:@"Total: "])
     XCTFail(@"%@", @"the edit should not change the paragraphs it was given");
 
   // Between two expressions, typed text is a literal run of its own.
@@ -399,20 +399,19 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
   bold.fontWeight = RDLFontWeightBold;
   NSArray *before = @[ RDLParagraphOf(@[ RDLRun(@"Dear ", nil), RDLRun(@"=Fields!Name.Value", bold) ]) ];
   box.paragraphs = [before mutableCopy];
-  box.value = @"Dear =Fields!Name.Value";
   [report.body.items addObject:box];
   RDLDocument *doc = [[RDLDocument alloc] initWithReport:report];
   RDLEditor *editor = [[RDLEditor alloc] initWithDocument:doc];
 
   [editor setPlainValue:@"Hello =Fields!Name.Value" ofItem:box];
-  if (![box.value isEqualToString:@"Hello =Fields!Name.Value"])
-    XCTFail(@"the value reads %@", box.value);
+  if (box.value != nil || ![[box textAsWritten] isEqualToString:@"Hello =Fields!Name.Value"])
+    XCTFail(@"the box reads %@ / %@", box.value, [box textAsWritten]);
   if (![RDLRunsOf(box.paragraphs) isEqualToString:@"Hello |=Fields!Name.Value"] ||
       box.paragraphs[0].runs[1].style != bold)
     XCTFail(@"the runs are %@", RDLRunsOf(box.paragraphs));
 
   [doc.undoManager undo];
-  if (![box.value isEqualToString:@"Dear =Fields!Name.Value"] || box.paragraphs[0] != before[0])
+  if (box.value != nil || ![[box textAsWritten] isEqualToString:@"Dear =Fields!Name.Value"] || box.paragraphs[0] != before[0])
     XCTFail(@"one undo should put the text and the very same runs back: %@", RDLRunsOf(box.paragraphs));
 }
 
@@ -565,7 +564,7 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
     RDLEditor *editor = [[RDLEditor alloc] initWithDocument:doc];
     RDLTextbox *item = [[RDLTextbox alloc] init];
     item.name = @"Greeting";
-    item.value = @"Dear reader,";
+    item.value = RDLV(@"Dear reader,");
     item.style.fontFamily = @"Georgia";
     item.style.fontSize = [RDLLength points:12];
     [doc.report.body.items addObject:item];
@@ -593,7 +592,7 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
       // Typing something else stores it, and the text stays bold: the edit
       // goes into the run rather than replacing it.
       [editor setPlainValue:@"Hello there," ofItem:item];
-      if (![item.value isEqualToString:@"Hello there,"])
+      if (![[item textAsWritten] isEqualToString:@"Hello there,"])
         XCTFail(@"%@", @"typing a new value should store it");
       NSAttributedString *typed = [RDLRichTextCodec attributedStringForItem:item];
       if (![[typed string] isEqualToString:@"Hello there,"] ||
@@ -613,7 +612,7 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
   {
     RDLTextbox *box = [[RDLTextbox alloc] init];
     box.name = @"Greeting";
-    box.value = @"Dear reader,";
+    box.value = RDLV(@"Dear reader,");
     // Reading a key a textbox does not have must not raise out of the fill.
     RDLFieldBindings *bindings = [[RDLFieldBindings alloc] init];
     NSTextField *field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 100, 22)];
@@ -635,7 +634,7 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
   // Anything the toolbar can do that RDL cannot store would be lost silently.
   RDLTextbox *box = [[RDLTextbox alloc] init];
   box.name = @"T";
-  box.value = @"Hello world";
+  box.value = RDLV(@"Hello world");
   NSMutableAttributedString *toSave = RDLSampleRichText();
   [RDLRichTextFormatter setTrait:RDLRichTextTraitBold
                                on:YES
@@ -679,11 +678,11 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
 
   RDLParagraph *para = [[RDLParagraph alloc] init];
   RDLTextRun *hello = [[RDLTextRun alloc] init];
-  hello.value = @"Dear ";
+  hello.value = RDLV(@"Dear ");
   RDLTextRun *name = [[RDLTextRun alloc] init];
-  name.value = @"=Fields!Customer.Value";
+  name.value = RDLV(@"=Fields!Customer.Value");
   RDLTextRun *rest = [[RDLTextRun alloc] init];
-  rest.value = @", thank you.";
+  rest.value = RDLV(@", thank you.");
   [para.runs addObject:hello];
   [para.runs addObject:name];
   [para.runs addObject:rest];
@@ -716,10 +715,10 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
                                               (unsigned long)[back.runs count]]);
     return;
   }
-  if (![[back.runs[1] value] isEqualToString:@"=Fields!Customer.Value"])
+  if (![[back.runs[1] value].source isEqualToString:@"=Fields!Customer.Value"])
     XCTFail(@"%@", [NSString stringWithFormat:@"the middle run reads %@",
                                               [back.runs[1] value]]);
-  if (![[back.runs[0] value] isEqualToString:@"Dear "])
+  if (![[back.runs[0] value].source isEqualToString:@"Dear "])
     XCTFail(@"%@", @"the literal runs should survive unchanged");
 
   // A run built for insertion carries the mark, so what the editor puts in is
@@ -858,12 +857,12 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
 - (void)testPlainExpressionOpensAsARun {
   RDLTextbox *box = [[RDLTextbox alloc] init];
   box.name = @"Total";
-  box.value = @"=Sum(Fields!Amount.Value)";
+  box.value = RDLV(@"=Sum(Fields!Amount.Value)");
 
   NSAttributedString *text = [RDLRichTextCodec attributedStringForItem:box];
   NSRange marked = NSMakeRange(NSNotFound, 0);
   id value = [text attribute:RDLExpressionRunAttributeName atIndex:0 effectiveRange:&marked];
-  if (![value isEqualToString:box.value]) {
+  if (![value isEqualToString:box.value.source]) {
     XCTFail(@"%@", [NSString stringWithFormat:@"the value is marked %@", value]);
     return;
   }
@@ -876,7 +875,7 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
   RDLTextbox *out = [[RDLTextbox alloc] init];
   out.style = box.style;
   [RDLRichTextCodec applyAttributedString:text toItem:out];
-  if (![out.value isEqualToString:@"=Sum(Fields!Amount.Value)"])
+  if (![out.value.source isEqualToString:@"=Sum(Fields!Amount.Value)"])
     XCTFail(@"%@", [NSString stringWithFormat:@"it came back as %@", out.value]);
 
   // Give it a literal beside the expression and it becomes paragraphs, with
@@ -887,13 +886,13 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
   rich.style = box.style;
   [RDLRichTextCodec applyAttributedString:mixed toItem:rich];
   RDLTextRun *first = [[[rich.paragraphs firstObject] runs] firstObject];
-  if (![first.value isEqualToString:@"=Sum(Fields!Amount.Value)"])
+  if (![first.value.source isEqualToString:@"=Sum(Fields!Amount.Value)"])
     XCTFail(@"%@", [NSString stringWithFormat:@"the expression run reads %@", first.value]);
 
   // A plain value is not marked, which is what keeps the mark meaning
   // "deliberately an expression".
   RDLTextbox *literal = [[RDLTextbox alloc] init];
-  literal.value = @"Total";
+  literal.value = RDLV(@"Total");
   NSAttributedString *plain = [RDLRichTextCodec attributedStringForItem:literal];
   if ([plain attribute:RDLExpressionRunAttributeName atIndex:0 effectiveRange:NULL] != nil)
     XCTFail(@"%@", @"a literal should not be marked as an expression");
@@ -928,11 +927,11 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
                                               (unsigned long)[para.runs count]]);
     return;
   }
-  if (![[para.runs[1] value] isEqualToString:@"=Fields!Total.Value"])
+  if (![[para.runs[1] value].source isEqualToString:@"=Fields!Total.Value"])
     XCTFail(@"%@", [NSString stringWithFormat:@"the middle run reads %@",
                                               [para.runs[1] value]]);
-  if (![[para.runs[0] value] isEqualToString:@"Due "] ||
-      ![[para.runs[2] value] isEqualToString:@" today"])
+  if (![[para.runs[0] value].source isEqualToString:@"Due "] ||
+      ![[para.runs[2] value].source isEqualToString:@" today"])
     XCTFail(@"%@", @"the literals around it should come back unchanged");
 }
 
@@ -947,7 +946,7 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
   for (NSString *value in @[ @"Mix", @"=Fields!Step.Value", @"Notes" ]) {
     RDLParagraph *para = [[RDLParagraph alloc] init];
     RDLTextRun *run = [[RDLTextRun alloc] init];
-    run.value = value;
+    run.value = RDLV(value);
     [para.runs addObject:run];
     [paras addObject:para];
   }
@@ -974,7 +973,7 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
                                               (unsigned long)[back count]]);
     return;
   }
-  NSString *first = [back[0].runs.firstObject value], *second = [back[1].runs.firstObject value];
+  NSString *first = [back[0].runs.firstObject value].source, *second = [back[1].runs.firstObject value].source;
   if (![first isEqualToString:@"Mix"] || ![second isEqualToString:@"=Fields!Step.Value"])
     XCTFail(@"%@", [NSString stringWithFormat:@"the markers should stay out of the runs: %@, %@",
                                               first, second]);
@@ -990,7 +989,7 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
 - (void)testParagraphsAreListedAndIndentedInTheEditor {
   RDLTextbox *item = [[RDLTextbox alloc] init];
   item.name = @"Steps";
-  item.value = @"Mix\nFire\nGlaze";
+  item.value = RDLV(@"Mix\nFire\nGlaze");
   NSAttributedString *text = [RDLRichTextCodec attributedStringForItem:item];
   NSRange selection = NSMakeRange(5, 6);  // "ire\nGl": the second and third
   NSAttributedString *listed = [RDLRichTextEditor text:text
@@ -1034,7 +1033,7 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
   RDLReport *report = [RDLReport emptyReportNamed:@"Rich"];
   RDLTextbox *box = [[RDLTextbox alloc] init];
   box.name = @"Box";
-  box.value = @"One\nTwo";
+  box.value = RDLV(@"One\nTwo");
   [report.body.items addObject:box];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
   RDLRichTextEditor *ed = [RDLRichTextEditor editorForTextbox:box context:ctx];
@@ -1074,9 +1073,9 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
   para.style = [[RDLStyle alloc] init];
   para.style.expressions.textAlign = [RDLExpr expressionWithSource:@"=\"Center\""];
   RDLTextRun *label = [[RDLTextRun alloc] init];
-  label.value = @"Net ";
+  label.value = RDLV(@"Net ");
   RDLTextRun *amount = [[RDLTextRun alloc] init];
-  amount.value = @"=Fields!Net.Value";
+  amount.value = RDLV(@"=Fields!Net.Value");
   amount.style = [[RDLStyle alloc] init];
   amount.style.expressions.color =
       [RDLExpr expressionWithSource:@"=IIf(Fields!Net.Value < 0, \"Red\", \"Black\")"];
@@ -1104,9 +1103,9 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
   item.name = @"Docs";
   RDLParagraph *para = [[RDLParagraph alloc] init];
   RDLTextRun *plain = [[RDLTextRun alloc] init];
-  plain.value = @"See ";
+  plain.value = RDLV(@"See ");
   RDLTextRun *linked = [[RDLTextRun alloc] init];
-  linked.value = @"the guide";
+  linked.value = RDLV(@"the guide");
   linked.label = [RDLValue valueWithSource:@"Guide"];
   linked.toolTip = [RDLValue valueWithSource:@"=\"Opens the guide\""];
   linked.hyperlink = [RDLValue valueWithSource:@"https://example.com/docs"];
@@ -1118,7 +1117,7 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
                                    toItem:item];
   NSArray<RDLTextRun *> *runs = [item.paragraphs.firstObject runs];
   RDLTextRun *back = [runs lastObject];
-  if ([runs count] != 2 || ![back.value isEqualToString:@"the guide"] ||
+  if ([runs count] != 2 || ![back.value.source isEqualToString:@"the guide"] ||
       ![back.hyperlink.source isEqualToString:@"https://example.com/docs"] ||
       ![back.toolTip.source isEqualToString:@"=\"Opens the guide\""] ||
       ![back.label.source isEqualToString:@"Guide"] || back.markupType != RDLMarkupTypeHTML)

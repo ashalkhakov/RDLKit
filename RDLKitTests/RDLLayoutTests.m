@@ -118,7 +118,7 @@ static RDLReport *RDLOrgChart(NSString *cellExpr) {
   RDLTablixCell *cell = [[RDLTablixCell alloc] init];
   RDLTextbox *tb = [[RDLTextbox alloc] init];
   tb.name = @"Cell";
-  tb.value = cellExpr;
+  tb.value = RDLV(cellExpr);
   cell.item = tb;
   [row.cells addObject:cell];
   [body.rows addObject:row];
@@ -189,7 +189,7 @@ static RDLReport *RDLShortPages(NSString *name) {
 static RDLTextbox *RDLNoteAt(NSString *text, CGFloat top) {
   RDLTextbox *tb = [[RDLTextbox alloc] init];
   tb.name = [text stringByReplacingOccurrencesOfString:@" " withString:@"_"];
-  tb.value = text;
+  tb.value = RDLV(text);
   tb.top = top;
   tb.width = 3;
   tb.height = 0.3;
@@ -475,7 +475,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   // The row group: every cell in the Oil row is Oil's total, 1840 + 420 + 95.
   // Taken over the intersection instead, only the Desk column would say
   // anything and it would say 1840.
-  cell.value = @"=Sum(Fields!Amount.Value, \"JobsByFinish_Finish\")";
+  cell.value = RDLV(@"=Sum(Fields!Amount.Value, \"JobsByFinish_Finish\")");
   NSUInteger oilTotals =
       RDLCountLaidText([RDLGenerator pagesForReport:mx parameters:@{}], @"2355");
   if (oilTotals < 2)
@@ -484,7 +484,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
 
   // The column group: the Desk column shows Desk's total in every row, even
   // the ones where Desk has no job of that finish.
-  cell.value = @"=Sum(Fields!Amount.Value, \"JobsByFinish_Job\")";
+  cell.value = RDLV(@"=Sum(Fields!Amount.Value, \"JobsByFinish_Job\")");
   NSUInteger deskTotals =
       RDLCountLaidText([RDLGenerator pagesForReport:mx parameters:@{}], @"1840");
   if (deskTotals < 3)
@@ -500,14 +500,14 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   RDLReport *r = [RDLReport emptyReportNamed:@"Running Head"];
   RDLTextbox *title = [[RDLTextbox alloc] init];
   title.name = @"Title";
-  title.value = @"Harbour Dispatch";
+  title.value = RDLV(@"Harbour Dispatch");
   title.top = 0.1;
   title.width = 3;
   title.height = 0.3;
   [r.body.items addObject:title];
   RDLTextbox *head = [[RDLTextbox alloc] init];
   head.name = @"Head";
-  head.value = @"=ReportItems!Title.Value";
+  head.value = RDLV(@"=ReportItems!Title.Value");
   head.top = 0.05;
   head.width = 3;
   head.height = 0.3;
@@ -704,7 +704,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   nr.height = 0.28;
   RDLTextbox *ncell = [[RDLTextbox alloc] init];
   ncell.name = @"NestedCell";
-  ncell.value = @"=Sum(Fields!Amount.Value)";
+  ncell.value = RDLV(@"=Sum(Fields!Amount.Value)");
   RDLTablixCell *ncc = [[RDLTablixCell alloc] init];
   ncc.item = ncell;
   [nr.cells addObject:ncc];
@@ -719,7 +719,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     h.size = 0.3;
     RDLTextbox *ht = [[RDLTextbox alloc] init];
     ht.name = [NSString stringWithFormat:@"Hdr%@", field];
-    ht.value = [NSString stringWithFormat:@"=Fields!%@.Value", field];
+    ht.value = RDLV([NSString stringWithFormat:@"=Fields!%@.Value", field]);
     h.item = ht;
     m.header = h;
     return m;
@@ -1012,9 +1012,9 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   if ([tab.rowHierarchy.members count] != 3)
     XCTFail(@"%@", @"expected header + group + grand-total members");
   RDLTablixRow *totalRow = tab.tablixBody.rows.lastObject;
-  if (![[(RDLTextbox *)totalRow.cells.lastObject.item value] isEqualToString:@"=Sum(Fields!Amount.Value)"])
+  if (![[(RDLTextbox *)totalRow.cells.lastObject.item value].source isEqualToString:@"=Sum(Fields!Amount.Value)"])
     XCTFail(@"%@", @"grand total should use explicit Sum aggregate");
-  if (![[(RDLTextbox *)totalRow.cells.firstObject.item value] isEqualToString:@"Total"])
+  if (![[(RDLTextbox *)totalRow.cells.firstObject.item value].source isEqualToString:@"Total"])
     XCTFail(@"%@", @"grand total first column should carry Total label");
   if (totalRow.cells.lastObject.item.style.textAlign != RDLTextAlignRight)
     XCTFail(@"%@", @"aggregate row should inherit column align");
@@ -1044,7 +1044,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     if ([members.lastObject.groupName length] || [members.lastObject.members count])
       XCTFail(@"%@", @"round-trip lost the grand total row");
     RDLTextbox *sum = (RDLTextbox *)pt.tablixBody.rows.lastObject.cells.lastObject.item;
-    if (![sum.value isEqualToString:@"=Sum(Fields!Amount.Value)"])
+    if (![sum.value.source isEqualToString:@"=Sum(Fields!Amount.Value)"])
       XCTFail(@"%@", @"round-trip lost the column's total");
   }
 
@@ -1099,9 +1099,9 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   ];
   [ctab rebuildTablix];
   RDLTablixRow *sub = ctab.tablixBody.rows.lastObject;
-  if (![[(RDLTextbox *)sub.cells.firstObject.item value] isEqualToString:@"=Count(Fields!Job.Value)"])
+  if (![[(RDLTextbox *)sub.cells.firstObject.item value].source isEqualToString:@"=Count(Fields!Job.Value)"])
     XCTFail(@"%@", @"explicit Count should land in first column subtotal");
-  if ([[(RDLTextbox *)sub.cells.lastObject.item value] length] != 0)
+  if ([[(RDLTextbox *)sub.cells.lastObject.item value].source length] != 0)
     XCTFail(@"%@", @"explicit aggregates disable the last-column Sum fallback");
 
   // Matrix (crosstab) via the designer convenience: a row group and a column group.
@@ -1120,7 +1120,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     XCTFail(@"%@", @"matrix column hierarchy should group by Job");
   if (cm.header == nil)
     XCTFail(@"%@", @"matrix column group missing TablixHeader");
-  NSString *mcell = [(RDLTextbox *)mtab.tablixBody.rows.firstObject.cells.firstObject.item value];
+  NSString *mcell = [(RDLTextbox *)mtab.tablixBody.rows.firstObject.cells.firstObject.item value].source;
   if (![mcell isEqualToString:@"=Sum(Fields!Amount.Value)"])
     XCTFail(@"%@", [NSString stringWithFormat:@"matrix cell %@", mcell]);
 
@@ -1182,7 +1182,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     if ([pt.rowHierarchy.members.lastObject.groupName length])
       XCTFail(@"%@", @"matrix round-trip lost the grand total");
     RDLTextbox *measure = (RDLTextbox *)pt.tablixBody.rows.firstObject.cells.firstObject.item;
-    RDLExprNode *call = [RDLExpr expressionWithSource:measure.value].root;
+    RDLExprNode *call = [RDLExpr expressionWithSource:measure.value.source].root;
     RDLExprNode *argument = [call.args firstObject];
     if (call.kind != RDLExprNodeKindCall || argument.kind != RDLExprNodeKindField ||
         ![argument.name isEqualToString:@"Amount"])
@@ -1331,7 +1331,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   if ([tab.rowHierarchy.members count] != 3)
     XCTFail(@"%@", @"spec-then-group rebuild should give header + group + grand total");
   RDLTablixRow *totalRow = tab.tablixBody.rows.lastObject;
-  if (![[(RDLTextbox *)totalRow.cells.lastObject.item value] isEqualToString:@"=Sum(Fields!Amount.Value)"])
+  if (![[(RDLTextbox *)totalRow.cells.lastObject.item value].source isEqualToString:@"=Sum(Fields!Amount.Value)"])
     XCTFail(@"%@", [NSString stringWithFormat:@"grand total cell %@",
                                                [(RDLTextbox *)totalRow.cells.lastObject.item value]]);
 
@@ -1524,7 +1524,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   RDLTextbox *(^box)(NSString *) = ^RDLTextbox *(NSString *text) {
     RDLTextbox *t = [[RDLTextbox alloc] init];
     t.name = text;
-    t.value = text;
+    t.value = RDLV(text);
     return t;
   };
   for (NSString *text in @[ @"First", @"Second", @"Third" ]) {
@@ -1847,9 +1847,9 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   tb.height = 0.6;
   RDLParagraph *p1 = [[RDLParagraph alloc] init];
   RDLTextRun *r1 = [[RDLTextRun alloc] init];
-  r1.value = @"Hello ";
+  r1.value = RDLV(@"Hello ");
   RDLTextRun *r2 = [[RDLTextRun alloc] init];
-  r2.value = @"=Parameters!Who.Value";
+  r2.value = RDLV(@"=Parameters!Who.Value");
   RDLStyle *bold = [[RDLStyle alloc] init];
   bold.fontWeight = RDLFontWeightBold;
   bold.color = @"#aa0000";
@@ -1858,13 +1858,13 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   [p1.runs addObject:r2];
   RDLParagraph *p2 = [[RDLParagraph alloc] init];
   RDLTextRun *r3 = [[RDLTextRun alloc] init];
-  r3.value = @"second line";
+  r3.value = RDLV(@"second line");
   RDLStyle *centered = [[RDLStyle alloc] init];
   centered.textAlign = RDLTextAlignCenter;
   p2.style = centered;
   [p2.runs addObject:r3];
   tb.paragraphs = [NSMutableArray arrayWithObjects:p1, p2, nil];
-  tb.value = @"Hello =Parameters!Who.Value\nsecond line";
+  tb.value = RDLV(@"Hello =Parameters!Who.Value\nsecond line");
   [r.body.items addObject:tb];
 
   NSString *xml = [RDLWriter XMLStringFromReport:r];
@@ -1877,7 +1877,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     RDLTextRun *firstRun = rtb.paragraphs.firstObject.runs.firstObject;
     if (firstRun == nil)
       XCTFail(@"%@", @"richtext: first run missing after round trip");
-    else if (![firstRun.value isEqualToString:@"Hello "])
+    else if (![firstRun.value.source isEqualToString:@"Hello "])
       XCTFail(@"%@", [NSString stringWithFormat:@"richtext: first run → %@", firstRun.value]);
     else if (firstRun.style != nil)
       XCTFail(@"%@", @"richtext: an unstyled run should come back with no Style");
@@ -1903,7 +1903,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     XCTFail(@"%@", @"richtext: run style should stay sparse (no FontFamily)");
   if ([tb2.paragraphs[1] style].textAlign != RDLTextAlignCenter)
     XCTFail(@"%@", @"richtext: paragraph style should round-trip TextAlign");
-  if ([tb2.value rangeOfString:@"second line"].location == NSNotFound)
+  if ([tb2.value.source rangeOfString:@"second line"].location == NSNotFound)
     XCTFail(@"%@", @"richtext: flattened value should include both paragraphs");
 
   // Layout: run expressions evaluate into spans, flattened text matches.
@@ -1936,7 +1936,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   RDLReport *plain = [RDLReport emptyReportNamed:@"Plain"];
   RDLTextbox *ptb = [[RDLTextbox alloc] init];
   ptb.name = @"P";
-  ptb.value = @"just text";
+  ptb.value = RDLV(@"just text");
   ptb.width = 2;
   ptb.height = 0.3;
   [plain.body.items addObject:ptb];
@@ -2383,7 +2383,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
 
   RDLTextbox *follows = [[RDLTextbox alloc] init];
   follows.name = @"Follows";
-  follows.value = @"=1234.5";
+  follows.value = RDLV(@"=1234.5");
   follows.style.format = @"C";
   follows.left = 0;
   follows.top = 0;
@@ -2393,7 +2393,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
 
   RDLTextbox *override = [[RDLTextbox alloc] init];
   override.name = @"Override";
-  override.value = @"=1234.5";
+  override.value = RDLV(@"=1234.5");
   override.style.format = @"C";
   override.style.language = @"en-US";
   override.left = 3.5;
@@ -2989,7 +2989,7 @@ static RDLReport *RDLJobsNestedIn(BOOL inHeader) {
   panel.items = [NSMutableArray arrayWithObject:tab];
   RDLTextbox *note = [[RDLTextbox alloc] init];
   note.name = @"Footnote";
-  note.value = @"Amounts exclude tax.";
+  note.value = RDLV(@"Amounts exclude tax.");
   note.top = 0.8;
   note.width = 3;
   note.height = 0.25;
@@ -3022,7 +3022,7 @@ static RDLTextbox *RDLBodyTextboxShowing(RDLTablix *tab, NSString *expr) {
   for (RDLTablixRow *row in tab.tablixBody.rows)
     for (RDLTablixCell *cell in row.cells)
       if ([cell.item isKindOfClass:[RDLTextbox class]] &&
-          [[(RDLTextbox *)cell.item value] isEqualToString:expr])
+          [[(RDLTextbox *)cell.item value].source isEqualToString:expr])
         return (RDLTextbox *)cell.item;
   return nil;
 }
@@ -3432,19 +3432,19 @@ static void RDLAddRows(RDLReport *r, NSString *name, NSArray<NSString *> *fields
   RDLReport *r = [RDLReport emptyReportNamed:@"Shrink"];
   RDLTextbox *notes = [[RDLTextbox alloc] init];
   notes.name = @"Notes";
-  notes.value = @"Brief";
+  notes.value = RDLV(@"Brief");
   notes.width = 3;
   notes.height = 1;
   notes.canShrink = YES;
   RDLTextbox *under = [[RDLTextbox alloc] init];
   under.name = @"Under";
-  under.value = @"Under the notes";
+  under.value = RDLV(@"Under the notes");
   under.top = 1.1;
   under.width = 3;
   under.height = 0.3;
   RDLTextbox *beside = [[RDLTextbox alloc] init];
   beside.name = @"Beside";
-  beside.value = @"Beside the notes";
+  beside.value = RDLV(@"Beside the notes");
   beside.top = 1.1;
   beside.left = 4;
   beside.width = 2;
@@ -3606,7 +3606,7 @@ static RDLTablixCell *RDLCornerCell(NSString *text, NSInteger rowSpan) {
   if (text) {
     RDLTextbox *tb = [[RDLTextbox alloc] init];
     tb.name = [@"Corner" stringByAppendingString:text];
-    tb.value = text;
+    tb.value = RDLV(text);
     cell.item = tb;
   }
   cell.rowSpan = rowSpan;
@@ -3797,13 +3797,13 @@ static RDLStyle *RDLBoxStyle(NSString *background) {
   NSString *words = @"one two three four five six seven eight nine ten eleven twelve";
   RDLTextbox *tight = [[RDLTextbox alloc] init];
   tight.name = @"Tight";
-  tight.value = [@"Tight " stringByAppendingString:words];
+  tight.value = RDLV([@"Tight " stringByAppendingString:words]);
   tight.width = 1;
   tight.height = 0.2;
   tight.canGrow = YES;
   RDLTextbox *airy = [[RDLTextbox alloc] init];
   airy.name = @"Airy";
-  airy.value = [@"Airy: " stringByAppendingString:words];
+  airy.value = RDLV([@"Airy: " stringByAppendingString:words]);
   airy.left = 2;
   airy.width = 1;
   airy.height = 0.2;
@@ -3813,7 +3813,7 @@ static RDLStyle *RDLBoxStyle(NSString *background) {
   [r.body.items addObjectsFromArray:@[ tight, airy ]];
 
   NSArray *pages = [RDLGenerator pagesForReport:r parameters:@{}];
-  RDLLaidOutItem *t = RDLFirstLaid(pages, tight.value), *a = RDLFirstLaid(pages, airy.value);
+  RDLLaidOutItem *t = RDLFirstLaid(pages, tight.value.source), *a = RDLFirstLaid(pages, airy.value.source);
   if (t == nil || a == nil || a.h < t.h * 1.5)
     XCTFail(@"%@", [NSString stringWithFormat:@"24pt lines should grow the box well past 10pt text's "
                                               @"own: %g against %g",
@@ -3990,7 +3990,7 @@ static RDLReport *RDLTextStylesReport(NSArray<NSString *> *styles) {
 
   RDLReport *back = [RDLParser reportFromXMLString:[RDLWriter XMLStringFromReport:r] error:NULL];
   RDLBackgroundImage *image = [back.body.items firstObject].style.backgroundImage;
-  if (image.source != RDLImageSourceEmbedded || ![image.value isEqualToString:@"Dot"] ||
+  if (image.source != RDLImageSourceEmbedded || ![image.value.source isEqualToString:@"Dot"] ||
       image.repeat != RDLBackgroundRepeatNoRepeat || image.position != RDLBackgroundPositionCenter)
     XCTFail(@"%@", @"the background image should be written and read back");
 }
@@ -4034,7 +4034,7 @@ static RDLReport *RDLTextStylesReport(NSArray<NSString *> *styles) {
 static RDLTextbox *RDLGrowingBox(NSString *name, NSString *value, CGFloat left) {
   RDLTextbox *tb = [[RDLTextbox alloc] init];
   tb.name = name;
-  tb.value = value;
+  tb.value = RDLV(value);
   tb.left = left;
   tb.width = 1;
   tb.height = 0.2;
@@ -4055,7 +4055,7 @@ static RDLTextbox *RDLGrowingBox(NSString *name, NSString *value, CGFloat left) 
   RDLTextbox *broad = RDLGrowingBox(@"Broad", [wide componentsJoinedByString:@" "], 2);
   [r.body.items addObjectsFromArray:@[ thin, broad ]];
   NSArray *pages = [RDLGenerator pagesForReport:r parameters:@{}];
-  RDLLaidOutItem *t = RDLFirstLaid(pages, thin.value), *b = RDLFirstLaid(pages, broad.value);
+  RDLLaidOutItem *t = RDLFirstLaid(pages, thin.value.source), *b = RDLFirstLaid(pages, broad.value.source);
   if (t == nil || b == nil || b.h < t.h * 2)
     XCTFail(@"%@", [NSString stringWithFormat:@"wide letters should need far more lines than narrow "
                                               @"ones: %g against %g",
@@ -4071,7 +4071,7 @@ static RDLTextbox *RDLGrowingBox(NSString *name, NSString *value, CGFloat left) 
   RDLTextbox *large = RDLGrowingBox(@"Large", words, 2);
   RDLParagraph *para = [[RDLParagraph alloc] init];
   RDLTextRun *run = [[RDLTextRun alloc] init];
-  run.value = words;
+  run.value = RDLV(words);
   run.style = [[RDLStyle alloc] init];
   run.style.fontSize = [RDLLength points:20];
   [para.runs addObject:run];
@@ -4097,7 +4097,7 @@ static RDLTextbox *RDLGrowingBox(NSString *name, NSString *value, CGFloat left) 
 static RDLParagraph *RDLParagraphOf(NSString *text) {
   RDLParagraph *para = [[RDLParagraph alloc] init];
   RDLTextRun *run = [[RDLTextRun alloc] init];
-  run.value = text;
+  run.value = RDLV(text);
   [para.runs addObject:run];
   return para;
 }
@@ -4321,12 +4321,12 @@ static RDLLaidOutRun *RDLRunNamed(NSArray<RDLLaidOutParagraph *> *paragraphs, NS
     tb.height = 2;
     RDLParagraph *para = [[RDLParagraph alloc] init];
     RDLTextRun *intro = [[RDLTextRun alloc] init];
-    intro.value = @"Intro: ";
+    intro.value = RDLV(@"Intro: ");
     RDLTextRun *html = [[RDLTextRun alloc] init];
-    html.value = markup;
+    html.value = RDLV(markup);
     html.markupType = (RDLMarkupType)[kind integerValue];
     RDLTextRun *tail = [[RDLTextRun alloc] init];
-    tail.value = @"Tail";
+    tail.value = RDLV(@"Tail");
     [para.runs addObjectsFromArray:@[ intro, html, tail ]];
     tb.paragraphs = [NSMutableArray arrayWithObject:para];
     [r.body.items addObject:tb];
@@ -4423,7 +4423,7 @@ static RDLLaidOutRun *RDLRunNamed(NSArray<RDLLaidOutParagraph *> *paragraphs, NS
   for (RDLTablixRow *row in tab.tablixBody.rows)
     for (RDLTablixCell *cell in row.cells)
       if ([cell.item isKindOfClass:[RDLTextbox class]] &&
-          [[(RDLTextbox *)cell.item value] isEqualToString:@"=Fields!Text.Value"]) {
+          [[(RDLTextbox *)cell.item value].source isEqualToString:@"=Fields!Text.Value"]) {
         ((RDLTextbox *)cell.item).canGrow = YES;
         cell.item.style.lineHeight = [RDLLength points:18];
       }
@@ -5611,7 +5611,7 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
   RDLTablixCell *cell = [[RDLTablixCell alloc] init];
   RDLTextbox *tb = [[RDLTextbox alloc] init];
   tb.name = @"Cell";
-  tb.value = @"=Fields!Store.Value & \" \" & RowNumber(\"Region\") & \"/\" & RowNumber(\"Sales\") & \"/\" & RowNumber(Nothing)";
+  tb.value = RDLV(@"=Fields!Store.Value & \" \" & RowNumber(\"Region\") & \"/\" & RowNumber(\"Sales\") & \"/\" & RowNumber(Nothing)");
   cell.item = tb;
   [row.cells addObject:cell];
   [body.rows addObject:row];
@@ -5662,7 +5662,7 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
   RDLTablixCell *cell = [[RDLTablixCell alloc] init];
   RDLTextbox *tb = [[RDLTextbox alloc] init];
   tb.name = @"Cell";
-  tb.value = @"=\"group of \" & CountRows()";
+  tb.value = RDLV(@"=\"group of \" & CountRows()");
   cell.item = tb;
   [row.cells addObject:cell];
   [body.rows addObject:row];
@@ -5683,14 +5683,14 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
   blank.top = 2;
   blank.width = 2;
   blank.height = 0.25;
-  blank.value = @"=Nothing";
+  blank.value = RDLV(@"=Nothing");
   RDLTextbox *said = [[RDLTextbox alloc] init];
   said.name = @"Said";
   said.top = 2.5;
   said.width = 6;
   said.height = 0.25;
-  said.value = @"=IIf(IsNothing(ReportItems!Blank.Value), \"blank is Nothing\", \"blank is text\") & \" and \" & "
-               @"IIf(IsNothing(Variables!None.Value), \"variable is Nothing\", \"variable is text\")";
+  said.value = RDLV(@"=IIf(IsNothing(ReportItems!Blank.Value), \"blank is Nothing\", \"blank is text\") & \" and \" & "
+               @"IIf(IsNothing(Variables!None.Value), \"variable is Nothing\", \"variable is text\")");
   [r.body.items addObjectsFromArray:@[ blank, said ]];
   RDLVariable *none = [[RDLVariable alloc] init];
   none.name = @"None";
@@ -5743,7 +5743,7 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
     RDLTablixCell *cell = [[RDLTablixCell alloc] init];
     RDLTextbox *tb = [[RDLTextbox alloc] init];
     tb.name = @"Cell";
-    tb.value = cellValue;
+    tb.value = RDLV(cellValue);
     cell.item = tb;
     [row.cells addObject:cell];
     [body.rows addObject:row];
@@ -5866,7 +5866,7 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
     RDLImage *i = [[RDLImage alloc] init];
     i.name = name;
     i.source = source;
-    i.value = value;
+    i.value = RDLV(value);
     i.sizing = sizing;
     i.left = left;
     i.top = top;
@@ -5878,7 +5878,7 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
   image(@"Auto", RDLImageSourceEmbedded, @"Logo", RDLImageSizingUnspecified, 0, 0);
   RDLTextbox *below = [[RDLTextbox alloc] init];
   below.name = @"Below";
-  below.value = @"below";
+  below.value = RDLV(@"below");
   below.top = 0.75;
   below.width = 2;
   below.height = 0.25;
@@ -5955,7 +5955,7 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
   for (NSInteger i = 0; i < 6; i++) {
     RDLTextbox *tb = [[RDLTextbox alloc] init];
     tb.name = [NSString stringWithFormat:@"T%ld", (long)i];
-    tb.value = tb.name;
+    tb.value = RDLV(tb.name);
     tb.top = i;
     tb.width = 2;
     tb.height = 0.5;
@@ -5993,14 +5993,14 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
     box.height = 1;
     RDLTextbox *grows = [[RDLTextbox alloc] init];
     grows.name = @"Grows";
-    grows.value = @"one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten";
+    grows.value = RDLV(@"one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten");
     grows.width = 3;
     grows.height = 0.25;
     grows.canGrow = YES;
     [box.items addObject:grows];
     RDLTextbox *after = [[RDLTextbox alloc] init];
     after.name = @"After";
-    after.value = @"after";
+    after.value = RDLV(@"after");
     after.top = 1.25;
     after.width = 3;
     after.height = 0.25;
@@ -6033,7 +6033,7 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
     b.body.height = 2;
     RDLTextbox *grows = [[RDLTextbox alloc] init];
     grows.name = @"Grows";
-    grows.value = @"one\ntwo\nthree\nfour\nfive\nsix\nseven";
+    grows.value = RDLV(@"one\ntwo\nthree\nfour\nfive\nsix\nseven");
     grows.width = 3;
     grows.height = 0.25;
     grows.canGrow = YES;
@@ -6070,7 +6070,7 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
   r.pageFooter.style.backgroundColor = @"#ffeeee";
   RDLTextbox *tb = [[RDLTextbox alloc] init];
   tb.name = @"Only";
-  tb.value = @"x";
+  tb.value = RDLV(@"x");
   tb.width = 1;
   tb.height = 0.25;
   [r.body.items addObject:tb];

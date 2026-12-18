@@ -523,7 +523,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
                                                  (unsigned long)[r.body.items count]]);
     } else {
       RDLTextbox *left = (RDLTextbox *)r.body.items[0], *right = (RDLTextbox *)r.body.items[1];
-      if (![left.value isEqualToString:@"A"] || ![right.value isEqualToString:@"B"])
+      if (![left.value.source isEqualToString:@"A"] || ![right.value.source isEqualToString:@"B"])
         XCTFail(@"%@", [NSString stringWithFormat:@"tab split the text wrongly: '%@' / '%@'",
                                                    left.value, right.value]);
       if (fabs(right.left - 0.5) > 0.001)
@@ -562,7 +562,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
                                     @"trailing and tab-only padding should make no boxes: got %lu",
                                     (unsigned long)[r.body.items count]]);
     RDLTextbox *only = (RDLTextbox *)[r.body.items firstObject];
-    if (![only.value isEqualToString:@"Only"])
+    if (![only.value.source isEqualToString:@"Only"])
       XCTFail(@"%@", [NSString stringWithFormat:@"trailing tabs changed the text: '%@'",
                                                  only.value]);
     // The tab-only paragraph is still vertical space the document asked for.
@@ -654,7 +654,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
     } else {
       if (image.source != RDLImageSourceEmbedded)
         XCTFail(@"%@", @"an imported picture must be embedded, not a path on this machine");
-      RDLEmbeddedImage *embedded = [r embeddedImageNamed:image.value];
+      RDLEmbeddedImage *embedded = [r embeddedImageNamed:image.value.source];
       if (embedded == nil || [embedded.imageData length] != 18)
         XCTFail(@"%@", @"the image should be in the report's embedded images");
       if (fabs(image.width - 2.0) > 0.001 || fabs(image.height - 1.0) > 0.001)
@@ -867,7 +867,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
     if ([tablix.columnSpecs count] != 0)
       XCTFail(@"%@", @"a layout table has no columns to bind");
     RDLTablixCell *cell = [[[tablix.tablixBody.rows firstObject] cells] firstObject];
-    if (![[(RDLTextbox *)cell.item value] isEqualToString:@"BILL TO"])
+    if (![[(RDLTextbox *)cell.item value].source isEqualToString:@"BILL TO"])
       XCTFail(@"%@", @"a layout table keeps the text the document had");
     // Binding must not make it vanish: a region with no rows still lays its
     // body out once.
@@ -948,8 +948,8 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
     return;
   }
   RDLTextbox *first = (RDLTextbox *)items[0], *second = (RDLTextbox *)items[1];
-  if (![first.value isEqualToString:@"First paragraph."] ||
-      ![second.value isEqualToString:@"Second paragraph."])
+  if (![first.value.source isEqualToString:@"First paragraph."] ||
+      ![second.value.source isEqualToString:@"Second paragraph."])
     XCTFail(@"%@", [NSString stringWithFormat:@"paragraph text lost: '%@' / '%@'", first.value,
                                                second.value]);
   // The flow: boxes stack, none of them overlaps the next, and each is as wide
@@ -986,7 +986,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
     RDLTextbox *box = (RDLTextbox *)[r.body.items firstObject];
     NSMutableArray *sources = [NSMutableArray array];
     for (RDLTextRun *run in [[box.paragraphs firstObject] runs])
-      [sources addObject:run.value ?: @""];
+      [sources addObject:run.value.source ?: @""];
     NSString *expected = @"Invoice ,=First(Fields!invoice_number.Value, \"Data\"), for ,"
                          @"=First(Fields!name.Value, \"Data\")";
     if (![[sources componentsJoinedByString:@","] isEqualToString:expected])
@@ -998,9 +998,9 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
       XCTFail(@"%@", [NSString stringWithFormat:@"scaffold does not check clean: %@",
                                                  [[[RDLChecker checkReport:r] firstObject]
                                                      oneLineDescription]]);
-    if (![box.value isEqualToString:@"Invoice {invoice_number} for {name}"])
-      XCTFail(@"%@", [NSString stringWithFormat:@"flattened value is not readable text: '%@'",
-                                                 box.value]);
+    // The paragraphs are what the box says; it has no value of its own beside them.
+    if (box.value != nil)
+      XCTFail(@"%@", [NSString stringWithFormat:@"a box of paragraphs has a value too: %@", box.value]);
   }
 
   // A cell holding several paragraphs becomes one value with real line breaks.
@@ -1194,7 +1194,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
       // point every one has become a box or been dropped.
       for (RDLItem *it in r.body.items)
         if ([it isKindOfClass:[RDLTextbox class]] &&
-            [[(RDLTextbox *)it value] rangeOfString:@"\t"].location != NSNotFound)
+            [[(RDLTextbox *)it textAsWritten] rangeOfString:@"\t"].location != NSNotFound)
           XCTFail(@"%@", [NSString stringWithFormat:@"a tab survived into %@", it.name]);
       // The addressee block sits in the right half because tabs put it there.
       NSUInteger placed = 0;
@@ -1233,7 +1233,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
       } else {
         // The relationship is resolved against header1.xml.rels, not the
         // document's own, which is the whole point of this fixture.
-        RDLEmbeddedImage *embedded = [r embeddedImageNamed:logo.value];
+        RDLEmbeddedImage *embedded = [r embeddedImageNamed:logo.value.source];
         if (embedded == nil)
           XCTFail(@"%@", @"the logo should be embedded in the report");
         else if (![embedded.mimeType isEqualToString:@"image/jpeg"])
@@ -1260,7 +1260,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
         for (RDLTablixRow *row in [(RDLTablix *)it tablixBody].rows)
           for (RDLTablixCell *cell in row.cells) {
             NSString *value = [cell.item isKindOfClass:[RDLTextbox class]]
-                                  ? [(RDLTextbox *)cell.item value]
+                                  ? [(RDLTextbox *)cell.item textAsWritten]
                                   : @"";
             if ([value rangeOfString:@"\\n"].location != NSNotFound)
               XCTFail(@"%@", [NSString stringWithFormat:@"a literal \\n reached a cell: '%@'",
@@ -1428,7 +1428,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
   // column each.
   RDLTablixCell *corner = [[t.cornerRows firstObject] firstObject];
   RDLTextbox *cornerBox = (RDLTextbox *)corner.item;
-  if (![cornerBox.value isEqualToString:@"Region / Country / City"])
+  if (![cornerBox.value.source isEqualToString:@"Region / Country / City"])
     XCTFail(@"%@", [NSString stringWithFormat:@"the corner reads %@", cornerBox.value]);
 
   // And all three come back. The hierarchy is the only place the groups are
@@ -1511,7 +1511,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
 
   // The corner names both axes, rows before columns.
   RDLTablixCell *corner = [[t.cornerRows firstObject] firstObject];
-  if (![[(RDLTextbox *)corner.item value] isEqualToString:@"Region / City \\ Year / Quarter"])
+  if (![[(RDLTextbox *)corner.item value].source isEqualToString:@"Region / City \\ Year / Quarter"])
     XCTFail(@"%@", [NSString stringWithFormat:@"the corner reads %@",
                                               [(RDLTextbox *)corner.item value]]);
 

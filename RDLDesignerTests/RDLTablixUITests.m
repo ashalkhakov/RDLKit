@@ -193,7 +193,7 @@
   // Every cell aggregates, because there is no details row to read raw.
   for (RDLTablixRow *row in tab.tablixBody.rows)
     for (RDLTablixCell *cell in row.cells) {
-      NSString *value = [cell.item isKindOfClass:[RDLTextbox class]] ? [(RDLTextbox *)cell.item value] : nil;
+      NSString *value = [cell.item isKindOfClass:[RDLTextbox class]] ? [(RDLTextbox *)cell.item value].source : nil;
       if ([RDLTablixStructure aggregateOfExpression:value field:NULL] == nil)
         XCTFail(@"the cell showing %@ does not aggregate", value);
     }

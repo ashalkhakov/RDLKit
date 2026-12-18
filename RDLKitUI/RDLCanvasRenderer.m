@@ -515,7 +515,7 @@ static void RDLDrawGroupBrackets(RDLTablix *tablix, NSRect r) {
               ? [RDLTextAttributes attributedStringForParagraphs:[tb paragraphsAsWritten]
                                                        baseStyle:it.style
                                                            scale:1.0]
-              : RDLAttributedText(tb.value ?: it.rdlElementName, it.style);
+              : RDLAttributedText(tb ? [tb textAsWritten] : it.rdlElementName, it.style);
       // Placed and cut as the preview and the export place and cut it.
       [RDLTextAttributes drawText:text inTextRect:textRect clippedTo:r];
     }

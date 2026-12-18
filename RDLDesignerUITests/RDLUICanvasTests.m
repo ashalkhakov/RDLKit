@@ -175,12 +175,10 @@
   RDLUIType(@"Hello there");
   // Clicking the paper elsewhere ends the edit.
   RDLUIClickAt(canvas, NSMakePoint(NSMaxX(r) + 150, NSMaxY(r) + 150), 1, 0);
-  NSString *text = [box.paragraphs count] ? [[box.paragraphs[0].runs valueForKey:@"value"] componentsJoinedByString:@""]
-                                          : box.value;
+  NSString *text = [box textAsWritten];
   XCTAssertEqualObjects(text, @"Hello there", @"the box holds what was typed");
   RDLUIKey('z', NSEventModifierFlagCommand);
-  NSString *undone = [box.paragraphs count] ? [[box.paragraphs[0].runs valueForKey:@"value"] componentsJoinedByString:@""]
-                                            : box.value;
+  NSString *undone = [box textAsWritten];
   XCTAssertNotEqualObjects(undone, @"Hello there", @"and one undo takes the typing back");
 }
 
@@ -271,8 +269,7 @@
   XCTAssertEqual([doc.report.body.items count], before + 1, @"the drop adds a text box");
   RDLTextbox *box = (RDLTextbox *)[[self contextOf:doc] selectedItem];
   XCTAssertTrue([box isKindOfClass:[RDLTextbox class]]);
-  NSString *value = [box.paragraphs count] ? [[box.paragraphs[0].runs valueForKey:@"value"] componentsJoinedByString:@""]
-                                           : box.value;
+  NSString *value = [box textAsWritten];
   XCTAssertEqualObjects(value, @"=Fields!City.Value", @"bound to the field");
   NSRect r = [self rectOfItem:box inDocument:doc];
   XCTAssertTrue(NSPointInRect(drop, NSInsetRect(r, -40, -40)), @"where it was dropped: %@ for %@",

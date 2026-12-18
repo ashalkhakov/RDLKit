@@ -66,7 +66,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpression(NSString *expr, BOOL insideR
   tb.name = @"T";
   tb.width = 2;
   tb.height = 0.3;
-  tb.value = expr;
+  tb.value = RDLV(expr);
   if (insideRegion) {
     RDLTablix *tab = [[RDLTablix alloc] init];
     tab.name = @"Tab";
@@ -91,7 +91,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBody(NSString *expr) {
   tb.name = @"T";
   tb.width = 2;
   tb.height = 0.3;
-  tb.value = expr;
+  tb.value = RDLV(expr);
   [r.body.items addObject:tb];
   return [RDLChecker checkReport:r];
 }
@@ -108,7 +108,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   tb.name = @"T";
   tb.width = 2;
   tb.height = 0.3;
-  tb.value = expr;
+  tb.value = RDLV(expr);
   [r.body.items addObject:tb];
   return [RDLChecker checkReport:r];
 }
@@ -536,7 +536,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   RDLReport *r = RDLCheckableReport();
   RDLTextbox *box = [[RDLTextbox alloc] init];
   box.name = @"Total";
-  box.value = @"=Fields!Nope.Value";
+  box.value = RDLV(@"=Fields!Nope.Value");
   box.width = 2;
   box.height = 0.3;
   [r.body.items addObject:box];
@@ -830,7 +830,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     tb.name = @"T";
     tb.width = 2;
     tb.height = 0.3;
-    tb.value = @"=Globals!PageNumber";
+    tb.value = RDLV(@"=Globals!PageNumber");
     [r.pageHeader.items addObject:tb];
     if ([[RDLChecker checkReport:r] count] != 0)
       XCTFail(@"%@", [NSString stringWithFormat:@"a clean report reported %lu problems",
@@ -1028,7 +1028,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   para.style = [[RDLStyle alloc] init];
   para.style.expressions.textAlign = [RDLExpr expressionWithSource:@"=Fields!Alignless.Value"];
   RDLTextRun *textRun = [[RDLTextRun alloc] init];
-  textRun.value = @"Total";
+  textRun.value = RDLV(@"Total");
   textRun.style = [[RDLStyle alloc] init];
   textRun.style.expressions.color =
       [RDLExpr expressionWithSource:@"=IIf(Fields!Nope.Value < 0, \"Red\", \"Black\")"];
@@ -1052,7 +1052,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   tb.height = 0.3;
   RDLParagraph *para = [[RDLParagraph alloc] init];
   RDLTextRun *textRun = [[RDLTextRun alloc] init];
-  textRun.value = @"Total";
+  textRun.value = RDLV(@"Total");
   textRun.label = [RDLValue valueWithSource:@"=Fields!NoLabel.Value"];
   textRun.toolTip = [RDLValue valueWithSource:@"=Fields!NoTip.Value"];
   textRun.hyperlink = [RDLValue valueWithSource:@"=Fields!NoLink.Value"];
@@ -1686,7 +1686,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   tb.name = @"T";
   tb.width = 2;
   tb.height = 0.3;
-  tb.value = @"=Code.Twice(1, 2) & Code.Missing(1) & Code.Twice(3)";
+  tb.value = RDLV(@"=Code.Twice(1, 2) & Code.Missing(1) & Code.Twice(3)");
   [r.body.items addObject:tb];
   NSArray<RDLDiagnostic *> *ds = [RDLChecker checkReport:r];
   if (!RDLSawDiagnostic(ds, @"code", @"line 5"))
@@ -2798,7 +2798,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   tb.name = @"How";
   tb.width = 4;
   tb.height = 0.3;
-  tb.value = @"=Globals!RenderFormat.Name & \"|\" & User!UserID";
+  tb.value = RDLV(@"=Globals!RenderFormat.Name & \"|\" & User!UserID");
   [r.body.items addObject:tb];
   [r adoptItems];
   NSData *htmlData = [RDLGenerator renderReport:r parameters:@{} usingBackend:[RDLGenerator backendNamed:@"HTML"]];
@@ -2948,7 +2948,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   tb.name = @"Wide";
   tb.width = 3;
   tb.height = 0.3;
-  tb.value = @"=1234";
+  tb.value = RDLV(@"=1234");
   tb.style.calendar = RDLCalendarHebrew;
   tb.style.numeralLanguage = @"ja-JP";
   tb.style.numeralVariant = 6;
@@ -2975,7 +2975,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   expressed.top = 0.5;
   expressed.width = 3;
   expressed.height = 0.3;
-  expressed.value = @"=1234";
+  expressed.value = RDLV(@"=1234");
   expressed.style.expressions.numeralLanguage = [RDLExpr expressionWithSource:@"=\"ja-JP\""];
   expressed.style.numeralVariant = 6;
   RDLTextbox *variant = [[RDLTextbox alloc] init];
@@ -2983,7 +2983,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   variant.top = 1.5;
   variant.width = 3;
   variant.height = 0.3;
-  variant.value = @"=90";
+  variant.value = RDLV(@"=90");
   variant.style.numeralLanguage = @"ja-JP";
   variant.style.expressions.numeralVariant = [RDLExpr expressionWithSource:@"=3 + 3"];
   RDLTextbox *runs = [[RDLTextbox alloc] init];
@@ -2995,7 +2995,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   runs.style.numeralVariant = 6;
   RDLParagraph *para = [[RDLParagraph alloc] init];
   RDLTextRun *textRun = [[RDLTextRun alloc] init];
-  textRun.value = @"=5678";
+  textRun.value = RDLV(@"=5678");
   [para.runs addObject:textRun];
   runs.paragraphs = [NSMutableArray arrayWithObject:para];
   RDLReport *laid = [RDLReport emptyReportNamed:@"Numerals"];
@@ -3026,7 +3026,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   styled.name = @"Styled";
   styled.width = 2;
   styled.height = 0.3;
-  styled.value = @"=1";
+  styled.value = RDLV(@"=1");
   styled.style.expressions.calendar = [RDLExpr expressionWithSource:@"=Fields!NoCalendar.Value"];
   styled.style.expressions.numeralLanguage = [RDLExpr expressionWithSource:@"=Fields!NoNumerals.Value"];
   styled.style.expressions.numeralVariant = [RDLExpr expressionWithSource:@"=Fields!NoVariant.Value"];
@@ -3470,18 +3470,17 @@ static NSString *RDLDecimalCaseText(NSArray<NSString *> *p) {
   RDLReport *r = [RDLReport emptyReportNamed:@"Refs"];
   RDLTextbox *total = [[RDLTextbox alloc] init];
   total.name = @"Total";
-  total.value = @"=Sum(Fields!A.Value)";
+  total.value = RDLV(@"=Sum(Fields!A.Value)");
   RDLTextbox *header = [[RDLTextbox alloc] init];
-  header.value = ref;
+  header.value = RDLV(ref);
   [r.pageHeader.items addObject:header];
   RDLTextbox *rich = [[RDLTextbox alloc] init];
   RDLTextRun *run = [[RDLTextRun alloc] init];
-  run.value = ref;
+  run.value = RDLV(ref);
   run.toolTip = [RDLValue valueWithSource:ref];
   RDLParagraph *paragraph = [[RDLParagraph alloc] init];
   paragraph.runs = [@[ run ] mutableCopy];
   rich.paragraphs = [@[ paragraph ] mutableCopy];
-  rich.value = ref;
   rich.style.expressions = [[RDLStyleExpressions alloc] init];
   rich.style.expressions.color = [RDLExpr expressionWithSource:@"=IIf(ReportItems!Total.Value > 1, \"Red\", \"Black\")"];
   RDLRectangle *panel = [[RDLRectangle alloc] init];
@@ -3495,7 +3494,7 @@ static NSString *RDLDecimalCaseText(NSArray<NSString *> *p) {
   RDLTablixRow *row = [[RDLTablixRow alloc] init];
   RDLTablixCell *cell = [[RDLTablixCell alloc] init];
   RDLTextbox *inCell = [[RDLTextbox alloc] init];
-  inCell.value = ref;
+  inCell.value = RDLV(ref);
   cell.item = inCell;
   row.cells = [@[ cell ] mutableCopy];
   tablix.tablixBody.rows = [@[ row ] mutableCopy];
@@ -3505,7 +3504,7 @@ static NSString *RDLDecimalCaseText(NSArray<NSString *> *p) {
   member.groupExpressions = [@[ [RDLValue literal:@"ReportItems!Total"], [RDLValue valueWithSource:ref] ] mutableCopy];
   tablix.rowHierarchy.members = [@[ member ] mutableCopy];
   RDLTextbox *other = [[RDLTextbox alloc] init];
-  other.value = @"=ReportItems!Totals.Value";
+  other.value = RDLV(@"=ReportItems!Totals.Value");
   other.toggleItem = @"Totals";
   [r.body.items addObjectsFromArray:@[ total, rich, panel, tablix, other ]];
   RDLVariable *variable = [[RDLVariable alloc] init];
@@ -3523,11 +3522,11 @@ static NSString *RDLDecimalCaseText(NSArray<NSString *> *p) {
   }
   NSString *want = @"=ReportItems!Sum.Value";
   NSDictionary<NSString *, NSString *> *seen = @{
-    @"page header" : header.value ?: @"",
-    @"run" : run.value ?: @"",
+    @"page header" : header.value.source ?: @"",
+    @"run" : run.value.source ?: @"",
     @"run tooltip" : [run.toolTip source] ?: @"",
-    @"text box" : rich.value ?: @"",
-    @"cell" : inCell.value ?: @"",
+    @"text box" : [rich textAsWritten],
+    @"cell" : inCell.value.source ?: @"",
     @"group expression" : [member.groupExpressions[1] source] ?: @"",
   };
   for (NSString *where in seen)
@@ -3544,11 +3543,11 @@ static NSString *RDLDecimalCaseText(NSArray<NSString *> *p) {
     XCTFail(@"the toggles read %@ and %@", panel.toggleItem, member.toggleItem);
   // What was not a reference to it is as it was.
   if (![[member.groupExpressions[0] source] isEqualToString:@"ReportItems!Total"] ||
-      ![other.value isEqualToString:@"=ReportItems!Totals.Value"] || ![other.toggleItem isEqualToString:@"Totals"] ||
-      ![total.value isEqualToString:@"=Sum(Fields!A.Value)"])
+      ![other.value.source isEqualToString:@"=ReportItems!Totals.Value"] || ![other.toggleItem isEqualToString:@"Totals"] ||
+      ![total.value.source isEqualToString:@"=Sum(Fields!A.Value)"])
     XCTFail(@"%@", @"what did not refer to Total should not have changed");
-  if (changed != 12)
-    XCTFail(@"%lu places changed, not 12", (unsigned long)changed);
+  if (changed != 11)
+    XCTFail(@"%lu places changed, not 11", (unsigned long)changed);
 }
 
 @end

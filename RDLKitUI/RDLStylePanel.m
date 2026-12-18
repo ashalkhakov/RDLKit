@@ -212,7 +212,7 @@ static NSInteger RDLChosen(NSPopUpButton *pop, NSInteger first) {
   RDLSelectChoice(_imageSourcePop, RDLImageSourceExternal, RDLImageSourceDatabase, image.source);
   RDLSelectChoice(_imageRepeatPop, RDLBackgroundRepeatRepeat, RDLBackgroundRepeatClip, image.repeat);
   RDLSelectChoice(_imagePositionPop, RDLBackgroundPositionDefault, RDLBackgroundPositionBottomLeft, image.position);
-  [_imageValueField setStringValue:image.value ?: @""];
+  [_imageValueField setStringValue:image.value.source ?: @""];
   NSUInteger mime = image.mimeType ? [RDLImageMIMETypes() indexOfObject:image.mimeType] : NSNotFound;
   [_imageMimePop selectItemAtIndex:mime == NSNotFound ? 0 : (NSInteger)mime + 1];
 }
@@ -310,13 +310,13 @@ static NSInteger RDLChosen(NSPopUpButton *pop, NSInteger first) {
   if ([value length] == 0)
     return was == nil ? nil : @[ [NSNull null] ];
   RDLBackgroundImage *image = [[RDLBackgroundImage alloc] init];
-  image.value = value;
+  image.value = [RDLValue valueWithSource:value];
   image.source = (RDLImageSource)RDLChosen(_imageSourcePop, RDLImageSourceExternal);
   image.repeat = (RDLBackgroundRepeat)RDLChosen(_imageRepeatPop, RDLBackgroundRepeatRepeat);
   image.position = (RDLBackgroundPosition)RDLChosen(_imagePositionPop, RDLBackgroundPositionDefault);
   image.mimeType = [_imageMimePop indexOfSelectedItem] > 0 ? [_imageMimePop titleOfSelectedItem] : nil;
   image.transparentColor = was.transparentColor;
-  BOOL same = was != nil && [was.value isEqualToString:image.value] && was.source == image.source &&
+  BOOL same = was != nil && [was.value isEqual:image.value] && was.source == image.source &&
               was.repeat == image.repeat && was.position == image.position &&
               (was.mimeType == image.mimeType || [was.mimeType isEqualToString:image.mimeType]);
   return same ? nil : @[ image ];

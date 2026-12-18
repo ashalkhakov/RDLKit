@@ -385,7 +385,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
     for (RDLTablixCell *cell in row.cells) {
       items += 1;
       [names addObject:cell.item.name ?: @""];
-      if (![[(RDLTextbox *)cell.item value] isEqualToString:@"=Sum(Fields!Amount.Value)"])
+      if (![[(RDLTextbox *)cell.item value].source isEqualToString:@"=Sum(Fields!Amount.Value)"])
         XCTFail(@"every cell should hold the measure, not %@", [(RDLTextbox *)cell.item value]);
     }
   if ([names count] != items || [names containsObject:@"CornerText"] || [names containsObject:@"RegionText"])
@@ -545,7 +545,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
   tb.name = @"T";
   tb.width = 2;
   tb.height = 0.3;
-  tb.value = @"hello";
+  tb.value = RDLV(@"hello");
   [modern.body.items addObject:tb];
   NSString *modernXML = [RDLWriter XMLStringFromReport:modern];
   RDLReport *back = [RDLParser reportFromXMLString:modernXML error:&err];
@@ -761,7 +761,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
   }
   RDLTextbox *box = [[RDLTextbox alloc] init];
   box.name = @"Plain";
-  box.value = @"Hello";
+  box.value = RDLV(@"Hello");
   box.width = 2;
   box.height = 0.25;
   [r.body.items addObject:box];
@@ -978,7 +978,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
     XCTFail(@"%@", @"and keep its place on the page");
   if (![code.customType isEqualToString:@"QrCode"])
     XCTFail(@"%@", @"a custom item says which extension it needs");
-  if (![[(RDLTextbox *)code.altItem value] isEqualToString:@"QR goes here"])
+  if (![[(RDLTextbox *)code.altItem value].source isEqualToString:@"QR goes here"])
     XCTFail(@"%@", @"and its AltReportItem is read");
   for (NSString *name in @[ @"'Speed'", @"'World'", @"'Code'" ]) {
     BOOL said = NO;
@@ -1030,7 +1030,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
   tb.name = @"T";
   tb.width = 2;
   tb.height = 0.3;
-  tb.value = @"x";
+  tb.value = RDLV(@"x");
   tb.hidden = [RDLValue valueWithSource:@"=Fields!Gone.Value"];
   tb.hyperlink = [RDLValue valueWithSource:@"https://example.com"];
   [r.body.items addObject:tb];
@@ -1122,12 +1122,12 @@ static NSString *RDLLegacyMatrixRDL(void) {
     tb.name = @"T";
     tb.width = 2;
     tb.height = 0.3;
-    tb.value = v;
+    tb.value = RDLV(v);
     [r.body.items addObject:tb];
     NSError *err = nil;
     RDLReport *back = [RDLParser reportFromXMLString:[RDLWriter XMLStringFromReport:r] error:&err];
     RDLTextbox *tb2 = (RDLTextbox *)back.body.items.firstObject;
-    if (![tb2.value isEqualToString:v])
+    if (![tb2.value.source isEqualToString:v])
       XCTFail(@"%@", [NSString stringWithFormat:@"whitespace lost: '%@' came back as '%@'",
                                                  v, tb2.value]);
   }
@@ -1143,12 +1143,12 @@ static NSString *RDLLegacyMatrixRDL(void) {
   tb.name = @"T";
   tb.width = 2;
   tb.height = 0.3;
-  tb.value = @"   ";
+  tb.value = RDLV(@"   ");
   [r.body.items addObject:tb];
   NSError *err = nil;
   RDLReport *back = [RDLParser reportFromXMLString:[RDLWriter XMLStringFromReport:r] error:&err];
   RDLTextbox *tb2 = (RDLTextbox *)back.body.items.firstObject;
-  if (![tb2.value isEqualToString:@"   "])
+  if (![tb2.value.source isEqualToString:@"   "])
     XCTFail(@"%@", [NSString stringWithFormat:
                                   @"whitespace-only value lost: came back as '%@'", tb2.value]);
 
@@ -1163,7 +1163,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
   NSArray *texts = @[ @"Foo", @" ", @"Baz" ];
   for (NSString *t in texts) {
     RDLTextRun *run = [[RDLTextRun alloc] init];
-    run.value = t;
+    run.value = RDLV(t);
     [para.runs addObject:run];
   }
   sp.paragraphs = [NSMutableArray arrayWithObject:para];
@@ -1175,9 +1175,9 @@ static NSString *RDLLegacyMatrixRDL(void) {
   // came back.
   NSMutableString *joined = [NSMutableString string];
   for (RDLTextRun *run in [[sp2.paragraphs firstObject] runs])
-    [joined appendString:run.value ?: @""];
+    [joined appendString:run.value.source ?: @""];
   if ([joined length] == 0)
-    [joined appendString:sp2.value ?: @""];
+    [joined appendString:sp2.value.source ?: @""];
   if (![joined isEqualToString:@"Foo Baz"])
     XCTFail(@"%@", [NSString stringWithFormat:
                                   @"space between styled runs lost: '%@'", joined]);
@@ -1296,7 +1296,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
   RDLReport *r = [RDLReport emptyReportNamed:@"Whole"];
   RDLTextbox *tb = [[RDLTextbox alloc] init];
   tb.name = @"Greeting";
-  tb.value = @"Dear reader,";
+  tb.value = RDLV(@"Dear reader,");
   tb.width = 4;
   tb.height = 0.3;
   tb.style.fontFamily = @"Georgia";
@@ -1305,7 +1305,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
   // One paragraph, one run, and the run is bold where the textbox is not.
   RDLParagraph *para = [[RDLParagraph alloc] init];
   RDLTextRun *run = [[RDLTextRun alloc] init];
-  run.value = @"Dear reader,";
+  run.value = RDLV(@"Dear reader,");
   run.style = [[RDLStyle alloc] init];
   run.style.fontWeight = RDLFontWeightBold;
   [para.runs addObject:run];
@@ -1334,7 +1334,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
   RDLReport *plainReport = [RDLReport emptyReportNamed:@"Plain"];
   RDLTextbox *plain = [[RDLTextbox alloc] init];
   plain.name = @"Plain";
-  plain.value = @"Nothing special";
+  plain.value = RDLV(@"Nothing special");
   plain.width = 4;
   plain.height = 0.3;
   plain.style.fontFamily = @"Georgia";
@@ -1345,7 +1345,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
   RDLTextbox *pb = (RDLTextbox *)plainBack.body.items.firstObject;
   if ([pb.paragraphs count] != 0)
     XCTFail(@"%@", @"plain text should stay plain rather than grow Paragraphs");
-  if (![pb.value isEqualToString:@"Nothing special"])
+  if (![pb.value.source isEqualToString:@"Nothing special"])
     XCTFail(@"%@", [NSString stringWithFormat:@"plain value → %@", pb.value]);
 }
 
@@ -1487,7 +1487,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
   r.language = [RDLValue valueWithSource:@"=User!Language"];
   RDLTextbox *tb = [[RDLTextbox alloc] init];
   tb.name = @"Amount";
-  tb.value = @"=1234.5";
+  tb.value = RDLV(@"=1234.5");
   tb.style.format = @"C";
   tb.style.language = @"de-DE";
   tb.width = 2;
@@ -1918,7 +1918,7 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
   RDLImage *logo = [[RDLImage alloc] init];
   logo.name = @"Logo";
   logo.source = RDLImageSourceExternal;
-  logo.value = @"logo.png";
+  logo.value = RDLV(@"logo.png");
   logo.width = 1;
   logo.height = 1;
   logo.zIndex = 2;
@@ -1927,7 +1927,7 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
   logo.resetPageNumber = YES;
   RDLTextbox *caption = [[RDLTextbox alloc] init];
   caption.name = @"Caption";
-  caption.value = @"Harbour";
+  caption.value = RDLV(@"Harbour");
   caption.width = 2;
   caption.height = 0.3;
   caption.zIndex = 5;
@@ -2589,7 +2589,7 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
   RDLImage *image = [[RDLImage alloc] init];
   image.name = @"Photo";
   image.source = RDLImageSourceDatabase;
-  image.value = @"=Fields!Photo.Value";
+  image.value = RDLV(@"=Fields!Photo.Value");
   image.mimeType = @"image/jpeg";
   image.width = 1;
   image.height = 1;

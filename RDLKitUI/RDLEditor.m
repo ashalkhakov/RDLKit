@@ -243,21 +243,20 @@ void RDLRenameDataSetInItems(NSArray *items, NSString *from, NSString *to) {
 #pragma mark - Rich text
 
 - (void)setPlainValue:(NSString *)value ofItem:(RDLItem *)item {
-  if (item == nil)
+  if (![item isKindOfClass:[RDLTextbox class]])
     return;
+  RDLTextbox *box = (RDLTextbox *)item;
   NSString *typed = value ?: @"";
-  NSString *current = [item valueForKeyPath:@"value"] ?: @"";
+  NSString *current = [box textAsWritten];
   // Unchanged text is not an edit, so the runs stay.
   if ([typed isEqualToString:current])
     return;
   // Changed text changes the runs it falls in and no others; only when it
   // cannot be carried into them does the text box become plain.
-  NSArray<RDLParagraph *> *paragraphs =
-      [item isKindOfClass:[RDLTextbox class]] ? [(RDLTextbox *)item paragraphs] : nil;
   NSMutableArray<RDLParagraph *> *edited =
-      [paragraphs count] ? RDLParagraphsEditedAsText(paragraphs, current, typed) : nil;
+      [box.paragraphs count] ? RDLParagraphsEditedAsText(box.paragraphs, current, typed) : nil;
   [self beginGroup:@"Edit Text"];
-  [self setValue:typed forKeyPath:@"value" ofItem:item];
+  [self setValue:(edited ? nil : [RDLValue valueWithSource:typed]) forKeyPath:@"value" ofItem:item];
   [self setValue:edited forKeyPath:@"paragraphs" ofItem:item];
   [self endGroup];
 }
@@ -268,7 +267,7 @@ void RDLRenameDataSetInItems(NSArray *items, NSString *from, NSString *to) {
   RDLRichTextResult *r =
       [RDLRichTextCodec resultForAttributedString:text item:(RDLTextbox *)item];
   [self beginGroup:@"Edit Text"];
-  [self setValue:r.text forKeyPath:@"value" ofItem:item];
+  [self setValue:r.value forKeyPath:@"value" ofItem:item];
   [self setValue:r.paragraphs forKeyPath:@"paragraphs" ofItem:item];
   [self endGroup];
 }

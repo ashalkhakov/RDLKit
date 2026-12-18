@@ -103,7 +103,7 @@ static const CGFloat kRDLLeastBodyHeight = 0.5;
 // value evaluated first. A Database image has no bytes to give here.
 static void RDLResolveBackgroundImage(RDLLaidOutItem *li, RDLBackgroundImage *image,
                                       RDLEvalScope *scope) {
-  if (image == nil || [image.value length] == 0)
+  if (image.value == nil)
     return;
   NSString *type = nil, *named = nil;
   NSData *data = RDLImageBytes(image.source, image.value, image.mimeType, scope, &type, &named);
@@ -213,7 +213,11 @@ static void RDLHideDuplicate(RDLTextbox *item, RDLLaidOutTextbox *laid, RDLEvalS
   if ([item isKindOfClass:[RDLTextbox class]]) {
     RDLTextbox *tb0 = (RDLTextbox *)item;
     RDLLaidOutTextbox *lt = (RDLLaidOutTextbox *)li;
-    id value = [RDLExpression evaluate:tb0.value scope:scope];
+    // A box of paragraphs is worth what they say, joined; a plain one its value.
+    NSString *joined = nil;
+    NSArray<RDLLaidOutParagraph *> *spans =
+        [tb0.paragraphs count] ? RDLEvaluatedParagraphs(tb0, li.style ?: item.style, scope, &joined) : nil;
+    id value = spans ? joined : [tb0.value evaluateInScope:scope];
     lt.text = [RDLExpression formatValue:value formatting:RDLFormattingOf(li.style ?: item.style, scope.language)];
     // TextAlign General -- the spec's default -- is settled here, where the
     // evaluated value still has a type. Everything downstream sees Left or
@@ -221,9 +225,8 @@ static void RDLHideDuplicate(RDLTextbox *item, RDLLaidOutTextbox *laid, RDLEvalS
     li.style = RDLStyleResolvingGeneralAlign(li.style, value);
     if ([item.name length])
       scope.reportItemValues[item.name] = value ?: [NSNull null];
-    if ([tb0.paragraphs count]) {
-      NSString *joined = nil;
-      lt.spans = RDLEvaluatedParagraphs(tb0, li.style ?: item.style, scope, &joined);
+    if (spans) {
+      lt.spans = spans;
       lt.text = joined;
     }
     if ([tb0.hideDuplicates length] && scope.shownDuplicates != nil)
@@ -603,7 +606,7 @@ static BOOL RDLStylePaints(RDLStyle *style) {
       style.backgroundGradientType != RDLGradientTypeNone &&
       !RDLColorIsTransparent(style.backgroundGradientEndColor))
     return YES;
-  if ([style.backgroundImage.value length])
+  if (style.backgroundImage.value != nil)
     return YES;
   for (RDLBorder *b in @[ style.border ?: [NSNull null], style.borderTop ?: [NSNull null],
                           style.borderBottom ?: [NSNull null], style.borderLeft ?: [NSNull null],

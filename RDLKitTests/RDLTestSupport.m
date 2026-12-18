@@ -57,7 +57,7 @@ RDLReport *RDLMiniInvoice(void) {
 
   RDLTextbox *title = [[RDLTextbox alloc] init];
   title.name = @"Title";
-  title.value = @"=Parameters!InvoiceNo.Value";
+  title.value = RDLV(@"=Parameters!InvoiceNo.Value");
   title.left = 0.5;
   title.top = 0.1;
   title.width = 4;
@@ -74,7 +74,7 @@ RDLReport *RDLMiniInvoice(void) {
 
   RDLTextbox *note = [[RDLTextbox alloc] init];
   note.name = @"Note";
-  note.value = @"A & B";
+  note.value = RDLV(@"A & B");
   note.left = 4.6;
   note.top = 0.1;
   note.width = 2.4;
@@ -91,7 +91,7 @@ RDLReport *RDLMiniInvoice(void) {
 
   RDLTextbox *folio = [[RDLTextbox alloc] init];
   folio.name = @"Folio";
-  folio.value = @"=Globals!PageNumber";
+  folio.value = RDLV(@"=Globals!PageNumber");
   folio.left = 6.5;
   folio.top = 0.05;
   folio.width = 1;
@@ -116,7 +116,7 @@ RDLReport *RDLMiniInvoice(void) {
 
   RDLTextbox *sum = [[RDLTextbox alloc] init];
   sum.name = @"Total";
-  sum.value = @"=Sum(Fields!Amount.Value)";
+  sum.value = RDLV(@"=Sum(Fields!Amount.Value)");
   sum.left = 4.5;
   sum.top = 1.0;
   sum.width = 2;

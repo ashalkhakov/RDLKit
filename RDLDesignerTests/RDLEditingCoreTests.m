@@ -47,7 +47,7 @@ static RDLReport *RDLEditableReport(void) {
 
   RDLTextbox *text = [[RDLTextbox alloc] init];
   text.name = @"Title";
-  text.value = @"Hello";
+  text.value = RDLV(@"Hello");
   text.left = 1.0;
   text.top = 1.0;
   text.width = 2.0;
@@ -62,7 +62,7 @@ static RDLReport *RDLEditableReport(void) {
   rect.height = 1.0;
   RDLTextbox *child = [[RDLTextbox alloc] init];
   child.name = @"Inner";
-  child.value = @"Nested";
+  child.value = RDLV(@"Nested");
   [rect.items addObject:child];
   [r.body.items addObject:rect];
   return r;
@@ -144,7 +144,7 @@ static RDLReport *RDLGroupedJobs(void) {
   // An edit dirties it.
   RDLEditor *ed = [[RDLEditor alloc] initWithDocument:doc];
   RDLTextbox *title = (RDLTextbox *)doc.report.body.items.firstObject;
-  [ed setValue:@"Changed" forKeyPath:@"value" ofItem:title];
+  [ed setValue:RDLV(@"Changed") forKeyPath:@"value" ofItem:title];
   if (!doc.isDirty)
     XCTFail(@"%@", @"an edit should dirty the document");
 
@@ -170,7 +170,7 @@ static RDLReport *RDLGroupedJobs(void) {
                                                err.localizedDescription]);
   else {
     RDLTextbox *t = (RDLTextbox *)reopened.report.body.items.firstObject;
-    if (![t.value isEqualToString:@"Changed"])
+    if (![t.value.source isEqualToString:@"Changed"])
       XCTFail(@"%@", @"reopened document lost the edit");
     if (reopened.isDirty)
       XCTFail(@"%@", @"a freshly opened document should not be dirty");
@@ -178,7 +178,7 @@ static RDLReport *RDLGroupedJobs(void) {
   [[NSFileManager defaultManager] removeItemAtURL:url error:NULL];
 
   // Loading resets undo — you cannot undo across a document boundary.
-  [ed setValue:@"Again" forKeyPath:@"value" ofItem:doc.report.body.items.firstObject];
+  [ed setValue:RDLV(@"Again") forKeyPath:@"value" ofItem:doc.report.body.items.firstObject];
   if (!doc.undoManager.canUndo)
     XCTFail(@"%@", @"expected an undoable edit before load");
   [doc loadReport:RDLEditableReport()];
@@ -196,21 +196,21 @@ static RDLReport *RDLGroupedJobs(void) {
 
   // A no-op assignment registers nothing. AppKit re-sends a field's value on
   // every focus change, so without this the undo stack fills with nothing.
-  [ed setValue:@"Hello" forKeyPath:@"value" ofItem:title];
+  [ed setValue:RDLV(@"Hello") forKeyPath:@"value" ofItem:title];
   if (doc.undoManager.canUndo)
     XCTFail(@"%@", @"a no-op edit should not register undo");
   if (doc.isDirty)
     XCTFail(@"%@", @"a no-op edit should not dirty the document");
 
   // Property edit: undo restores, redo re-applies.
-  [ed setValue:@"Second" forKeyPath:@"value" ofItem:title];
-  if (![title.value isEqualToString:@"Second"])
+  [ed setValue:RDLV(@"Second") forKeyPath:@"value" ofItem:title];
+  if (![title.value.source isEqualToString:@"Second"])
     XCTFail(@"%@", @"edit did not apply");
   [doc.undoManager undo];
-  if (![title.value isEqualToString:@"Hello"])
+  if (![title.value.source isEqualToString:@"Hello"])
     XCTFail(@"%@", [NSString stringWithFormat:@"undo left value %@", title.value]);
   [doc.undoManager redo];
-  if (![title.value isEqualToString:@"Second"])
+  if (![title.value.source isEqualToString:@"Second"])
     XCTFail(@"%@", [NSString stringWithFormat:@"redo left value %@", title.value]);
 
   // A nested key path reaches the style, and undoes just as well.
@@ -439,12 +439,12 @@ static RDLReport *RDLGroupedJobs(void) {
 
   // Deleting the column a merged heading starts in: the heading carries on in
   // the next column it covered.
-  NSString *headingText = [(RDLTextbox *)body.rows[0].cells[0].item value];
+  NSString *headingText = [(RDLTextbox *)body.rows[0].cells[0].item value].source;
   [ed removeTablixColumnAtIndex:0 ofTablix:tab];
   body = tab.tablixBody;
   if ([body.columns count] != columns - 1 || [[tab structuralProblems] count])
     XCTFail(@"deleting should leave a consistent table: %@", [tab structuralProblems]);
-  if (![[(RDLTextbox *)body.rows[0].cells[0].item value] isEqualToString:headingText] ||
+  if (![[(RDLTextbox *)body.rows[0].cells[0].item value].source isEqualToString:headingText] ||
       body.rows[0].cells[0].colSpan > 1)
     XCTFail(@"%@", @"the merged heading should move to the column it still covers");
   [doc.undoManager undo];
@@ -476,7 +476,7 @@ static RDLReport *RDLGroupedJobs(void) {
     field.dataType = RDLFieldDataTypeString;
   NSString *numeric = nil;
   for (RDLTablixCell *cell in tab2.tablixBody.rows[detailRow].cells) {
-    RDLExprNode *node = [RDLExpr expressionWithSource:[(RDLTextbox *)cell.item value]].root;
+    RDLExprNode *node = [RDLExpr expressionWithSource:[(RDLTextbox *)cell.item value].source].root;
     if (node.kind == RDLExprNodeKindField && cell != tab2.tablixBody.rows[detailRow].cells[0])
       numeric = node.name;
   }
@@ -487,7 +487,7 @@ static RDLReport *RDLGroupedJobs(void) {
   [ed2 toggleGrandTotalOfTablix:tab2];
   RDLTablixRow *total = [tab2.tablixBody.rows lastObject];
   NSString *sum = [NSString stringWithFormat:@"=Sum(Fields!%@.Value)", numeric];
-  NSArray *values = [total.cells valueForKeyPath:@"item.value"];
+  NSArray *values = [total.cells valueForKeyPath:@"item.value.source"];
   if ([tab2.tablixBody.rows count] != rows + 1 || ![RDLTablixStructure tablixHasTotalRow:tab2] ||
       ![values.firstObject isEqualToString:@"Total"] || ![values containsObject:sum] ||
       [[tab2 structuralProblems] count])
@@ -1532,7 +1532,7 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
   if ([path count] != 2 || path[0] != job)
     XCTFail(@"%@", @"the new group should hold the group it was added to");
   if (![job.groupName isEqualToString:@"Job"] ||
-      ![[(RDLTextbox *)job.header.item value] isEqualToString:@"=Fields!Job.Value"])
+      ![[(RDLTextbox *)job.header.item value].source isEqualToString:@"=Fields!Job.Value"])
     XCTFail(@"the group should be named after its field and head its rows with it, not %@", job.groupName);
   if (![[tab.rowHierarchy leafMembers] isEqualToArray:leaves] || tab.tablixBody.rows[1] != detail ||
       detail.height != 0.5)
@@ -1634,7 +1634,7 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
   if (below.header.size != finish.header.size)
     XCTFail(@"%@", @"a group beside another should head its row in a header as wide");
   for (RDLTablixCell *cell in body.rows[rows].cells)
-    if (![cell.item isKindOfClass:[RDLTextbox class]] || [[(RDLTextbox *)cell.item value] length])
+    if (![cell.item isKindOfClass:[RDLTextbox class]] || [[(RDLTextbox *)cell.item value].source length])
       XCTFail(@"%@", @"the new row should hold empty textboxes");
   if (body.rows[rows].height != body.rows[rows - 1].height || fabs(tab.height - height - body.rows[rows].height) > 1e-6)
     XCTFail(@"%@", @"the new row should be as high as the one beside it, and the tablix that much higher");
@@ -1747,7 +1747,7 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
   // The subtotal row says nothing, so what the total finds is the detail's
   // field.
   RDLTextbox *subtotal = (RDLTextbox *)tab.tablixBody.rows[rows - 1].cells[amount].item;
-  subtotal.value = @"";
+  subtotal.value = RDLV(@"");
 
   if ([ed addTotalBesideGroup:finish.members[0] after:YES axis:RDLTablixAxisRows ofTablix:tab] != nil)
     XCTFail(@"%@", @"the details group groups on nothing, so there is nothing to total beside it");
@@ -1760,11 +1760,11 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
   if ([tab.rowHierarchy.members lastObject] != total || [total.groupName length] ||
       total.keepWithGroup != RDLKeepWithGroupBefore)
     XCTFail(@"%@", @"the total should be a static member after the group, kept with it");
-  if (![[(RDLTextbox *)total.header.item value] isEqualToString:@"Total"] || total.header.size != finish.header.size)
+  if (![[(RDLTextbox *)total.header.item value].source isEqualToString:@"Total"] || total.header.size != finish.header.size)
     XCTFail(@"%@", @"the total should say so in the group's header column");
-  NSString *sum = [(RDLTextbox *)body.rows[rows].cells[amount].item value];
+  NSString *sum = [(RDLTextbox *)body.rows[rows].cells[amount].item value].source;
   if (![sum isEqualToString:@"=Sum(Fields!Amount.Value)"] ||
-      [[(RDLTextbox *)body.rows[rows].cells[0].item value] length])
+      [[(RDLTextbox *)body.rows[rows].cells[0].item value].source length])
     XCTFail(@"the total should sum the amount and leave the job empty, not show %@", sum);
   if (RDLTimesShown(RDLLaidOutTexts(r), @"3468") != 1)
     XCTFail(@"%@", @"the total should show the sum of every job");
@@ -1773,13 +1773,13 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
   // An aggregate is taken as it is: it aggregates over whatever it is in.
   finish = RDLFirstGroupIn(tab.rowHierarchy.members);
   subtotal = (RDLTextbox *)tab.tablixBody.rows[rows - 1].cells[amount].item;
-  subtotal.value = @"=Max(Fields!Amount.Value)";
+  subtotal.value = RDLV(@"=Max(Fields!Amount.Value)");
   RDLTablixMember *first = [ed addTotalBesideGroup:finish after:NO axis:RDLTablixAxisRows ofTablix:tab];
   if (first == nil || [[tab structuralProblems] count] || tab.rowHierarchy.members[1] != first ||
       first.keepWithGroup != RDLKeepWithGroupAfter || [tab.rowHierarchy leafRangeOfMember:finish].location != 2)
     XCTFail(@"%@", @"a total before the group should come first, kept with the group after it");
   NSRange owned = [tab.rowHierarchy leafRangeOfMember:first];
-  NSString *copied = [(RDLTextbox *)tab.tablixBody.rows[owned.location].cells[amount].item value];
+  NSString *copied = [(RDLTextbox *)tab.tablixBody.rows[owned.location].cells[amount].item value].source;
   if (![copied isEqualToString:@"=Max(Fields!Amount.Value)"])
     XCTFail(@"the total should take the subtotal's aggregate as it is, not %@", copied);
 }
@@ -1974,7 +1974,7 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
   NSUInteger inBand = [r.body.items count];
   RDLTextbox *box = [[RDLTextbox alloc] init];
   box.name = @"Copied";
-  box.value = @"=Fields!Amount.Value";
+  box.value = RDLV(@"=Fields!Amount.Value");
   [r.body.items addObject:box];
   [ctx.selection selectItem:box inBandWithKey:@"body"];
   if (![ctx copySelectedItem]) {

@@ -286,7 +286,7 @@ NSString *RDLTitleOfItemKind(RDLItemKind kind) {
   it.width = 2.0;
   it.height = 0.32;
   if ([it isKindOfClass:[RDLTextbox class]]) {
-    [(RDLTextbox *)it setValue:@"Text"];
+    [(RDLTextbox *)it setValue:[RDLValue literal:@"Text"]];
     it.style.fontSize = [RDLLength points:11];
     [self applyTextboxPaddingTo:it];
   } else if ([it isKindOfClass:[RDLLine class]]) {

@@ -350,7 +350,7 @@
   for (RDLEmbeddedImage *embedded in images)
     [[self.imageEmbeddedPop menu] addItemWithTitle:embedded.name ?: @"" action:NULL keyEquivalent:@""];
   RDLEmbeddedImage *shown =
-      image.source == RDLImageSourceEmbedded ? [self.context.report embeddedImageNamed:image.value] : nil;
+      image.source == RDLImageSourceEmbedded ? [self.context.report embeddedImageNamed:image.value.literal] : nil;
   NSUInteger at = shown ? [images indexOfObjectIdenticalTo:shown] : NSNotFound;
   [self.imageEmbeddedPop selectItemAtIndex:at == NSNotFound ? 0 : (NSInteger)at + 1];
 }
@@ -359,8 +359,9 @@
   if (sender != self.imageEmbeddedPop || ![it isKindOfClass:[RDLImage class]])
     return NO;
   NSInteger chosen = [self.imageEmbeddedPop indexOfSelectedItem];
-  if (chosen > 0 && ![[self.imageEmbeddedPop titleOfSelectedItem] isEqualToString:[(RDLImage *)it value]])
-    [self.context.editor setValue:[self.imageEmbeddedPop titleOfSelectedItem] forKeyPath:@"value" ofItem:it];
+  RDLValue *chose = [RDLValue literal:[self.imageEmbeddedPop titleOfSelectedItem]];
+  if (chosen > 0 && ![chose isEqual:[(RDLImage *)it value]])
+    [self.context.editor setValue:chose forKeyPath:@"value" ofItem:it];
   [self reload];
   return YES;
 }
@@ -428,7 +429,7 @@
   [editor beginGroup:@"Import Image"];
   [editor addEmbeddedImage:embedded];
   [editor setValue:@(RDLImageSourceEmbedded) forKeyPath:@"source" ofItem:it];
-  [editor setValue:embedded.name forKeyPath:@"value" ofItem:it];
+  [editor setValue:[RDLValue literal:embedded.name] forKeyPath:@"value" ofItem:it];
   [editor endGroup];
   [self reload];
   return YES;
