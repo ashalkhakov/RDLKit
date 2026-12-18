@@ -683,6 +683,36 @@
     XCTFail(@"%@", @"a table no localization has should be an error");
 }
 
+// The files as Xcode and editors write them: UTF-8 with and without a byte
+// order mark, and UTF-16 with one -- read alike on every platform, not in the
+// machine's code page.
+- (void)testAStringsFileIsReadInItsOwnEncoding {
+  NSString *folder = [NSTemporaryDirectory() stringByAppendingPathComponent:[[NSUUID UUID] UUIDString]];
+  NSString *text = @"\"Title\" = \"Notes à part\";\n";
+  NSMutableData *withMark = [NSMutableData dataWithBytes:"\xEF\xBB\xBF" length:3];
+  [withMark appendData:[text dataUsingEncoding:NSUTF8StringEncoding]];
+  NSMutableData *utf16 = [NSMutableData dataWithBytes:"\xFF\xFE" length:2];
+  [utf16 appendData:[text dataUsingEncoding:NSUTF16LittleEndianStringEncoding]];
+  NSDictionary<NSString *, NSData *> *files = @{
+    @"fr" : [text dataUsingEncoding:NSUTF8StringEncoding],
+    @"de" : withMark,
+    @"it" : utf16,
+  };
+  for (NSString *language in files) {
+    NSString *lproj = [folder stringByAppendingPathComponent:[language stringByAppendingPathExtension:@"lproj"]];
+    [[NSFileManager defaultManager] createDirectoryAtPath:lproj withIntermediateDirectories:YES attributes:nil error:NULL];
+    [files[language] writeToFile:[lproj stringByAppendingPathComponent:@"Report.strings"] atomically:YES];
+  }
+  NSError *err = nil;
+  RDLStringTable *table = [RDLStringTable stringTableNamed:@"Report" inDirectory:[NSURL fileURLWithPath:folder]
+                                                     error:&err];
+  for (NSString *language in files) {
+    NSString *read = [table stringForKey:@"Title" language:language];
+    if (![read isEqualToString:@"Notes à part"])
+      XCTFail(@"%@", [NSString stringWithFormat:@"%@'s file should read as written: %@ (%@)", language, read, err]);
+  }
+}
+
 - (void)testAReportReadsItsTextForTheReader {
   NSURL *folder = [self stringsFolder:@{
     @"en" : @"\"Title\" = \"Invoice\";\n",

@@ -109,13 +109,23 @@ static NSString *RDLLocalizationKey(NSString *name) {
 }
 
 // A .strings file, UTF-8 or UTF-16 as Xcode writes them: "key" = "text";
+// The encoding is decided here, not guessed: UTF-16 says so with its byte
+// order mark, and anything else is UTF-8. Asking NSString to guess reads a
+// UTF-8 file without a mark in the machine's code page on Windows, which
+// turns "à" into "Ã ".
 + (NSDictionary<NSString *, NSString *> *)stringsFileAtPath:(NSString *)path {
-  NSStringEncoding encoding;
-  NSString *text = [NSString stringWithContentsOfFile:path usedEncoding:&encoding error:NULL];
-  if (text == nil)
-    text = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:NULL];
+  NSData *bytes = [NSData dataWithContentsOfFile:path];
+  if (bytes == nil)
+    return nil;
+  const unsigned char *b = [bytes bytes];
+  BOOL utf16 = [bytes length] >= 2 && ((b[0] == 0xFF && b[1] == 0xFE) || (b[0] == 0xFE && b[1] == 0xFF));
+  NSString *text = [[NSString alloc] initWithData:bytes
+                                         encoding:utf16 ? NSUnicodeStringEncoding : NSUTF8StringEncoding];
   if (text == nil)
     return nil;
+  // A UTF-8 file may start with a mark too, which is not part of the first key.
+  if ([text hasPrefix:@"\uFEFF"])
+    text = [text substringFromIndex:1];
   @try {
     id strings = [text propertyListFromStringsFileFormat];
     return [strings isKindOfClass:[NSDictionary class]] ? strings : nil;
