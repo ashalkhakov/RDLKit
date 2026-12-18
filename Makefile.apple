@@ -13,15 +13,22 @@
 #                                     on a sample report; the example host
 #                                     (Examples/ReportHost) embedding the viewer and
 #                                     the designer, --self-test
-#   make -f Makefile.apple install DESTDIR=<dir>       RDLDesigner.app, RDLKit.xcframework and
-#                                                      RDLKitUI.xcframework (what an app pins:
-#                                                      the release's rdlkit-<v>-apple.zip)
+#   make -f Makefile.apple install DESTDIR=<dir>       RDLDesigner.app, RDLKit.xcframework,
+#                                                      RDLKitUI.xcframework and bin/rdlgen (what
+#                                                      an app pins: the release's
+#                                                      rdlkit-<v>-apple.zip)
 #   make -f Makefile.apple installcheck DESTDIR=<dir>  the app's signature holds; a program and
 #                                                      the example host compiled against the
-#                                                      installed XCFrameworks, and run
+#                                                      installed XCFrameworks, and run;
+#                                                      bin/rdlgen, universal, run where a build
+#                                                      that pins RDLKit unpacks it (.deps/bin)
 #
 # An app links them as -F <the XCFramework's macos-arm64_x86_64 slice> -framework
 # RDLKitUI -framework RDLKit (or adds the XCFrameworks to its Xcode project).
+#
+# bin/rdlgen finds RDLKit.framework beside it in a build's products, and in
+# the zip as unpacked into .deps/ (its runpath search paths:
+# @executable_path/../RDLKit.xcframework/macos-arm64_x86_64).
 #
 # Sparkle's XCFramework is in .deps/, by the version .github/pins.env names
 # (gnustep-release-actions' scripts/deps.sh apple). GNUstep: GNUmakefile.
@@ -83,6 +90,8 @@ install: all
 	@for fw in $(FRAMEWORKS); do \
 	  rm -rf $(DESTDIR)/$$fw.xcframework && ditto $(BUILD)/$$fw.xcframework $(DESTDIR)/$$fw.xcframework || exit 1; \
 	done
+	mkdir -p $(DESTDIR)/bin
+	cp $(RELEASE)/rdlgen $(DESTDIR)/bin/rdlgen
 
 installcheck:
 	codesign --verify --deep --strict $(DESTDIR)/RDLDesigner.app
