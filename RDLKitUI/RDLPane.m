@@ -33,3 +33,20 @@ BOOL RDLLoadPaneNib(NSView *pane, NSString *name) {
 void RDLOwnWindow(NSWindow *window) {
   [window setReleasedWhenClosed:NO];
 }
+
+id RDLCopyOfPrototype(NSView *prototype) {
+  if (prototype == nil)
+    return nil;
+  // A keyed archive is how AppKit copies a view; the target is not part of
+  // one, as it is an object outside the view.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+  NSView *copy = [NSKeyedUnarchiver unarchiveObjectWithData:[NSKeyedArchiver archivedDataWithRootObject:prototype]];
+#pragma clang diagnostic pop
+  if ([prototype isKindOfClass:[NSControl class]] && [copy isKindOfClass:[NSControl class]]) {
+    [(NSControl *)copy setTarget:[(NSControl *)prototype target]];
+    [(NSControl *)copy setAction:[(NSControl *)prototype action]];
+  }
+  [copy setHidden:NO];
+  return copy;
+}

@@ -405,6 +405,8 @@
 		2CC775BC06A4078136C1EB00 /* RDLCanvasMenus.xib in Resources */ = {isa = PBXBuildFile; fileRef = 9649F154ACCF7EABCF73E267 /* RDLCanvasMenus.xib */; };
 		8E4181787ECAE8D02FD69497 /* RDLMenuTemplates.m in Sources */ = {isa = PBXBuildFile; fileRef = 0E89D0007BC46B9CBD15CC52 /* RDLMenuTemplates.m */; };
 		8834C8CBAD6938A4BE0CC99E /* RDLCanvasMenus.xib in Resources */ = {isa = PBXBuildFile; fileRef = 9649F154ACCF7EABCF73E267 /* RDLCanvasMenus.xib */; };
+		0A8C1892B4CDF4A30F9A9E41 /* RDLDataView.xib in Resources */ = {isa = PBXBuildFile; fileRef = 18ABE8DC9CA7A2FB6A1197FD /* RDLDataView.xib */; };
+		C3920E0AAED8927D36BD8A85 /* RDLDataView.xib in Resources */ = {isa = PBXBuildFile; fileRef = 18ABE8DC9CA7A2FB6A1197FD /* RDLDataView.xib */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -890,6 +892,7 @@
 		0F839F73D9C4818A172F7FEC /* RDLFieldReference.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLFieldReference.m; sourceTree = "<group>"; };
 		0E89D0007BC46B9CBD15CC52 /* RDLMenuTemplates.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLMenuTemplates.m; sourceTree = "<group>"; };
 		9649F154ACCF7EABCF73E267 /* RDLCanvasMenus.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = RDLCanvasMenus.xib; sourceTree = "<group>"; };
+		18ABE8DC9CA7A2FB6A1197FD /* RDLDataView.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = RDLDataView.xib; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1421,6 +1424,7 @@
 				A0391F74D204D5EAB69004C7 /* RDLReportViewerWindowController.m */,
 				0E89D0007BC46B9CBD15CC52 /* RDLMenuTemplates.m */,
 				9649F154ACCF7EABCF73E267 /* RDLCanvasMenus.xib */,
+				18ABE8DC9CA7A2FB6A1197FD /* RDLDataView.xib */,
 			);
 			path = RDLKitUI;
 			sourceTree = "<group>";
@@ -1777,6 +1781,7 @@
 				8CB0A14ED29604CFE95E242E /* RDLReportViewerWindow.xib in Resources */,
 				7D30C9EC82665E407D6388CD /* MainMenu.xib in Resources */,
 				8834C8CBAD6938A4BE0CC99E /* RDLCanvasMenus.xib in Resources */,
+				C3920E0AAED8927D36BD8A85 /* RDLDataView.xib in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1833,6 +1838,7 @@
 				5B2ECA7F655179F225476C4A /* RDLReportViewController.xib in Resources */,
 				49C7AD86D528B664C2C4A23A /* RDLReportViewerWindow.xib in Resources */,
 				2CC775BC06A4078136C1EB00 /* RDLCanvasMenus.xib in Resources */,
+				0A8C1892B4CDF4A30F9A9E41 /* RDLDataView.xib in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

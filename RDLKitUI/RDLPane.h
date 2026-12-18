@@ -30,6 +30,11 @@ RDLKITUI_EXPORT BOOL RDLLoadPaneNib(NSView *pane, NSString *name);
 // itself as it always did.
 RDLKITUI_EXPORT void RDLFillHostScrolling(NSView *host, NSView *view);
 
+// A control made at run time, one an entry of something only then known -- a
+// kind of item, a backend -- is a copy of a prototype the XIB draws, hidden:
+// its look, its action and its target are the XIB's, and the copy is shown.
+RDLKITUI_EXPORT id RDLCopyOfPrototype(NSView *prototype);
+
 // A window a controller owns must not release itself when it closes: the
 // controller's reference is what decides its lifetime, and a window that
 // releases itself as well is one release too many -- which is not an exception

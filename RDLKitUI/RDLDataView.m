@@ -3,6 +3,7 @@
 #import "RDLDocument.h"
 #import "RDLKit.h"
 #import "RDLParameterPrompts.h"
+#import "RDLPane.h"
 
 // The pane lays out downwards from the top, so the view it lays out into has
 // to agree about which way is down. Without this the stack is an ordinary
@@ -18,8 +19,16 @@
 }
 @end
 
+// RDLDataView.xib holds the stack, its headings and what each says when there
+// is nothing under it, and a prototype of each line a dataset has.
 @interface RDLDataView ()
-@property (nonatomic, strong) NSView *stack;
+@property (nonatomic, strong) IBOutlet NSView *stack;
+@property (nonatomic, strong) IBOutlet NSTextField *parametersHeading;
+@property (nonatomic, strong) IBOutlet NSTextField *noParametersLabel;
+@property (nonatomic, strong) IBOutlet NSTextField *dataHeading;
+@property (nonatomic, strong) IBOutlet NSTextField *noDataSetsLabel;
+@property (nonatomic, strong) IBOutlet NSTextField *dataSetLinePrototype;
+@property (nonatomic, strong) IBOutlet NSTextField *dataSetSourcePrototype;
 @end
 
 @implementation RDLDataView {
@@ -27,6 +36,8 @@
   // The prompts, which are a view of their own because the preview's bar asks
   // the same question this pane does.
   RDLParameterPrompts *_prompts;
+  // The lines made for the datasets last time, taken away on a reload.
+  NSMutableArray<NSView *> *_dataSetLines;
 }
 
 - (instancetype)initWithFrame:(NSRect)frame document:(RDLDocument *)document {
@@ -44,9 +55,10 @@
   // delegate, and their -textDidChange: and -controlText... never came.
   [[NSNotificationCenter defaultCenter] removeObserver:self name:RDLDocumentDidChangeNotification object:nil];
   _document = document;
-  if (_stack == nil) {
-    _stack = [[RDLFlippedStack alloc] initWithFrame:NSMakeRect(0, 0, 240, 400)];
+  if (_stack == nil && RDLLoadPaneNib(self, @"RDLDataView")) {
+    [_stack setFrameOrigin:NSZeroPoint];
     [self addSubview:_stack];
+    _dataSetLines = [NSMutableArray array];
   }
   if (_prompts == nil) {
     __weak RDLDataView *weakSelf = self;
@@ -88,37 +100,39 @@
   return YES;
 }
 
-- (NSTextField *)label:(NSString *)t frame:(NSRect)f {
-  NSTextField *l = [[NSTextField alloc] initWithFrame:f];
-  [l setBezeled:NO];
-  [l setDrawsBackground:NO];
-  [l setEditable:NO];
-  [l setSelectable:NO];
-  [l setStringValue:t];
-  [l setFont:[NSFont boldSystemFontOfSize:10]];
-  return l;
+// Puts `view` at the left margin, `y` down, and says how far down it ends.
+static CGFloat RDLPlaceLine(NSView *view, CGFloat y, CGFloat advance) {
+  [view setFrameOrigin:NSMakePoint(NSMinX([view frame]), y)];
+  return y + advance;
+}
+
+- (NSTextField *)dataSetLineFrom:(NSTextField *)prototype saying:(NSString *)text {
+  NSTextField *line = RDLCopyOfPrototype(prototype);
+  [line setStringValue:text];
+  [_stack addSubview:line];
+  [_dataSetLines addObject:line];
+  return line;
 }
 
 - (void)reload {
   // Not a notification guard: tearing down the subviews below can end an
   // active field edit, which calls back into -paramChanged: mid-rebuild.
-  if (_reloading)
+  if (_reloading || _stack == nil)
     return;
   _reloading = YES;
-  for (NSView *v in [_stack.subviews copy])
+  for (NSView *v in _dataSetLines)
     [v removeFromSuperview];
+  [_dataSetLines removeAllObjects];
+  [_prompts removeFromSuperview];
   RDLReport *report = _document.report;
-  CGFloat y = 8;
-  [_stack addSubview:[self label:@"Parameters" frame:NSMakeRect(10, y, 220, 16)]];
-  y += 20;
+  CGFloat y = RDLPlaceLine(_parametersHeading, 8, 20);
   CGFloat asked = [_prompts reload];
-  if ([_prompts askedCount] == 0) {
-    NSTextField *empty = [self label:[report.parameters count] ? @"This report asks for no parameters."
-                                                               : @"No parameters on this report."
-                               frame:NSMakeRect(10, y, 220, 16)];
-    [empty setFont:[NSFont userFontOfSize:10]];
-    [_stack addSubview:empty];
-    y += 22;
+  BOOL noneAsked = [_prompts askedCount] == 0;
+  [_noParametersLabel setHidden:!noneAsked];
+  if (noneAsked) {
+    [_noParametersLabel setStringValue:[report.parameters count] ? @"This report asks for no parameters."
+                                                                 : @"No parameters on this report."];
+    y = RDLPlaceLine(_noParametersLabel, y, 22);
   } else {
     [_prompts setFrameOrigin:NSMakePoint(0, y)];
     [_stack addSubview:_prompts];
@@ -129,23 +143,14 @@
   // Datasets and the sources they come from are set up in the designer's own
   // panes; here they are the inputs a render is about to use, and the only
   // thing to say about them is whether they have any rows yet.
-  [_stack addSubview:[self label:@"Data" frame:NSMakeRect(10, y, 220, 16)]];
-  y += 20;
-  if ([report.dataSets count] == 0) {
-    NSTextField *empty = [self label:@"This report has no datasets."
-                               frame:NSMakeRect(10, y, 220, 16)];
-    [empty setFont:[NSFont userFontOfSize:10]];
-    [_stack addSubview:empty];
-    y += 22;
-  }
+  y = RDLPlaceLine(_dataHeading, y, 20);
+  [_noDataSetsLabel setHidden:[report.dataSets count] > 0];
+  if ([report.dataSets count] == 0)
+    y = RDLPlaceLine(_noDataSetsLabel, y, 22);
   for (RDLDataSet *ds in report.dataSets) {
-    NSTextField *line = [self label:[NSString stringWithFormat:@"%@  ·  %lu row%@", ds.name ?: @"",
-                                                               (unsigned long)[ds.rows count],
-                                                               [ds.rows count] == 1 ? @"" : @"s"]
-                              frame:NSMakeRect(10, y, 220, 16)];
-    [line setFont:[NSFont userFontOfSize:10]];
-    [_stack addSubview:line];
-    y += 18;
+    NSString *count = [NSString stringWithFormat:@"%@  ·  %lu row%@", ds.name ?: @"",
+                                                 (unsigned long)[ds.rows count], [ds.rows count] == 1 ? @"" : @"s"];
+    y = RDLPlaceLine([self dataSetLineFrom:_dataSetLinePrototype saying:count], y, 18);
     RDLDataSource *source = [report dataSourceNamed:ds.dataSourceName];
     NSString *from = source == nil
                          ? ([ds.dataSourceName length]
@@ -154,12 +159,9 @@
                                 : @"rows supplied in code")
                          : [NSString stringWithFormat:@"%@ · %@", source.dataProvider ?: @"",
                                                       source.connectString ?: @""];
-    NSTextField *detail = [self label:from frame:NSMakeRect(10, y, 220, 16)];
-    [detail setFont:[NSFont userFontOfSize:9]];
+    NSTextField *detail = [self dataSetLineFrom:_dataSetSourcePrototype saying:from];
     [detail setToolTip:from];
-    [[detail cell] setLineBreakMode:NSLineBreakByTruncatingMiddle];
-    [_stack addSubview:detail];
-    y += 20;
+    y = RDLPlaceLine(detail, y, 20);
   }
   [_stack setFrame:NSMakeRect(0, 0, NSWidth(self.bounds), MAX(y + 12, NSHeight(self.bounds)))];
   [self setFrameSize:_stack.frame.size];

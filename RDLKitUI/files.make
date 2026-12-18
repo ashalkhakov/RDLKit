@@ -90,6 +90,7 @@ RDLKITUI_RESOURCE_FILES = \
   RDLFilterEditor.xib \
   RDLGroupPropertiesEditor.xib \
   RDLGroupsView.xib \
+  RDLDataView.xib \
   RDLCanvasMenus.xib \
   RDLInsertPalette.xib \
   RDLInspectorSections.xib \

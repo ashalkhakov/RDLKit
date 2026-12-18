@@ -125,6 +125,8 @@ NSSize RDLReportDesignerMinimumSize(void) {
 @property (nonatomic, strong) IBOutlet NSWindow *palettePanel;
 @property (nonatomic, strong) IBOutlet NSTextField *paletteInfoLabel;
 @property (nonatomic, strong) IBOutlet NSButton *paletteCancelButton;
+// Each kind's button is a copy of this one.
+@property (nonatomic, strong) IBOutlet NSButton *paletteKindButtonPrototype;
 @end
 
 // How many of a report's notes the opening message lists before it counts
@@ -735,7 +737,7 @@ static const NSUInteger kRDLOpeningNotesShown = 8;
   // Anything left over from the last time this panel was laid out: the nib is
   // instantiated afresh each time, but a check may drive this twice.
   for (NSView *view in [[content subviews] copy])
-    if (view != _paletteInfoLabel && view != _paletteCancelButton)
+    if (view != _paletteInfoLabel && view != _paletteCancelButton && view != _paletteKindButtonPrototype)
       [view removeFromSuperview];
 
   [_paletteInfoLabel setFrame:NSMakeRect(14, height - margin - captionHeight, width - 28,
@@ -745,13 +747,10 @@ static const NSUInteger kRDLOpeningNotesShown = 8;
   CGFloat y = height - margin - captionHeight - gap - buttonHeight;
   NSInteger tag = 1;
   for (NSNumber *kind in kinds) {
-    NSButton *b = [[NSButton alloc] initWithFrame:NSMakeRect(14, y, width - 28, buttonHeight)];
+    NSButton *b = RDLCopyOfPrototype(_paletteKindButtonPrototype);
+    [b setFrame:NSMakeRect(14, y, width - 28, buttonHeight)];
     [b setTitle:RDLTitleOfItemKind((RDLItemKind)[kind integerValue])];
-    [b setBezelStyle:NSShadowlessSquareBezelStyle];
     [b setTag:tag];
-    [b setTarget:self];
-    [b setAction:@selector(paletteChoose:)];
-    [b setAutoresizingMask:NSViewWidthSizable | NSViewMinYMargin];
     [content addSubview:b];
     y -= buttonHeight + gap;
     tag += 1;

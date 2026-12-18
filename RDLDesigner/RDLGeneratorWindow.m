@@ -5,6 +5,7 @@
 #import "RDLSamples.h"
 #import "RDLCompatibility.h"
 #import "RDLKit.h"
+#import "RDLPane.h"
 
 @interface RDLGeneratorWindow ()
 @property (nonatomic, strong, readwrite) RDLDocument *reportDocument;
@@ -13,6 +14,8 @@
 @property (nonatomic, strong) IBOutlet NSPopUpButton *samplePopup;
 @property (nonatomic, strong) IBOutlet NSButton *remoteCheck;
 @property (nonatomic, strong) IBOutlet NSTextField *dataStatus;
+// Each backend's export button is a copy of this one, leftwards from where it is.
+@property (nonatomic, strong) IBOutlet NSButton *exportButtonPrototype;
 @property (nonatomic, strong) IBOutlet NSSplitView *split;
 @end
 
@@ -62,23 +65,21 @@
     [_samplePopup addItemWithTitle:sample[@"title"]];
 
   NSView *content = [[self window] contentView];
-  CGFloat top = NSHeight([content bounds]) - 36;
-  CGFloat x = NSWidth([content bounds]) - 90;
+  NSRect place = [_exportButtonPrototype frame];
+  const CGFloat step = NSWidth(place) + 10;
+  CGFloat x = NSMinX(place);
   for (id<RDLBackend> backend in [_reportDocument exportBackends]) {
-    NSButton *button = [[NSButton alloc] initWithFrame:NSMakeRect(x, top, 80, 26)];
+    NSButton *button = RDLCopyOfPrototype(_exportButtonPrototype);
+    [button setFrameOrigin:NSMakePoint(x, NSMinY(place))];
     [button setTitle:[backend.pathExtension uppercaseString]];
-    [button setBezelStyle:NSRoundedBezelStyle];
-    [button setTarget:self];
-    [button setAction:@selector(exportFrontmost:)];
-    [button setAutoresizingMask:NSViewMinXMargin | NSViewMinYMargin];
     [content addSubview:button];
-    x -= 90;
+    x -= step;
   }
   // The data status runs up to the export buttons, not under them: the XIB
   // cannot know how many there are, and its label ran 64pt beneath the
   // first, hiding the end of what it said.
   NSRect status = [_dataStatus frame];
-  status.size.width = MAX(80, x + 90 - 10 - NSMinX(status));
+  status.size.width = MAX(80, x + step - 10 - NSMinX(status));
   [_dataStatus setFrame:status];
 }
 

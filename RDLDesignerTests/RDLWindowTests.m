@@ -1511,6 +1511,19 @@ static NSTabView *_centerTabViewOf(id wc) {
     XCTFail(@"%@", @"the panel should load");
     return;
   }
+  // A source's row is made of copies of the XIB's prototypes, connected as
+  // they are: the field tells the panel it was typed in, Choose… asks it.
+  NSTextField *documentField = [[panel documentFields] lastObject];
+  if (![[documentField stringValue] isEqualToString:@"invoices.json"] || [documentField delegate] != (id)panel ||
+      [documentField isHidden])
+    XCTFail(@"%@", @"the source's document should be shown, in a field the panel hears from");
+  BOOL chooses = NO;
+  for (NSView *view in [[documentField superview] subviews])
+    if ([view isKindOfClass:[NSButton class]] && ![view isHidden] && [(NSButton *)view target] == panel &&
+        sel_isEqual([(NSButton *)view action], @selector(chooseDocument:)) && [(NSButton *)view tag] == [documentField tag])
+      chooses = YES;
+  if (!chooses)
+    XCTFail(@"%@", @"the source's row should have a Choose… button for it");
   if ([[panel prompts] askedCount] != 8)
     XCTFail(@"the panel should ask for all eight, asks for %lu",
             (unsigned long)[[panel prompts] askedCount]);
@@ -4379,9 +4392,16 @@ paperOrigin:NSMakePoint(0, 0)];
   NSTextField *caption = [wc valueForKey:@"paletteInfoLabel"];
   NSButton *cancel = [wc valueForKey:@"paletteCancelButton"];
   NSMutableArray<NSValue *> *rows = [NSMutableArray array];
-  for (NSView *view in [content subviews])
-    if (view != caption && view != cancel)
-      [rows addObject:[NSValue valueWithRect:[view frame]]];
+  // Each kind's button is a copy of the XIB's hidden prototype, and reaches
+  // the designer as the prototype and Cancel do.
+  for (NSView *view in [content subviews]) {
+    if (view == caption || view == cancel || [view isHidden])
+      continue;
+    [rows addObject:[NSValue valueWithRect:[view frame]]];
+    if (![view isKindOfClass:[NSButton class]] || [(NSButton *)view target] != [cancel target] || [cancel target] == nil ||
+        !sel_isEqual([(NSButton *)view action], @selector(paletteChoose:)))
+      XCTFail(@"%@", @"a kind's button should choose it in the designer");
+  }
   if ([rows count] != [kinds count]) {
     XCTFail(@"%@", [NSString stringWithFormat:@"%lu buttons for %lu kinds",
                                               (unsigned long)[rows count],
@@ -5731,6 +5751,36 @@ static NSPoint RDLCanvasPointOfCell(RDLTablix *tablix, NSRect itemRect, NSUInteg
     XCTFail(@"%@", @"the remaining field should keep what was kept under it");
   if ([written rangeOfString:@"What it sold for"].location != NSNotFound)
     XCTFail(@"%@", @"the removed field's pieces should go with it, not move onto the one left");
+}
+
+// The data pane's headings and lines are RDLDataView.xib's: a line a dataset,
+// copied from its prototype, and gone again when the report has none.
+- (void)testTheDataPaneSaysWhatEachDatasetReads {
+  RDLReport *report = [RDLSamples atelierInvoice];
+  RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
+  RDLDataView *pane = [[RDLDataView alloc] initWithFrame:NSMakeRect(0, 0, 240, 400) document:ctx.document];
+  NSMutableArray<NSString *> *shown = [NSMutableArray array];
+  NSMutableArray<NSView *> *pending = [NSMutableArray arrayWithObject:pane];
+  while ([pending count]) {
+    NSView *view = [pending lastObject];
+    [pending removeLastObject];
+    [pending addObjectsFromArray:[view subviews]];
+    if ([view isKindOfClass:[NSTextField class]] && ![view isHidden])
+      [shown addObject:[(NSTextField *)view stringValue]];
+  }
+  for (NSString *wanted in @[ @"Parameters", @"Data" ])
+    if (![shown containsObject:wanted])
+      XCTFail(@"the pane should head a section %@; it shows %@", wanted, shown);
+  for (RDLDataSet *dataSet in report.dataSets) {
+    BOOL found = NO;
+    for (NSString *line in shown)
+      if ([line hasPrefix:[dataSet.name stringByAppendingString:@"  ·  "]])
+        found = YES;
+    if (!found)
+      XCTFail(@"the pane should have a line for %@: %@", dataSet.name, shown);
+  }
+  if ([report.dataSets count] == 0)
+    XCTFail(@"%@", @"the sample should have a dataset to show");
 }
 
 @end
