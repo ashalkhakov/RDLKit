@@ -409,6 +409,11 @@
 		C3920E0AAED8927D36BD8A85 /* RDLDataView.xib in Resources */ = {isa = PBXBuildFile; fileRef = 18ABE8DC9CA7A2FB6A1197FD /* RDLDataView.xib */; };
 		65F6ED65A82684A1064D2C1D /* RDLReportDesignerCommands.xib in Resources */ = {isa = PBXBuildFile; fileRef = 076A6D687B4EB0BAF068F495 /* RDLReportDesignerCommands.xib */; };
 		599562B845870FA72D77C827 /* RDLReportDesignerCommands.xib in Resources */ = {isa = PBXBuildFile; fileRef = 076A6D687B4EB0BAF068F495 /* RDLReportDesignerCommands.xib */; };
+		1B4AE5B0F707C46E1AC6C344 /* RDLReportEnums.m in Sources */ = {isa = PBXBuildFile; fileRef = 70000621DEBB73549A4870D1 /* RDLReportEnums.m */; };
+		8FFCA963A7A8D46468B8D595 /* RDLStyle.m in Sources */ = {isa = PBXBuildFile; fileRef = 3D0365521551E9E3FBCF0DE3 /* RDLStyle.m */; };
+		06B6E32E6313249B6200D17A /* RDLTablix.m in Sources */ = {isa = PBXBuildFile; fileRef = 63252CC06B86DF1F360A02C8 /* RDLTablix.m */; };
+		36FCC5E11E2DCE2F3A822B6E /* RDLReportItems.m in Sources */ = {isa = PBXBuildFile; fileRef = DB5600B1A22255826AB1B052 /* RDLReportItems.m */; };
+		46FE292B50D89E73F2E6B515 /* RDLWriter.m in Sources */ = {isa = PBXBuildFile; fileRef = 18D717D278BC2F5328473A96 /* RDLWriter.m */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -548,6 +553,8 @@
 		27ECA835280D45B396FB5C44 /* RDLGenerator.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLGenerator.h; sourceTree = "<group>"; };
 		25562BAA8166DD7538CC60FA /* RDLDataProvider.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLDataProvider.h; sourceTree = "<group>"; };
 		28D4EAA738757128CB5DE2EF /* RDLDataProviderInternal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLDataProviderInternal.h; sourceTree = "<group>"; };
+		C3EDEED2FA4DBD4579EDA496 /* RDLParserInternal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLParserInternal.h; sourceTree = "<group>"; };
+		DC5EA4634E5029CE912D431C /* RDLReportInternal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLReportInternal.h; sourceTree = "<group>"; };
 		C0DE00000000000000000F40 /* RDLCodeInternal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLCodeInternal.h; sourceTree = "<group>"; };
 		C0DE00000000000000000FB0 /* RDLExpressionInternal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLExpressionInternal.h; sourceTree = "<group>"; };
 		C0DE000000000000000027A1 /* RDLKeptCulture.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLKeptCulture.h; sourceTree = "<group>"; };
@@ -896,6 +903,11 @@
 		9649F154ACCF7EABCF73E267 /* RDLCanvasMenus.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = RDLCanvasMenus.xib; sourceTree = "<group>"; };
 		18ABE8DC9CA7A2FB6A1197FD /* RDLDataView.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = RDLDataView.xib; sourceTree = "<group>"; };
 		076A6D687B4EB0BAF068F495 /* RDLReportDesignerCommands.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = RDLReportDesignerCommands.xib; sourceTree = "<group>"; };
+		70000621DEBB73549A4870D1 /* RDLReportEnums.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLReportEnums.m; sourceTree = "<group>"; };
+		3D0365521551E9E3FBCF0DE3 /* RDLStyle.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLStyle.m; sourceTree = "<group>"; };
+		63252CC06B86DF1F360A02C8 /* RDLTablix.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLTablix.m; sourceTree = "<group>"; };
+		DB5600B1A22255826AB1B052 /* RDLReportItems.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLReportItems.m; sourceTree = "<group>"; };
+		18D717D278BC2F5328473A96 /* RDLWriter.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLWriter.m; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1081,6 +1093,8 @@
 				27ECA835280D45B396FB5C44 /* RDLGenerator.h */,
 				25562BAA8166DD7538CC60FA /* RDLDataProvider.h */,
 				28D4EAA738757128CB5DE2EF /* RDLDataProviderInternal.h */,
+				C3EDEED2FA4DBD4579EDA496 /* RDLParserInternal.h */,
+				DC5EA4634E5029CE912D431C /* RDLReportInternal.h */,
 				7D6DCC59A96A905535ACA39E /* RDLCSVDataProvider.h */,
 				5B10000000000000000001A1 /* RDLSubreportLoader.h */,
 				BAAC3B561D3DDFFC8DD657F2 /* RDLXMLDataProvider.h */,
@@ -1139,6 +1153,11 @@
 				26C64DEB2ADF158BD080C2DF /* RDLUnits.h */,
 				0EFB0337188FC00B98049492 /* RDLReportMaking.m */,
 				0F839F73D9C4818A172F7FEC /* RDLFieldReference.m */,
+				70000621DEBB73549A4870D1 /* RDLReportEnums.m */,
+				3D0365521551E9E3FBCF0DE3 /* RDLStyle.m */,
+				63252CC06B86DF1F360A02C8 /* RDLTablix.m */,
+				DB5600B1A22255826AB1B052 /* RDLReportItems.m */,
+				18D717D278BC2F5328473A96 /* RDLWriter.m */,
 			);
 			path = RDLKit;
 			sourceTree = "<group>";
@@ -2059,6 +2078,11 @@
 				DBE7F60CC88A99E3FE980B54 /* RDLStringTable.m in Sources */,
 				C7F9317C29B3AF7F2CA21937 /* RDLReportMaking.m in Sources */,
 				AB1E0489665BC1288AFD8C13 /* RDLFieldReference.m in Sources */,
+				1B4AE5B0F707C46E1AC6C344 /* RDLReportEnums.m in Sources */,
+				8FFCA963A7A8D46468B8D595 /* RDLStyle.m in Sources */,
+				06B6E32E6313249B6200D17A /* RDLTablix.m in Sources */,
+				36FCC5E11E2DCE2F3A822B6E /* RDLReportItems.m in Sources */,
+				46FE292B50D89E73F2E6B515 /* RDLWriter.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -47,7 +47,12 @@ RDLKit_HEADER_FILES = \
   RDLUnits.h
 RDLKit_OBJC_FILES = \
   RDLReport.m \
+  RDLReportEnums.m \
+  RDLStyle.m \
+  RDLTablix.m \
+  RDLReportItems.m \
   RDLParser.m \
+  RDLWriter.m \
   RDLUpgrader.m \
   RDLUpgraderSupport.m \
   RDLMigration2003.m \
