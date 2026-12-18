@@ -19,6 +19,9 @@ RDLKITUI_OBJC_FILES = \
   RDLDocument.m \
   RDLEditingContext.m \
   RDLEditor.m \
+  RDLEditorData.m \
+  RDLEditorArrange.m \
+  RDLEditorStructure.m \
   RDLEmbeddedImages.m \
   RDLEmbeddedImagesEditor.m \
   RDLExpressionCell.m \

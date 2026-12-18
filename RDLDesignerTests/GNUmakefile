@@ -30,6 +30,9 @@ RDLDesignerTests_OBJC_FILES = \
   ../RDLKitUI/RDLDocument.m \
   ../RDLKitUI/RDLEditingContext.m \
   ../RDLKitUI/RDLEditor.m \
+  ../RDLKitUI/RDLEditorData.m \
+  ../RDLKitUI/RDLEditorArrange.m \
+  ../RDLKitUI/RDLEditorStructure.m \
   ../RDLKitUI/RDLTablixStructure.m \
   ../RDLKitUI/RDLExpressionHelper.m \
   ../RDLKitUI/RDLInspectorFields.m \
