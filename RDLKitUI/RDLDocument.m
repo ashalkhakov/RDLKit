@@ -11,7 +11,12 @@
 // spelled out at each call site.
 NSString *const RDLReportDocumentType = @"rdl";
 
-@implementation RDLDocument
+@implementation RDLDocument {
+  // The text found beside the report, and the file it was looked for beside --
+  // so it is read again only when the report has moved.
+  RDLStringTable *_textBesideReport;
+  NSURL *_textLookedForBeside;
+}
 
 // A report is saved when the person says so. In-place autosaving would write
 // over the file a viewer may be reading, and the designer has no versions
@@ -225,7 +230,38 @@ NSString *const RDLReportDocumentType = @"rdl";
 // query that reads the parameters before it.
 - (RDLParameterValues *)parameterValues {
   return [[[RDLDataEvaluation alloc] initWithReport:_report binder:[self dataBinder]] evaluateWithParameters:[self suppliedParameters]
-                                                                                                environment:nil];
+                                                                                                environment:[self renderEnvironment]];
+}
+
+- (void)setPreviewLanguage:(NSString *)previewLanguage {
+  NSString *language = [previewLanguage length] ? [previewLanguage copy] : nil;
+  if (language == _previewLanguage || [language isEqualToString:_previewLanguage])
+    return;
+  _previewLanguage = language;
+  // The report's text in the new language, and a parameter whose default
+  // reads it worked out again.
+  [self parameterValuesDidChange];
+}
+
+- (RDLStringTable *)stringTable {
+  if (_stringTable != nil)
+    return _stringTable;
+  NSURL *file = self.fileURL ?: _originURL;
+  if (file == nil)
+    return nil;
+  if (![file isEqual:_textLookedForBeside]) {
+    _textLookedForBeside = file;
+    _textBesideReport = [RDLStringTable stringTableForReportAtURL:file];
+  }
+  return _textBesideReport;
+}
+
+- (RDLRenderEnvironment *)renderEnvironment {
+  RDLRenderEnvironment *environment = [[RDLRenderEnvironment alloc] init];
+  environment.userLanguage = self.previewLanguage;
+  environment.stringTable = [self stringTable];
+  environment.documentBinder = [self dataBinder];
+  return environment;
 }
 
 - (RDLDataBinder *)dataBinder {
@@ -303,7 +339,7 @@ static NSDictionary *RDLWithoutKey(NSDictionary *values, NSString *key) {
   BOOL ok = [binder bindReport:_report error:error];
   // The sources that read the parameters, for the values given so far.
   RDLDataEvaluation *evaluation = [[RDLDataEvaluation alloc] initWithReport:_report binder:binder];
-  [evaluation evaluateWithParameters:[self suppliedParameters] environment:nil];
+  [evaluation evaluateWithParameters:[self suppliedParameters] environment:[self renderEnvironment]];
   // A subreport is data too, in the sense that matters here: nothing shows
   // until its definition has been found and its own sources read.
   NSMutableArray *all = [[binder notes] mutableCopy] ?: [NSMutableArray array];
@@ -458,6 +494,7 @@ static NSDictionary *RDLWithoutKey(NSDictionary *values, NSString *key) {
   view.report = _report;
   view.paramValues = [self suppliedParameters];
   view.documentBinder = [self dataBinder];
+  view.userLanguage = self.previewLanguage;
   [view reloadLayout];
   NSPrintInfo *from = [self printInfo] ?: [NSPrintInfo sharedPrintInfo];
   NSPrintInfo *info = [[NSPrintInfo alloc] initWithDictionary:[from dictionary] ?: @{}];
@@ -472,8 +509,7 @@ static NSDictionary *RDLWithoutKey(NSDictionary *values, NSString *key) {
   [self loadSubreports];
   // External images are read as the data is: beside the report, and remote
   // ones only if reading the data was allowed to fetch them.
-  RDLRenderEnvironment *environment = [[RDLRenderEnvironment alloc] init];
-  environment.documentBinder = [self dataBinder];
+  RDLRenderEnvironment *environment = [self renderEnvironment];
   return [RDLGenerator renderReport:_report
                          parameters:[self suppliedParameters]
                        usingBackend:backend

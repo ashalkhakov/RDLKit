@@ -8,7 +8,9 @@ static void RDLUsage(void) {
           "                [-p Name=Value] [-d DataSet=file.json] [--language en-US]\n"
           "                [--strings dir [--strings-table Localizable]]\n"
           "                the report's text: dir/<language>.lproj/<table>.strings,\n"
-          "                bound for --language to the dataset it declares as Strings\n"
+          "                bound for --language to the dataset it declares as Strings;\n"
+          "                without it, <language>.lproj/<report>.strings (or Localizable.strings)\n"
+          "                beside the report\n"
           "                -p again with the same Name for a MultiValue parameter's next value;\n"
           "                -p Name:isnull=true for Nothing\n"
           "                [--allow-remote]   fetch http(s) documents a report points at\n"
@@ -32,7 +34,7 @@ int main(int argc, const char *argv[]) {
     NSString *userLanguage = nil;
     // Where the report's localized text is, as an app keeps its own.
     NSString *stringsPath = nil;
-    NSString *stringsTable = @"Localizable";
+    NSString *stringsTable = RDLStringTableDefaultName;
     // A report's own data sources name documents. Local ones are read without
     // asking; a remote one is not fetched unless the person running this says
     // so, because the report itself may have come from anywhere.
@@ -115,7 +117,13 @@ int main(int argc, const char *argv[]) {
       [loader loadSubreportsInReport:report error:NULL];
       for (NSString *note in loader.notes)
         fprintf(stderr, "subreport: %s\n", note.UTF8String);
-      NSArray<RDLDiagnostic *> *ds = [RDLChecker checkReport:report];
+      // Against the report's text, given or kept beside it.
+      RDLStringTable *text = stringsPath != nil
+                                 ? [RDLStringTable stringTableNamed:stringsTable
+                                                        inDirectory:[NSURL fileURLWithPath:stringsPath]
+                                                              error:NULL]
+                                 : [RDLStringTable stringTableForReportAtURL:[NSURL fileURLWithPath:rdlPath]];
+      NSArray<RDLDiagnostic *> *ds = [RDLChecker checkReport:report stringTable:text];
       NSUInteger errors = 0;
       for (RDLDiagnostic *d in ds) {
         printf("%s: %s\n", [rdlPath UTF8String], [[d oneLineDescription] UTF8String]);
@@ -214,6 +222,9 @@ int main(int argc, const char *argv[]) {
         fprintf(stderr, "strings: %s\n", err.localizedDescription.UTF8String);
         return 1;
       }
+    } else {
+      // The text kept beside the report, as the designer's preview finds it.
+      environment.stringTable = [RDLStringTable stringTableForReportAtURL:[NSURL fileURLWithPath:rdlPath]];
     }
     environment.renderFormat = [RDLGenerator renderFormatForBackend:backend];
     // As a report server does, nothing is rendered with a parameter it would

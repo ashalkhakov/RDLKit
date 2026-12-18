@@ -551,6 +551,25 @@ NSData *pdf = [RDLGenerator renderReport:report parameters:params
 rdlgen report.rdl -o out.pdf --language fr-CA --strings Resources [--strings-table Localizable]
 ```
 
+Without `--strings`, rdlgen reads the text kept beside the report:
+`<language>.lproj/<Report>.strings`, named as the report's file is
+(`Invoice.rdl`, `Invoice.strings`), else `Localizable.strings`
+(`+[RDLStringTable stringTableForReportAtURL:]`). The designer finds it there
+too. A host embedding the designer sets the document's `stringTable` to its
+own instead.
+
+In the designer:
+
+- **Parameters and Data** has a *Reader* section. Its *Language* is the
+  reader the preview and an export are rendered for: what `User!Language`
+  answers, and the language the text is read in. It offers the languages the
+  text is kept in; empty means this Mac's.
+- The expression editor's **Localized Text** category lists the text's keys,
+  with each key's text, and inserts the `Lookup`.
+- **Problems** warns (`missing-text`) about a `Lookup` into `Strings` by a key
+  that the text lacks in its development language. `rdlgen --check` gives the
+  same warning.
+
 On a report server, the same report gets its `Strings` dataset from its own
 data source instead.
 

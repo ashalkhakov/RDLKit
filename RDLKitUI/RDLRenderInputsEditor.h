@@ -4,7 +4,8 @@
 @class RDLEditingContext, RDLParameterPrompts;
 
 // What a render needs from a person before it can run: the report's parameter
-// values, and the documents its data sources read. A report server asks for
+// values, who it is for (the reader's language, which its text is read in), and
+// the documents its data sources read. A report server asks for
 // the first and has the second already; this kit is a local report viewer, so
 // both are the reader's to give -- a report that names `invoices.json` is
 // asking for a file on this machine.
@@ -34,6 +35,9 @@
 // the report or the file. A source that keeps no data of its own offers only
 // the file.
 @property (nonatomic, readonly, copy) NSArray<NSPopUpButton *> *readsPops;
+// The reader's language: any culture name, offered the ones the report's text
+// is kept in. Empty is this machine's. Applied on OK.
+@property (nonatomic, readonly, strong) NSComboBox *languageBox;
 
 // What the buttons do. Declared because they are what the panel does, and so
 // a check can drive them without a modal session.
@@ -50,7 +54,8 @@
 // a preview answer at once -- so this is the undoing of that; the report
 // itself is only written by -apply.
 - (void)putValuesBack;
-// Reads the fields back into the report, through the editor, as one step.
+// The reader's language goes to the document (not an edit); the documents are
+// read back into the report, through the editor, as one step.
 // Nothing is written for a source whose file has not changed.
 - (BOOL)apply;
 @end

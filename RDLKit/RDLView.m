@@ -253,6 +253,7 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
   RDLRenderEnvironment *environment = [[RDLRenderEnvironment alloc] init];
   environment.renderFormat = RDLRenderFormatPreview;
   environment.documentBinder = self.documentBinder;
+  environment.userLanguage = self.userLanguage;
   [self applyPages:[RDLLayoutEngine pagesForReport:self.report paramValues:self.paramValues environment:environment]];
 }
 

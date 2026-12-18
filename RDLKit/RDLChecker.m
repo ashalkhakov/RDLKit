@@ -1,6 +1,7 @@
 #import "RDLChecker.h"
 #import "RDLCode.h"
 #import "RDLExpression.h"
+#import "RDLStringTable.h"
 
 @implementation RDLDiagnostic
 - (NSString *)oneLineDescription {
@@ -458,6 +459,9 @@ static NSSet *RDLKnownGlobals(void) {
 
 @interface RDLCheckRun : NSObject
 @property (nonatomic, strong) NSMutableArray<RDLDiagnostic *> *out;
+// The report's localized text, when the caller has it: what a lookup of the
+// Strings dataset by a literal key is checked against.
+@property (nonatomic, strong) RDLStringTable *stringTable;
 @end
 @implementation RDLCheckRun
 @end
@@ -654,6 +658,16 @@ static RDLType *RDLCheckCall(RDLExprNode *node, RDLScope *scope, NSString *sourc
       RDLDataSet *into = [scope.report dataSetNamed:target.value];
       if (into != nil)
         lookupScope = RDLScopeOfDataSet(into, scope);
+      // A key of the report's text that the text does not have: every reader
+      // whose language falls back to the development language sees nothing.
+      RDLExprNode *key = node.args[0];
+      if (run.stringTable != nil && [called isEqualToString:@"lookup"] &&
+          [target.value caseInsensitiveCompare:RDLStringTableDataSetName] == NSOrderedSame &&
+          key.kind == RDLExprNodeKindLiteral && [key.value isKindOfClass:[NSString class]] &&
+          [run.stringTable stringForKey:key.value language:nil] == nil)
+        RDLReportDiagnostic(run, RDLDiagnosticSeverityWarning, @"missing-text", scope, source,
+                            [NSString stringWithFormat:@"the report's text has no \"%@\" in %@", key.value,
+                                                       run.stringTable.developmentLanguage]);
     }
   }
 
@@ -1271,8 +1285,13 @@ static void RDLCheckItem(RDLItem *item, RDLScope *outer, RDLCheckRun *run) {
 @implementation RDLChecker
 
 + (NSArray<RDLDiagnostic *> *)checkReport:(RDLReport *)report {
+  return [self checkReport:report stringTable:nil];
+}
+
++ (NSArray<RDLDiagnostic *> *)checkReport:(RDLReport *)report stringTable:(RDLStringTable *)stringTable {
   RDLCheckRun *run = [[RDLCheckRun alloc] init];
   run.out = [NSMutableArray array];
+  run.stringTable = stringTable;
   if (report == nil)
     return run.out;
 

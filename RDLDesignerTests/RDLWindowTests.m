@@ -1493,6 +1493,86 @@ static NSTabView *_centerTabViewOf(id wc) {
     XCTFail(@"as well as what the data is read from: '%@'", [button toolTip]);
 }
 
+// A report's localized text kept beside it, as an app keeps its own: the
+// designer finds it, the inputs panel offers its languages, the preview reads
+// it for the language chosen, the expression editor lists its keys, and the
+// checker says which key it does not have.
+- (void)testTheDesignerReadsTheReportsTextForTheReaderChosen {
+  NSString *folder = [NSTemporaryDirectory() stringByAppendingPathComponent:[[NSUUID UUID] UUIDString]];
+  NSDictionary *texts = @{ @"en" : @"\"Title\" = \"Invoice\";\n", @"fr" : @"\"Title\" = \"Facture\";\n" };
+  for (NSString *language in texts) {
+    NSString *lproj = [folder stringByAppendingPathComponent:[language stringByAppendingPathExtension:@"lproj"]];
+    [[NSFileManager defaultManager] createDirectoryAtPath:lproj withIntermediateDirectories:YES attributes:nil error:NULL];
+    [texts[language] writeToFile:[lproj stringByAppendingPathComponent:@"Invoice.strings"]
+                      atomically:YES
+                        encoding:NSUTF8StringEncoding
+                           error:NULL];
+  }
+  RDLReport *report = [RDLReport emptyReportNamed:@"Invoice"];
+  RDLDataSource *source = [[RDLDataSource alloc] init];
+  source.name = @"Text";
+  source.dataProvider = @"JSON";
+  source.connectString = @"jsondata=[]";
+  [report.dataSources addObject:source];
+  RDLDataSet *strings = [[RDLDataSet alloc] init];
+  strings.name = RDLStringTableDataSetName;
+  strings.dataSourceName = @"Text";
+  strings.commandText = @"$[*]";
+  [strings setFieldNames:@[ RDLStringTableKeyField, RDLStringTableValueField ]];
+  [report.dataSets addObject:strings];
+  RDLTextbox *title = [[RDLTextbox alloc] init];
+  title.name = @"Title";
+  title.value = @"=Lookup(\"Title\", Fields!Key.Value, Fields!Value.Value, \"Strings\")";
+  title.width = 3;
+  title.height = 0.3;
+  [report.body.items addObject:title];
+  RDLTextbox *missing = [[RDLTextbox alloc] init];
+  missing.name = @"Missing";
+  missing.value = @"=Lookup(\"Nowhere\", Fields!Key.Value, Fields!Value.Value, \"Strings\")";
+  missing.top = 0.5;
+  missing.width = 3;
+  missing.height = 0.3;
+  [report.body.items addObject:missing];
+  RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
+  RDLDocument *document = ctx.document;
+  document.originURL = [NSURL fileURLWithPath:[folder stringByAppendingPathComponent:@"Invoice.rdl"]];
+
+  if (![[document stringTable].localizations isEqual:(@[ @"en", @"fr" ])]) {
+    XCTFail(@"%@", [NSString stringWithFormat:@"the text beside the report should be found: %@",
+                                              [document stringTable].localizations]);
+    return;
+  }
+  RDLRenderInputsEditor *panel = [RDLRenderInputsEditor editorForContext:ctx];
+  if (![[panel.languageBox objectValues] containsObject:@"fr"])
+    XCTFail(@"%@", [NSString stringWithFormat:@"the panel should offer the text's languages: %@",
+                                              [panel.languageBox objectValues]]);
+  [panel.languageBox setStringValue:@"fr-CA"];
+  [panel apply];
+  if (![document.previewLanguage isEqualToString:@"fr-CA"])
+    XCTFail(@"%@", [NSString stringWithFormat:@"OK should give the document the reader: %@", document.previewLanguage]);
+
+  RDLPreviewWindow *preview = [[RDLPreviewWindow alloc] initWithContext:ctx];
+  [preview refresh];
+  NSString *shown = nil;
+  for (RDLLaidOutPage *page in preview.view.pages)
+    for (RDLLaidOutItem *item in page.items)
+      if ([item.name isEqualToString:@"Title"] && [item isKindOfClass:[RDLLaidOutTextbox class]])
+        shown = [(RDLLaidOutTextbox *)item text];
+  if (![shown isEqualToString:@"Facture"])
+    XCTFail(@"%@", [NSString stringWithFormat:@"the preview should read fr-CA's text, fr's: '%@'", shown]);
+
+  RDLExpressionEditor *editor = [RDLExpressionEditor editorForSource:@"" context:RDLExpressionContextText report:report];
+  if (![[editor categoryNames] containsObject:@"Localized Text"])
+    XCTFail(@"%@", [NSString stringWithFormat:@"the editor should list the report's text: %@", [editor categoryNames]]);
+
+  NSMutableArray<NSString *> *missingText = [NSMutableArray array];
+  for (RDLDiagnostic *d in [RDLChecker checkReport:report stringTable:[document stringTable]])
+    if ([d.rule isEqualToString:@"missing-text"])
+      [missingText addObject:d.itemName ?: @""];
+  if (![missingText isEqual:@[ @"Missing" ]])
+    XCTFail(@"%@", [NSString stringWithFormat:@"only the key the text lacks should be flagged: %@", missingText]);
+}
+
 // A report worth testing keeps a few representative rows for checking the
 // layout and names the real document as well. The panel is where a render is
 // pointed at one or the other, and choosing one keeps the other: the point of

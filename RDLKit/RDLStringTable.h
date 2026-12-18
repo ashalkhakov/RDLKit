@@ -15,6 +15,8 @@
 RDLKIT_EXPORT NSString *const RDLStringTableDataSetName;
 RDLKIT_EXPORT NSString *const RDLStringTableKeyField;
 RDLKIT_EXPORT NSString *const RDLStringTableValueField;
+// The table a report's own text is read from when it keeps it beside itself.
+RDLKIT_EXPORT NSString *const RDLStringTableDefaultName;
 
 // A report's localized text, as an app keeps its own: a table of strings per
 // localization, read from <language>.lproj/<Table>.strings. It knows each
@@ -38,6 +40,11 @@ RDLKIT_EXPORT NSString *const RDLStringTableValueField;
 + (instancetype)stringTableNamed:(NSString *)table
                      inDirectory:(NSURL *)directory
                            error:(NSError **)error;
+// The text kept beside a report: <language>.lproj/<Report>.strings in the
+// report's folder, named as the report's file is (Invoice.rdl,
+// Invoice.strings), else Localizable.strings there. nil when there is neither
+// -- which is no error: most reports keep no text of their own.
++ (instancetype)stringTableForReportAtURL:(NSURL *)reportURL;
 // The same from a bundle's resources; its development region is the last
 // resort.
 + (instancetype)stringTableNamed:(NSString *)table

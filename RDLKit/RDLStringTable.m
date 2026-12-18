@@ -5,6 +5,7 @@
 NSString *const RDLStringTableDataSetName = @"Strings";
 NSString *const RDLStringTableKeyField = @"Key";
 NSString *const RDLStringTableValueField = @"Value";
+NSString *const RDLStringTableDefaultName = @"Localizable";
 
 // What Xcode calls the localization every other one is drawn from.
 static NSString *const kRDLBaseLocalization = @"Base";
@@ -48,6 +49,15 @@ static NSString *RDLLocalizationKey(NSString *name) {
                      inDirectory:(NSURL *)directory
                            error:(NSError **)error {
   return [self stringTableNamed:table inDirectory:directory developmentLanguage:nil error:error];
+}
+
++ (instancetype)stringTableForReportAtURL:(NSURL *)reportURL {
+  NSString *report = [[reportURL lastPathComponent] stringByDeletingPathExtension];
+  NSURL *folder = [reportURL URLByDeletingLastPathComponent];
+  if (folder == nil)
+    return nil;
+  RDLStringTable *own = [report length] ? [self stringTableNamed:report inDirectory:folder error:NULL] : nil;
+  return own ?: [self stringTableNamed:RDLStringTableDefaultName inDirectory:folder error:NULL];
 }
 
 + (instancetype)stringTableNamed:(NSString *)table

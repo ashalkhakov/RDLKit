@@ -322,6 +322,7 @@ static NSString *RDLViewerText(id value) {
   _reportView.report = _document.report;
   _reportView.paramValues = [_document suppliedParameters];
   _reportView.documentBinder = [_document dataBinder];
+  _reportView.userLanguage = _document.previewLanguage;
   [_reportView reloadLayout];
   [self applyZoom];
   if (!_prompts.applying)

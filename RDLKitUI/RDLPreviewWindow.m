@@ -131,6 +131,7 @@
   _view.report = _context.report;
   _view.paramValues = [document suppliedParameters];
   _view.documentBinder = [document dataBinder];
+  _view.userLanguage = document.previewLanguage;
   [_view reloadLayout];
   // Back to the page that was being read, as far as the report still has one.
   self.pageIndex = was;
