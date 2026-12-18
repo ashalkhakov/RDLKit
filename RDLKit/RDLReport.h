@@ -1102,6 +1102,33 @@ RDLKIT_EXPORT NSString *RDLStringFromChartMarkerType(RDLChartMarkerType v);
 
 @class RDLTablixCell;
 
+// What a column of a new table is made of: a heading, what each row shows,
+// and how wide it is. The builder input -[RDLTablix rebuildTablix] reads.
+typedef NS_ENUM(NSInteger, RDLTablixColumnKind) {
+  // A text box showing `value`: the ordinary column.
+  RDLTablixColumnKindText = 0,
+  // A subreport, `report`, in each row: a master-detail table's last column.
+  RDLTablixColumnKindSubreport,
+};
+
+@interface RDLTablixColumnSpec : NSObject <NSCopying>
++ (instancetype)columnWithHeader:(NSString *)header value:(NSString *)value width:(CGFloat)width;
+@property (nonatomic, copy) NSString *header;
+// What a row shows: a literal or an `=` expression, Fields!X.Value usually.
+@property (nonatomic, copy) NSString *value;
+// Inches; 0 or less takes the builder's default.
+@property (nonatomic, assign) CGFloat width;
+// Unspecified leaves the text where its kind of value goes.
+@property (nonatomic, assign) RDLTextAlign align;
+// The function a total row applies to the field: "Sum", "Avg". nil for none.
+@property (nonatomic, copy) NSString *aggregate;
+@property (nonatomic, assign) RDLTablixColumnKind kind;
+// A subreport column's report.
+@property (nonatomic, copy) NSString *report;
+// The field `value` reads, when it reads one.
+@property (nonatomic, readonly, copy) NSString *field;
+@end
+
 @interface RDLTablix : RDLDataRegion
 @property (nonatomic, strong) RDLTablixBody *tablixBody;
 @property (nonatomic, strong) RDLTablixHierarchy *columnHierarchy;
@@ -1129,14 +1156,14 @@ RDLKIT_EXPORT NSString *RDLStringFromChartMarkerType(RDLChartMarkerType v);
 // MS-RDL structures from. None of it is read from a file, and none of it is
 // kept in step with a tablix edited after it was built.
 //
-// `columnSpecs` is the plainly stored spec — one dictionary per
-// column, @{width, header, value, align?, aggregate?}. Assigning it has NO side
+// `columnSpecs` is the plainly stored spec — one RDLTablixColumnSpec per
+// column. Assigning it has NO side
 // effect; call -rebuildTablix to project it onto the MS-RDL Tablix structures
 // (tablixBody, rowHierarchy, columnHierarchy, cornerRows). Splitting the two
 // removes the ordering hazard the old `columns` setter had: the rebuild reads
 // rowGroups, columnGroups, showGrandTotal, name and the heights, so with an
 // implicit rebuild-on-set those all had to be assigned *before* the columns.
-@property (nonatomic, copy) NSArray<NSDictionary *> *columnSpecs;
+@property (nonatomic, copy) NSArray<RDLTablixColumnSpec *> *columnSpecs;
 @property (nonatomic, assign) CGFloat headerHeight;
 @property (nonatomic, assign) CGFloat rowHeight;
 // The row and column groups, outermost first. A crosstab is a tablix with at

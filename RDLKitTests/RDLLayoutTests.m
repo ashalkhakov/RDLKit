@@ -13,10 +13,10 @@ static RDLTablix *RDLFitTablix(CGFloat width) {
   t.left = 0;
   t.width = width;
   t.columnSpecs = @[
-    @{@"header" : @"A", @"value" : @"=Fields!A.Value", @"width" : @2.8, @"align" : @"Left"},
-    @{@"header" : @"B", @"value" : @"=Fields!B.Value", @"width" : @1.2, @"align" : @"Right"},
-    @{@"header" : @"C", @"value" : @"=Fields!C.Value", @"width" : @1.4, @"align" : @"Right"},
-    @{@"header" : @"D", @"value" : @"=Fields!D.Value", @"width" : @2.1, @"align" : @"Right"}
+    RDLTestColumn(2.8, @"A", @"=Fields!A.Value", nil, RDLTextAlignLeft, RDLTablixColumnKindText, nil),
+    RDLTestColumn(1.2, @"B", @"=Fields!B.Value", nil, RDLTextAlignRight, RDLTablixColumnKindText, nil),
+    RDLTestColumn(1.4, @"C", @"=Fields!C.Value", nil, RDLTextAlignRight, RDLTablixColumnKindText, nil),
+    RDLTestColumn(2.1, @"D", @"=Fields!D.Value", nil, RDLTextAlignRight, RDLTablixColumnKindText, nil)
   ];
   return t;
 }
@@ -304,7 +304,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   tab.width = 3;
   tab.headerHeight = 0.3;
   tab.rowHeight = 0.28;
-  tab.columnSpecs = @[ @{@"width" : @3, @"header" : @"Number", @"value" : @"=Fields!N.Value"} ];
+  tab.columnSpecs = @[ RDLTestColumn(3, @"Number", @"=Fields!N.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
   [tab rebuildTablix];
   [r.body.items addObject:tab];
 
@@ -446,8 +446,8 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   tab.rowHeight = 0.28;
   tab.rowGroups = @[ @"Region" ];
   tab.columnSpecs = @[
-    @{@"width" : @3.0, @"header" : @"Where", @"value" : @"=Fields!Region.Value"},
-    @{@"width" : @3.0, @"header" : @"How much", @"value" : @"=Fields!Amount.Value"},
+    RDLTestColumn(3.0, @"Where", @"=Fields!Region.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(3.0, @"How much", @"=Fields!Amount.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
   ];
   [tab rebuildTablix];
   [r.body.items addObject:tab];
@@ -468,8 +468,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   RDLTablix *mtab = (RDLTablix *)mx.body.items.firstObject;
   mtab.rowGroups = @[ @"Finish" ];
   mtab.columnGroups = @[ @"Job" ];
-  mtab.columnSpecs = @[ @{ @"width" : @1.5, @"value" : @"=Fields!Amount.Value",
-                           @"aggregate" : @"Sum" } ];
+  mtab.columnSpecs = @[ RDLTestColumn(1.5, nil, @"=Fields!Amount.Value", @"Sum", RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
   [mtab rebuildTablix];
   RDLTextbox *cell = (RDLTextbox *)mtab.tablixBody.rows.firstObject.cells.firstObject.item;
 
@@ -809,8 +808,8 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     w.page.rightMargin = 0.5;
     RDLTablix *t = (RDLTablix *)w.body.items.firstObject;
     t.columnSpecs = @[
-      @{@"width" : @2.0, @"header" : @"Job", @"value" : @"=Fields!Job.Value"},
-      @{@"width" : @2.0, @"header" : @"Amount", @"value" : @"=Fields!Amount.Value"},
+      RDLTestColumn(2.0, @"Job", @"=Fields!Job.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+      RDLTestColumn(2.0, @"Amount", @"=Fields!Amount.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
     ];
     [t rebuildTablix];
     t.repeatRowHeaders = repeat;
@@ -1003,14 +1002,8 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   RDLTablix *tab = (RDLTablix *)r.body.items.firstObject;
   tab.showGrandTotal = YES;
   tab.columnSpecs = @[
-    @{@"width" : @2.8, @"header" : @"Job", @"value" : @"=Fields!Job.Value"},
-    @{
-      @"width" : @2.1,
-      @"header" : @"Amount",
-      @"value" : @"=Fields!Amount.Value",
-      @"align" : @"Right",
-      @"aggregate" : @"Sum"
-    },
+    RDLTestColumn(2.8, @"Job", @"=Fields!Job.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(2.1, @"Amount", @"=Fields!Amount.Value", @"Sum", RDLTextAlignRight, RDLTablixColumnKindText, nil),
   ];
   [tab rebuildTablix];
   if ([tab.tablixBody.rows count] != 4)
@@ -1027,10 +1020,10 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     XCTFail(@"%@", @"aggregate row should inherit column align");
 
   // The columns getter should surface the derived designer metadata.
-  NSArray *derived = tab.columnSpecs;
-  if (![derived.lastObject[@"aggregate"] isEqualToString:@"Sum"])
-    XCTFail(@"%@", [NSString stringWithFormat:@"derived aggregate %@", derived.lastObject[@"aggregate"]]);
-  if (![derived.lastObject[@"align"] isEqualToString:@"Right"])
+  NSArray<RDLTablixColumnSpec *> *derived = tab.columnSpecs;
+  if (![derived.lastObject.aggregate isEqualToString:@"Sum"])
+    XCTFail(@"%@", [NSString stringWithFormat:@"derived aggregate %@", derived.lastObject.aggregate]);
+  if (derived.lastObject.align != RDLTextAlignRight)
     XCTFail(@"%@", @"derived align should be Right");
 
   // Round-trip: writer XML → parser keeps the row group, showGrandTotal, aggregates.
@@ -1077,13 +1070,8 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   ftab.rowGroups = @[];
   ftab.showGrandTotal = YES;
   ftab.columnSpecs = @[
-    @{@"width" : @2.8, @"header" : @"Job", @"value" : @"=Fields!Job.Value"},
-    @{
-      @"width" : @2.1,
-      @"header" : @"Amount",
-      @"value" : @"=Fields!Amount.Value",
-      @"aggregate" : @"Sum"
-    },
+    RDLTestColumn(2.8, @"Job", @"=Fields!Job.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(2.1, @"Amount", @"=Fields!Amount.Value", @"Sum", RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
   ];
   [ftab rebuildTablix];
   if ([ftab.tablixBody.rows count] != 3)
@@ -1106,13 +1094,8 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   RDLReport *cnt = RDLGroupedJobs();
   RDLTablix *ctab = (RDLTablix *)cnt.body.items.firstObject;
   ctab.columnSpecs = @[
-    @{
-      @"width" : @2.8,
-      @"header" : @"Job",
-      @"value" : @"=Fields!Job.Value",
-      @"aggregate" : @"Count"
-    },
-    @{@"width" : @2.1, @"header" : @"Amount", @"value" : @"=Fields!Amount.Value"},
+    RDLTestColumn(2.8, @"Job", @"=Fields!Job.Value", @"Count", RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(2.1, @"Amount", @"=Fields!Amount.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
   ];
   [ctab rebuildTablix];
   RDLTablixRow *sub = ctab.tablixBody.rows.lastObject;
@@ -1127,11 +1110,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   mtab.rowGroups = @[ @"Finish" ];
   mtab.columnGroups = @[ @"Job" ];
   mtab.showGrandTotal = YES;
-  mtab.columnSpecs = @[ @{
-    @"width" : @1.5,
-    @"value" : @"=Fields!Amount.Value",
-    @"aggregate" : @"Sum"
-  } ];
+  mtab.columnSpecs = @[ RDLTestColumn(1.5, nil, @"=Fields!Amount.Value", @"Sum", RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
   [mtab rebuildTablix];
   if ([mtab.tablixBody.columns count] != 1 || [mtab.tablixBody.rows count] != 2)
     XCTFail(@"%@", @"matrix body should be 1 column x 2 rows (data + totals)");
@@ -1146,9 +1125,9 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     XCTFail(@"%@", [NSString stringWithFormat:@"matrix cell %@", mcell]);
 
   // The columns getter should recover the measure spec.
-  NSArray *mcols = mtab.columnSpecs;
-  if ([mcols count] != 1 || ![mcols.firstObject[@"aggregate"] isEqualToString:@"Sum"] ||
-      ![mcols.firstObject[@"value"] isEqualToString:@"=Fields!Amount.Value"])
+  NSArray<RDLTablixColumnSpec *> *mcols = mtab.columnSpecs;
+  if ([mcols count] != 1 || ![mcols.firstObject.aggregate isEqualToString:@"Sum"] ||
+      ![mcols.firstObject.value isEqualToString:@"=Fields!Amount.Value"])
     XCTFail(@"%@", [NSString stringWithFormat:@"matrix derived columns %@", mcols]);
 
   // Layout: Job values pivot into columns, Finish values become row headers,
@@ -1214,8 +1193,8 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   mtab.columnGroups = @[];
   mtab.showGrandTotal = NO;
   mtab.columnSpecs = @[
-    @{@"width" : @2.8, @"header" : @"Job", @"value" : @"=Fields!Job.Value"},
-    @{@"width" : @2.1, @"header" : @"Amount", @"value" : @"=Fields!Amount.Value"},
+    RDLTestColumn(2.8, @"Job", @"=Fields!Job.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(2.1, @"Amount", @"=Fields!Amount.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
   ];
   [mtab rebuildTablix];
   if ([mtab.tablixBody.columns count] != 2 || [mtab.tablixBody.rows count] != 3)
@@ -1228,8 +1207,8 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   ntab.rowGroups = @[ @"Finish", @"Job" ];
   ntab.showGrandTotal = YES;
   ntab.columnSpecs = @[
-    @{@"width" : @2.8, @"header" : @"Item", @"value" : @"=Fields!Job.Value"},
-    @{@"width" : @2.1, @"header" : @"Amount", @"value" : @"=Fields!Amount.Value", @"aggregate" : @"Sum"},
+    RDLTestColumn(2.8, @"Item", @"=Fields!Job.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(2.1, @"Amount", @"=Fields!Amount.Value", @"Sum", RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
   ];
   [ntab rebuildTablix];
   // Rows: header, detail, inner subtotal, outer subtotal, grand total.
@@ -1335,9 +1314,8 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   NSUInteger flatRows = [tab.tablixBody.rows count];
 
   tab.columnSpecs = @[
-    @{@"width" : @2.8, @"header" : @"Job", @"value" : @"=Fields!Job.Value"},
-    @{@"width" : @2.1, @"header" : @"Amount", @"value" : @"=Fields!Amount.Value",
-      @"aggregate" : @"Sum"},
+    RDLTestColumn(2.8, @"Job", @"=Fields!Job.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(2.1, @"Amount", @"=Fields!Amount.Value", @"Sum", RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
   ];
   // Assigning the spec alone must NOT touch the built structures.
   if ([tab.tablixBody.rows count] != flatRows)
@@ -1358,8 +1336,8 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
                                                [(RDLTextbox *)totalRow.cells.lastObject.item value]]);
 
   // The stored spec is what comes back out, verbatim.
-  NSArray *specs = tab.columnSpecs;
-  if ([specs count] != 2 || ![specs.lastObject[@"aggregate"] isEqualToString:@"Sum"])
+  NSArray<RDLTablixColumnSpec *> *specs = tab.columnSpecs;
+  if ([specs count] != 2 || ![specs.lastObject.aggregate isEqualToString:@"Sum"])
     XCTFail(@"%@", [NSString stringWithFormat:@"columnSpecs round-trip %@", specs]);
 
   // Rebuilding twice is idempotent (it fully replaces, never appends).
@@ -1673,7 +1651,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     XCTFail(@"%@", [NSString stringWithFormat:@"grouped tablix width → %.4f, wanted 7.5",
                                                grouped.width]);
   // Proportional, not equalised.
-  if (fabs([grouped.columnSpecs[0][@"width"] doubleValue] - 2.8 * (6.3 / 7.5)) > 1e-6)
+  if (fabs([grouped.columnSpecs[0] width] - 2.8 * (6.3 / 7.5)) > 1e-6)
     XCTFail(@"%@", @"columns should shrink in proportion to what they were");
   // And it has to settle: the widths are written back to columnSpecs, so a
   // second rebuild must not shrink them again.
@@ -2215,7 +2193,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   tab.width = 6;
   tab.headerHeight = 0.3;
   tab.rowHeight = 0.28;
-  tab.columnSpecs = @[ @{ @"width" : @3.0, @"header" : @"Job", @"value" : @"=Fields!Job.Value" } ];
+  tab.columnSpecs = @[ RDLTestColumn(3.0, @"Job", @"=Fields!Job.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
   [tab rebuildTablix];
 
   // Everything after the summer, which is Autumn and Winter but not Spring.
@@ -2274,7 +2252,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   tab.width = 6;
   tab.headerHeight = 0.3;
   tab.rowHeight = 0.28;
-  tab.columnSpecs = @[ @{ @"width" : @3.0, @"header" : @"Job", @"value" : @"=Fields!Job.Value" } ];
+  tab.columnSpecs = @[ RDLTestColumn(3.0, @"Job", @"=Fields!Job.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
   [tab rebuildTablix];
   [r.body.items addObject:tab];
   NSArray<NSString *> *(^shown)(void) = ^NSArray<NSString *> * {
@@ -2497,8 +2475,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   t.rowHeight = 0.28;
   t.rowGroups = @[ @"Region" ];
   t.columnGroups = @[ @"Quarter" ];
-  t.columnSpecs = @[ @{@"width" : @1.5, @"header" : @"Amount",
-                       @"value" : @"=Fields!Amount.Value", @"aggregate" : @"Sum"} ];
+  t.columnSpecs = @[ RDLTestColumn(1.5, @"Amount", @"=Fields!Amount.Value", @"Sum", RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
   [t rebuildTablix];
   [r.body.items addObject:t];
   [r adoptItems];
@@ -2574,7 +2551,7 @@ static RDLFilter *RDLFilterOn(NSString *expr, RDLFilterOperator oper, NSString *
   tab.width = 6;
   tab.headerHeight = 0.3;
   tab.rowHeight = 0.2;
-  tab.columnSpecs = @[ @{ @"width" : @3.0, @"header" : @"Name", @"value" : @"=Fields!Name.Value" } ];
+  tab.columnSpecs = @[ RDLTestColumn(3.0, @"Name", @"=Fields!Name.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
   [tab rebuildTablix];
   [r.body.items addObject:tab];
   NSArray<NSString *> *(^shown)(void) = ^NSArray<NSString *> * {
@@ -2618,8 +2595,7 @@ static RDLFilter *RDLFilterOn(NSString *expr, RDLFilterOperator oper, NSString *
   tab.width = 6;
   tab.headerHeight = 0.3;
   tab.rowHeight = 0.25;
-  tab.columnSpecs = @[ @{ @"width" : @3.0, @"header" : @"Name",
-                          @"value" : @"=Fields!Name.Value & \"@\" & Globals!PageNumber" } ];
+  tab.columnSpecs = @[ RDLTestColumn(3.0, @"Name", @"=Fields!Name.Value & \"@\" & Globals!PageNumber", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
   [tab rebuildTablix];
   [r.body.items addObject:tab];
 
@@ -2661,7 +2637,7 @@ static RDLFilter *RDLFilterOn(NSString *expr, RDLFilterOperator oper, NSString *
   tab.width = 6;
   tab.headerHeight = 0.3;
   tab.rowHeight = 0.25;
-  tab.columnSpecs = @[ @{ @"width" : @3.0, @"header" : @"Name", @"value" : @"=Fields!Name.Value" } ];
+  tab.columnSpecs = @[ RDLTestColumn(3.0, @"Name", @"=Fields!Name.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
   [tab rebuildTablix];
   RDLTablixMember *details = nil;
   for (RDLTablixMember *m in tab.rowHierarchy.members)
@@ -2725,7 +2701,7 @@ static RDLFilter *RDLFilterOn(NSString *expr, RDLFilterOperator oper, NSString *
   tab.width = 6;
   tab.headerHeight = 0.3;
   tab.rowHeight = 0.2;
-  tab.columnSpecs = @[ @{ @"width" : @3.0, @"header" : @"Name", @"value" : @"=Fields!Name.Value" } ];
+  tab.columnSpecs = @[ RDLTestColumn(3.0, @"Name", @"=Fields!Name.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
   [tab rebuildTablix];
   [tab.sortExpressions addObject:RDLSortBy(@"=Fields!Key.Value", RDLSortDirectionAscending)];
   [tab.sortExpressions addObject:RDLSortBy(@"=Code.Counted(Fields!Name.Value)", RDLSortDirectionDescending)];
@@ -2880,8 +2856,7 @@ static RDLFilter *RDLFilterOn(NSString *expr, RDLFilterOperator oper, NSString *
   t.rowHeight = 0.28;
   t.rowGroups = @[ @"Region" ];
   t.columnGroups = @[ @"Quarter" ];
-  t.columnSpecs = @[ @{@"width" : @1.5, @"header" : @"Amount",
-                       @"value" : @"=Fields!Amount.Value", @"aggregate" : @"Sum"} ];
+  t.columnSpecs = @[ RDLTestColumn(1.5, @"Amount", @"=Fields!Amount.Value", @"Sum", RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
   [t rebuildTablix];
   [r.body.items addObject:t];
   [r adoptItems];
@@ -3060,8 +3035,8 @@ static RDLTextbox *RDLBodyTextboxShowing(RDLTablix *tab, NSString *expr) {
   RDLTablix *tab = (RDLTablix *)r.body.items[0];
   tab.rowGroups = nil;
   tab.columnSpecs = @[
-    @{@"width" : @2.0, @"header" : @"Kind", @"value" : @"=Fields!Finish.Value"},
-    @{@"width" : @2.8, @"header" : @"Job", @"value" : @"=Fields!Job.Value"},
+    RDLTestColumn(2.0, @"Kind", @"=Fields!Finish.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(2.8, @"Job", @"=Fields!Job.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
   ];
   [tab rebuildTablix];
   RDLTextbox *finish = RDLBodyTextboxShowing(tab, @"=Fields!Finish.Value");
@@ -3093,8 +3068,8 @@ static RDLTextbox *RDLBodyTextboxShowing(RDLTablix *tab, NSString *expr) {
   RDLReport *r = RDLGroupedJobs();
   RDLTablix *tab = (RDLTablix *)r.body.items[0];
   tab.columnSpecs = @[
-    @{@"width" : @2.0, @"header" : @"Shop", @"value" : @"=\"Workshop\""},
-    @{@"width" : @2.8, @"header" : @"Job", @"value" : @"=Fields!Job.Value"},
+    RDLTestColumn(2.0, @"Shop", @"=\"Workshop\"", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(2.8, @"Job", @"=Fields!Job.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
   ];
   [tab rebuildTablix];
   RDLTextbox *shop = RDLBodyTextboxShowing(tab, @"=\"Workshop\"");
@@ -3133,8 +3108,8 @@ static RDLTextbox *RDLBodyTextboxShowing(RDLTablix *tab, NSString *expr) {
   tab.headerHeight = 0.3;
   tab.rowHeight = 0.28;
   tab.columnSpecs = @[
-    @{@"width" : @1.5, @"header" : @"Batch", @"value" : @"=\"Batch A\""},
-    @{@"width" : @2.5, @"header" : @"Number", @"value" : @"=Fields!N.Value"},
+    RDLTestColumn(1.5, @"Batch", @"=\"Batch A\"", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(2.5, @"Number", @"=Fields!N.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
   ];
   [tab rebuildTablix];
   RDLBodyTextboxShowing(tab, @"=\"Batch A\"").hideDuplicates = @"Numbers";
@@ -3299,8 +3274,7 @@ static NSString *const kRDLQuarterGroup =
   t.rowHeight = 0.28;
   t.rowGroups = @[ @"Region" ];
   t.columnGroups = @[ @"Quarter" ];
-  t.columnSpecs = @[ @{@"width" : @1.5, @"header" : @"Amount",
-                       @"value" : @"=Fields!Amount.Value", @"aggregate" : @"Sum"} ];
+  t.columnSpecs = @[ RDLTestColumn(1.5, @"Amount", @"=Fields!Amount.Value", @"Sum", RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
   [t rebuildTablix];
   [r.body.items addObject:t];
   [r adoptItems];
@@ -3619,8 +3593,7 @@ static RDLReport *RDLStoresByQuarter(RDLTablix **outTablix) {
   t.rowHeight = 0.28;
   t.rowGroups = @[ @"Region", @"Store" ];
   t.columnGroups = @[ @"Year", @"Quarter" ];
-  t.columnSpecs = @[ @{@"width" : @1.0, @"header" : @"Amount",
-                       @"value" : @"=Fields!Amount.Value", @"aggregate" : @"Sum"} ];
+  t.columnSpecs = @[ RDLTestColumn(1.0, @"Amount", @"=Fields!Amount.Value", @"Sum", RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
   [t rebuildTablix];
   [r.body.items addObject:t];
   [r adoptItems];
@@ -3773,7 +3746,7 @@ static RDLStyle *RDLBoxStyle(NSString *background) {
   tab.width = 3;
   tab.headerHeight = 0.3;
   tab.rowHeight = 0.28;
-  tab.columnSpecs = @[ @{@"width" : @3, @"header" : @"Number", @"value" : @"=Fields!N.Value"} ];
+  tab.columnSpecs = @[ RDLTestColumn(3, @"Number", @"=Fields!N.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
   [tab rebuildTablix];
   tab.style = RDLBoxStyle(@"#dddddd");
   [r.body.items addObject:tab];
@@ -4443,7 +4416,7 @@ static RDLTextRun *RDLRunNamed(NSArray<RDLParagraph *> *paragraphs, NSString *va
   tab.top = 0.13;
   tab.width = 3;
   tab.height = 0.6;
-  tab.columnSpecs = @[ @{@"width" : @3, @"header" : @"Notes", @"value" : @"=Fields!Text.Value"} ];
+  tab.columnSpecs = @[ RDLTestColumn(3, @"Notes", @"=Fields!Text.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
   [tab rebuildTablix];
   // Every line exactly 18pt, so a cut between lines is a whole number of them.
   const CGFloat lineHeight = 18.0 / 72.0;

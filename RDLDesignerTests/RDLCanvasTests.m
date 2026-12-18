@@ -452,11 +452,11 @@ paperOrigin:NSMakePoint(0, 0)];
   // hover highlight and no resize cursor.
   RDLTablix *nestedTablix = [[RDLTablix alloc] init];
   nestedTablix.name = @"NestedTable";
-  nestedTablix.columnSpecs = @[ @{@"width" : @1.0, @"header" : @"H", @"value" : @"" } ];
+  nestedTablix.columnSpecs = @[ RDLTestColumn(1.0, @"H", @"", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
   [box.items addObject:nestedTablix];
   RDLTablix *topTablix = [[RDLTablix alloc] init];
   topTablix.name = @"TopTable";
-  topTablix.columnSpecs = @[ @{@"width" : @1.0, @"header" : @"H", @"value" : @"" } ];
+  topTablix.columnSpecs = @[ RDLTestColumn(1.0, @"H", @"", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
   [r.body.items addObject:topTablix];
 
   g = [RDLPageGeometry geometryForReport:r
@@ -478,8 +478,8 @@ paperOrigin:NSMakePoint(0, 0)];
   t.headerHeight = 0.5;
   t.rowHeight = 0.25;
   t.columnSpecs = @[
-    @{@"width" : @2.0, @"header" : @"A", @"value" : @"=Fields!A.Value"},
-    @{@"width" : @1.0, @"header" : @"B", @"value" : @"=Fields!B.Value"},
+    RDLTestColumn(2.0, @"A", @"=Fields!A.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(1.0, @"B", @"=Fields!B.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
   ];
   [t rebuildTablix];
   NSRect r = NSMakeRect(100, 200, 3.0 * 72, 60);
@@ -525,7 +525,7 @@ paperOrigin:NSMakePoint(0, 0)];
   if ([RDLTablixGeometry tablix:t itemRect:r columnBorderAtPoint:NSMakePoint(NSMaxX(r), 210) column:NULL])
     XCTFail(@"%@", @"the last column's right edge is the item's east handle, not a border");
   RDLTablix *one = [[RDLTablix alloc] init];
-  one.columnSpecs = @[ @{@"width" : @2.0, @"header" : @"A", @"value" : @""} ];
+  one.columnSpecs = @[ RDLTestColumn(2.0, @"A", @"", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
   [one rebuildTablix];
   if ([RDLTablixGeometry tablix:one itemRect:r columnBorderAtPoint:NSMakePoint(244, 210) column:NULL])
     XCTFail(@"%@", @"a single-column tablix has no internal border");
@@ -536,8 +536,8 @@ paperOrigin:NSMakePoint(0, 0)];
   grouped.rowHeight = 0.25;
   grouped.rowGroups = @[ @"Finish" ];
   grouped.columnSpecs = @[
-    @{@"width" : @2.0, @"header" : @"Job", @"value" : @"=Fields!Job.Value"},
-    @{@"width" : @1.0, @"header" : @"Amount", @"value" : @"=Fields!Amount.Value"},
+    RDLTestColumn(2.0, @"Job", @"=Fields!Job.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(1.0, @"Amount", @"=Fields!Amount.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
   ];
   [grouped rebuildTablix];
   CGFloat header = [[grouped rowHeaderColumnWidths].firstObject doubleValue] * 72;
@@ -567,8 +567,8 @@ paperOrigin:NSMakePoint(0, 0)];
   grouped.rowHeight = 0.25;
   grouped.rowGroups = @[ @"Finish" ];
   grouped.columnSpecs = @[
-    @{@"width" : @2.0, @"header" : @"Job", @"value" : @"=Fields!Job.Value"},
-    @{@"width" : @1.0, @"header" : @"Amount", @"value" : @"=Fields!Amount.Value"},
+    RDLTestColumn(2.0, @"Job", @"=Fields!Job.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(1.0, @"Amount", @"=Fields!Amount.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
   ];
   [grouped rebuildTablix];
   RDLTablixMember *heading = grouped.rowHierarchy.members[0];

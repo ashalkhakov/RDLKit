@@ -1060,16 +1060,30 @@ static void RDLCollectHeaderLevels(NSArray<RDLTablixMember *> *members, NSUInteg
 // builds headers this wide, and the fit calculation has to agree with it.
 static const CGFloat kRDLGroupHeaderWidth = 1.2;
 
-@interface RDLColSpec : NSObject
-@property (nonatomic, copy) NSString *header, *value, *align, *aggregate, *field;
-// What the details cell holds: nil or "Textbox" for the ordinary column, and
-// the RDL element name otherwise -- "Subreport" for a column that shows
-// another report, which is what a master-detail table's last column is.
-@property (nonatomic, copy) NSString *kind;
-@property (nonatomic, copy) NSString *report;  // Subreport: the report it names
-@property (nonatomic, assign) CGFloat width;
-@end
-@implementation RDLColSpec
+@implementation RDLTablixColumnSpec
++ (instancetype)columnWithHeader:(NSString *)header value:(NSString *)value width:(CGFloat)width {
+  RDLTablixColumnSpec *spec = [[self alloc] init];
+  spec.header = header;
+  spec.value = value;
+  spec.width = width;
+  return spec;
+}
+
+- (id)copyWithZone:(NSZone *)zone {
+  RDLTablixColumnSpec *c = [[[self class] allocWithZone:zone] init];
+  c.header = _header;
+  c.value = _value;
+  c.width = _width;
+  c.align = _align;
+  c.aggregate = _aggregate;
+  c.kind = _kind;
+  c.report = _report;
+  return c;
+}
+
+- (NSString *)field {
+  return [RDLValue fieldReadBySource:_value];
+}
 @end
 
 static void RDLCollectNested(NSArray<RDLItem *> *items, NSMutableArray *into);
@@ -1443,7 +1457,7 @@ static void RDLSetOutermostGroupField(NSMutableArray<RDLChartMember *> *members,
 // out of the columns instead, in proportion, so the tablix still ends where it
 // used to. Widths are written back to columnSpecs, which is what the next
 // rebuild reads: shrinking only the built columns would overflow again.
-- (NSArray<NSDictionary *> *)rdlSpecsFittingWidth:(NSArray<NSDictionary *> *)specs {
+- (NSArray<RDLTablixColumnSpec *> *)rdlSpecsFittingWidth:(NSArray<RDLTablixColumnSpec *> *)specs {
   NSArray *rowGroups = [self rdlEffectiveRowGroups];
   if ([rowGroups count] == 0 || [self.columnGroups count] || [specs count] == 0)
     return specs; // no row header, or a matrix, which uses one measure column
@@ -1452,8 +1466,8 @@ static void RDLSetOutermostGroupField(NSMutableArray<RDLChartMember *> *members,
   if (avail <= headerW)
     return specs; // nothing sensible left to divide up
   CGFloat total = 0;
-  for (NSDictionary *c in specs)
-    total += MAX([c[@"width"] doubleValue], 0);
+  for (RDLTablixColumnSpec *c in specs)
+    total += MAX(c.width, 0);
   CGFloat target = avail - headerW;
   if (total <= target + 1e-6)
     return specs; // already fits
@@ -1463,9 +1477,9 @@ static void RDLSetOutermostGroupField(NSMutableArray<RDLChartMember *> *members,
   // page keeps its old frame and still hangs off the edge on the canvas.
   self.width = avail;
   NSMutableArray *out = [NSMutableArray arrayWithCapacity:[specs count]];
-  for (NSDictionary *c in specs) {
-    NSMutableDictionary *m = [c mutableCopy];
-    m[@"width"] = @(MAX([c[@"width"] doubleValue], 0) * scale);
+  for (RDLTablixColumnSpec *c in specs) {
+    RDLTablixColumnSpec *m = [c copy];
+    m.width = MAX(c.width, 0) * scale;
     [out addObject:m];
   }
   _columnSpecs = [out copy];
@@ -1625,7 +1639,7 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
 }
 
 
-- (RDLTablixRow *)rdlAggregateRow:(NSArray<RDLColSpec *> *)specs
+- (RDLTablixRow *)rdlAggregateRow:(NSArray<RDLTablixColumnSpec *> *)specs
                              label:(NSString *)label
                             prefix:(NSString *)prefix
                             height:(CGFloat)h
@@ -1634,18 +1648,18 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
   row.height = h;
   NSInteger n = (NSInteger)[specs count];
   BOOL anyExplicit = NO;
-  for (RDLColSpec *s in specs)
+  for (RDLTablixColumnSpec *s in specs)
     if ([s.aggregate length] && [s.field length])
       anyExplicit = YES;
   for (NSInteger i = 0; i < n; i++) {
-    RDLColSpec *s = specs[(NSUInteger)i];
+    RDLTablixColumnSpec *s = specs[(NSUInteger)i];
     RDLTextbox *t = [[RDLTextbox alloc] init];
     t.name = [NSString stringWithFormat:@"%@%@%ld", self.name ?: @"T", prefix, (long)i];
     t.style.fontWeight = RDLFontWeightBold;
     t.style.borderTop = [RDLBorder solidColor:@"#1a1916"];
     t.style.borderTop.width = [RDLLength points:0.5];
-    if ([s.align length])
-      t.style.textAlign = RDLTextAlignFromString(s.align);
+    if (s.align != RDLTextAlignUnspecified)
+      t.style.textAlign = s.align;
     NSString *agg = nil;
     if (anyExplicit) {
       if ([s.aggregate length] && [s.field length])
@@ -1671,14 +1685,14 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
 
 // Crosstab (matrix): row group × dynamic column group with one aggregated
 // measure cell, mapped onto TablixColumnHierarchy the way Report Builder does.
-- (void)rdlBuildMatrix:(NSArray *)cols headerHeight:(CGFloat)hh rowHeight:(CGFloat)rh {
-  NSDictionary *m = cols.firstObject ?: @{};
-  CGFloat cw = [m[@"width"] doubleValue];
+- (void)rdlBuildMatrix:(NSArray<RDLTablixColumnSpec *> *)cols headerHeight:(CGFloat)hh rowHeight:(CGFloat)rh {
+  RDLTablixColumnSpec *m = cols.firstObject;
+  CGFloat cw = m.width;
   if (cw <= 0)
     cw = 1.5;
-  NSString *val = [m[@"value"] description] ?: @"";
-  NSString *field = [RDLValue fieldReadBySource:val];
-  NSString *agg = [m[@"aggregate"] length] ? m[@"aggregate"] : @"Sum";
+  NSString *val = m.value ?: @"";
+  NSString *field = m.field;
+  NSString *agg = [m.aggregate length] ? m.aggregate : @"Sum";
   NSString *cellValue = [RDLValue sourceAggregating:agg field:field] ?: val;
 
   RDLTablixBody *body = [[RDLTablixBody alloc] init];
@@ -1690,8 +1704,7 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
   RDLTextbox *cell = [[RDLTextbox alloc] init];
   cell.name = [NSString stringWithFormat:@"%@Cell", self.name ?: @"T"];
   cell.value = cellValue;
-  cell.style.textAlign = [m[@"align"] length] ? RDLTextAlignFromString(m[@"align"])
-                                             : RDLTextAlignRight;
+  cell.style.textAlign = m.align != RDLTextAlignUnspecified ? m.align : RDLTextAlignRight;
   RDLTablixCell *dc = [[RDLTablixCell alloc] init];
   dc.item = cell;
   [data.cells addObject:dc];
@@ -1845,7 +1858,7 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
   return gMem;
 }
 
-- (void)rdlBuildTable:(NSArray *)cols headerHeight:(CGFloat)hh rowHeight:(CGFloat)rh {
+- (void)rdlBuildTable:(NSArray<RDLTablixColumnSpec *> *)cols headerHeight:(CGFloat)hh rowHeight:(CGFloat)rh {
   if (hh <= 0)
     hh = 0.3;
   if (rh <= 0)
@@ -1874,22 +1887,22 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
   RDLTablixHierarchy *colH = [[RDLTablixHierarchy alloc] init];
   NSInteger i = 0;
   NSString *sumField = nil;
-  NSMutableArray<RDLColSpec *> *specs = [NSMutableArray array];
-  for (NSDictionary *c in cols) {
+  NSMutableArray<RDLTablixColumnSpec *> *specs = [NSMutableArray array];
+  for (RDLTablixColumnSpec *c in cols) {
     RDLTablixColumn *tc = [[RDLTablixColumn alloc] init];
-    tc.width = [c[@"width"] doubleValue];
+    tc.width = c.width;
     if (tc.width <= 0)
       tc.width = 1.6;
     [body.columns addObject:tc];
     [colH.members addObject:[[RDLTablixMember alloc] init]];
 
-    NSString *align = c[@"align"];
+    RDLTextAlign align = c.align;
     RDLTextbox *ht = [[RDLTextbox alloc] init];
     ht.name = [NSString stringWithFormat:@"%@H%ld", self.name ?: @"T", (long)i];
-    ht.value = [c[@"header"] description] ?: @"";
+    ht.value = c.header ?: @"";
     ht.style.fontWeight = RDLFontWeightBold;
-    if ([align length])
-      ht.style.textAlign = RDLTextAlignFromString(align);
+    if (align != RDLTextAlignUnspecified)
+      ht.style.textAlign = align;
     RDLTablixCell *hc = [[RDLTablixCell alloc] init];
     hc.item = ht;
     [header.cells addObject:hc];
@@ -1900,38 +1913,29 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
     // Rebuilding the columns must carry it across rather than replace it with an
     // empty text box, which is what this used to do.
     RDLItem *kept = kepts[@(i)];
-    NSString *kind = [c[@"kind"] description];
     if (kept != nil) {
       dc.item = kept;
-    } else if ([kind isEqualToString:@"Subreport"]) {
+    } else if (c.kind == RDLTablixColumnKindSubreport) {
       // Asked for by the column rather than found in it: a column may be turned
       // into a subreport column, and this is where that becomes a real cell.
       RDLSubreport *sub = [[RDLSubreport alloc] init];
       sub.name = [NSString stringWithFormat:@"%@S%ld", self.name ?: @"T", (long)i];
-      sub.reportName = [c[@"report"] description] ?: @"";
+      sub.reportName = c.report ?: @"";
       dc.item = sub;
     } else {
       RDLTextbox *dt = [[RDLTextbox alloc] init];
       dt.name = [NSString stringWithFormat:@"%@D%ld", self.name ?: @"T", (long)i];
-      dt.value = [c[@"value"] description] ?: @"";
-      if ([align length])
-        dt.style.textAlign = RDLTextAlignFromString(align);
+      dt.value = c.value ?: @"";
+      if (align != RDLTextAlignUnspecified)
+        dt.style.textAlign = align;
       dc.item = dt;
     }
     [detail.cells addObject:dc];
 
-    NSString *val = [c[@"value"] description] ?: @"";
-    NSString *field = [RDLValue fieldReadBySource:val];
+    NSString *field = c.field;
     if (field)
       sumField = field;
-    RDLColSpec *spec = [[RDLColSpec alloc] init];
-    spec.header = [c[@"header"] description] ?: @"";
-    spec.kind = kind;
-    spec.report = [c[@"report"] description];
-    spec.value = val;
-    spec.align = align;
-    spec.aggregate = c[@"aggregate"];
-    spec.field = field;
+    RDLTablixColumnSpec *spec = [c copy];
     spec.width = tc.width;
     [specs addObject:spec];
     i += 1;

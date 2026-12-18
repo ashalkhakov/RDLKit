@@ -71,7 +71,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpression(NSString *expr, BOOL insideR
     RDLTablix *tab = [[RDLTablix alloc] init];
     tab.name = @"Tab";
     tab.dataSetName = @"Sales";
-    tab.columnSpecs = @[ @{@"width" : @2, @"header" : @"H", @"value" : expr} ];
+    tab.columnSpecs = @[ RDLTestColumn(2, @"H", expr, nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
     [tab rebuildTablix];
     RDLTablixCell *cell = [[tab.tablixBody.rows firstObject] cells][0];
     cell.item = tb;
@@ -715,9 +715,9 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     tab.width = 6;
     tab.rowGroups = @[ @"Region", @"City" ];
     tab.columnSpecs = @[
-      @{@"width" : @2, @"header" : @"Row", @"value" : @"=RowNumber(\"Sales\")"},
-      @{@"width" : @2, @"header" : @"In", @"value" : @"=InScope(\"T_Region\")"},
-      @{@"width" : @2, @"header" : @"Lvl", @"value" : @"=Level()"}
+      RDLTestColumn(2, @"Row", @"=RowNumber(\"Sales\")", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+      RDLTestColumn(2, @"In", @"=InScope(\"T_Region\")", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+      RDLTestColumn(2, @"Lvl", @"=Level()", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil)
     ];
     [tab rebuildTablix];
     [r.body.items addObject:tab];
@@ -816,7 +816,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     RDLTablix *tab = [[RDLTablix alloc] init];
     tab.name = @"Tab";
     tab.dataSetName = @"Nope";
-    tab.columnSpecs = @[ @{@"width" : @2, @"header" : @"H", @"value" : @"=1"} ];
+    tab.columnSpecs = @[ RDLTestColumn(2, @"H", @"=1", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
     [tab rebuildTablix];
     [r.body.items addObject:tab];
     if (!RDLSawDiagnostic([RDLChecker checkReport:r], @"unknown-dataset", @"Nope"))

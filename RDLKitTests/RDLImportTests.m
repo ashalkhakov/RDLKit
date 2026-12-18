@@ -810,14 +810,14 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
     if ([tablix.columnSpecs count] != 2)
       XCTFail(@"%@", [NSString stringWithFormat:@"expected 2 column specs, got %lu",
                                                  (unsigned long)[tablix.columnSpecs count]]);
-    NSDictionary *first = [tablix.columnSpecs firstObject];
-    if (![first[@"header"] isEqualToString:@"Item name"])
+    RDLTablixColumnSpec *first = [tablix.columnSpecs firstObject];
+    if (![[first header] isEqualToString:@"Item name"])
       XCTFail(@"%@", [NSString stringWithFormat:@"the heading keeps the document's words: %@",
-                                                 first[@"header"]]);
-    if (![first[@"value"] isEqualToString:@"=Fields!ItemName.Value"])
+                                                 [first header]]);
+    if (![[first value] isEqualToString:@"=Fields!ItemName.Value"])
       XCTFail(@"%@", [NSString stringWithFormat:@"the column binds to its field: %@",
-                                                 first[@"value"]]);
-    if ([first[@"width"] doubleValue] <= 0)
+                                                 [first value]]);
+    if ([first width] <= 0)
       XCTFail(@"%@", @"a column spec needs the width the document gave it");
     for (RDLDiagnostic *d in [RDLChecker checkReport:r])
       if (d.severity == RDLDiagnosticSeverityError)
@@ -1384,9 +1384,8 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
   t.rowHeight = 0.22;
   t.width = 7.5;
   t.columnSpecs = @[
-    @{ @"width" : @2.0, @"header" : @"Item", @"value" : @"=Fields!Item.Value" },
-    @{ @"width" : @1.2, @"header" : @"Amount", @"value" : @"=Fields!Amount.Value",
-       @"aggregate" : @"Sum" },
+    RDLTestColumn(2.0, @"Item", @"=Fields!Item.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(1.2, @"Amount", @"=Fields!Amount.Value", @"Sum", RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
   ];
   t.rowGroups = @[ @"Region", @"Country", @"City" ];
   [t rebuildTablix];
@@ -1464,8 +1463,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
   t.name = @"Sales";
   t.headerHeight = 0.25;
   t.rowHeight = 0.22;
-  t.columnSpecs = @[ @{ @"width" : @1.4, @"header" : @"Amount",
-                        @"value" : @"=Fields!Amount.Value", @"aggregate" : @"Sum" } ];
+  t.columnSpecs = @[ RDLTestColumn(1.4, @"Amount", @"=Fields!Amount.Value", @"Sum", RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
   t.rowGroups = @[ @"Region", @"City" ];
   t.columnGroups = @[ @"Year", @"Quarter" ];
   t.width = 7.5;

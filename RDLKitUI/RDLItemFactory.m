@@ -33,6 +33,9 @@ static RDLItem *RDLFindInItems(NSArray *items, RDLItem *target, RDLItem *parent,
 @property (nonatomic, strong) NSMutableArray *items;
 @end
 
+// A new table's columns, in inches: wide enough for a field's name.
+static const CGFloat kRDLNewColumnWidth = 1.6;
+
 @implementation RDLInsertionPoint
 - (instancetype)init {
   if ((self = [super init])) {
@@ -330,15 +333,11 @@ NSString *RDLTitleOfItemKind(RDLItemKind kind) {
     NSArray *fields = [ds.fields count] ? ds.fields : @[ @"Field" ];
     for (NSUInteger i = 0; i < [fields count]; i++) {
       NSString *f = [self fieldNameAtIndex:i ofDataSet:ds] ?: @"Field";
-      [specs addObject:@{
-        @"width" : @1.6,
-        @"header" : f,
-        @"value" : [RDLValue sourceReadingField:f]
-      }];
+      [specs addObject:[RDLTablixColumnSpec columnWithHeader:f value:[RDLValue sourceReadingField:f] width:kRDLNewColumnWidth]];
     }
     tablix.columnSpecs = specs;
     [tablix rebuildTablix];
-    it.width = 1.6 * [specs count];
+    it.width = kRDLNewColumnWidth * [specs count];
     it.height = 0.6;
   }
 }

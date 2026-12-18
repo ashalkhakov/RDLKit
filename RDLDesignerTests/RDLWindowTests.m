@@ -1261,8 +1261,8 @@ static NSTabView *_centerTabViewOf(id wc) {
   tablix.headerHeight = 0.3;
   tablix.rowHeight = 0.28;
   tablix.columnSpecs = @[
-    @{ @"width" : @1.6, @"header" : @"Region", @"value" : @"=Fields!Region.Value" },
-    @{ @"width" : @1.6, @"header" : @"Amount", @"value" : @"=Fields!Amount.Value" }
+    RDLTestColumn(1.6, @"Region", @"=Fields!Region.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(1.6, @"Amount", @"=Fields!Amount.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil)
   ];
   [tablix rebuildTablix];
   [report.body.items addObject:tablix];
@@ -1939,8 +1939,8 @@ static NSTabView *_centerTabViewOf(id wc) {
   tablix.headerHeight = 0.3;
   tablix.rowHeight = 0.28;
   tablix.columnSpecs = @[
-    @{ @"width" : @1.6, @"header" : @"", @"value" : @"" },
-    @{ @"width" : @1.6, @"header" : @"", @"value" : @"" }
+    RDLTestColumn(1.6, @"", @"", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(1.6, @"", @"", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil)
   ];
   [tablix rebuildTablix];
   [report.body.items addObject:tablix];

@@ -108,8 +108,8 @@ RDLReport *RDLMiniInvoice(void) {
   tab.headerHeight = 0.3;
   tab.rowHeight = 0.28;
   tab.columnSpecs = @[
-    @{@"width" : @3, @"header" : @"Sku", @"value" : @"=Fields!Sku.Value"},
-    @{@"width" : @2, @"header" : @"Amt", @"value" : @"=Fields!Amount.Value"},
+    RDLTestColumn(3, @"Sku", @"=Fields!Sku.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(2, @"Amt", @"=Fields!Amount.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
   ];
   [tab rebuildTablix];
   [r.body.items addObject:tab];
@@ -216,8 +216,8 @@ RDLReport *RDLGroupedJobs(void) {
   tab.rowGroups = @[ @"Finish" ];
   tab.noRowsMessage = @"No jobs in this run.";
   tab.columnSpecs = @[
-    @{@"width" : @2.8, @"header" : @"Job", @"value" : @"=Fields!Job.Value"},
-    @{@"width" : @2.1, @"header" : @"Amount", @"value" : @"=Fields!Amount.Value"},
+    RDLTestColumn(2.8, @"Job", @"=Fields!Job.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(2.1, @"Amount", @"=Fields!Amount.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
   ];
   [tab rebuildTablix];
   [r.body.items addObject:tab];

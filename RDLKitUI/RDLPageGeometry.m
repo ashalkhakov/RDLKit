@@ -541,8 +541,8 @@ static const CGFloat kUnbuiltColumnWidth = 60.0;
   if (index < [columns count] && columns[index].width > 0)
     return columns[index].width * RDLPointsPerInch;
   // A tablix not built yet is described by its column specs.
-  NSArray *specs = tablix.columnSpecs ?: @[];
-  return index < [specs count] ? [specs[index][@"width"] doubleValue] * RDLPointsPerInch
+  NSArray<RDLTablixColumnSpec *> *specs = tablix.columnSpecs ?: @[];
+  return index < [specs count] ? specs[index].width * RDLPointsPerInch
                                : kUnbuiltColumnWidth;
 }
 

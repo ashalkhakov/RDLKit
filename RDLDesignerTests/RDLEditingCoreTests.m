@@ -95,8 +95,8 @@ static RDLReport *RDLGroupedJobs(void) {
   tab.rowGroups = @[ @"Finish" ];
   tab.noRowsMessage = @"No jobs in this run.";
   tab.columnSpecs = @[
-    @{@"width" : @2.8, @"header" : @"Job", @"value" : @"=Fields!Job.Value"},
-    @{@"width" : @2.1, @"header" : @"Amount", @"value" : @"=Fields!Amount.Value"},
+    RDLTestColumn(2.8, @"Job", @"=Fields!Job.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(2.1, @"Amount", @"=Fields!Amount.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
   ];
   [tab rebuildTablix];
   [r.body.items addObject:tab];
@@ -626,9 +626,9 @@ static RDLReport *RDLGroupedJobs(void) {
     XCTFail(@"%@", @"a new Tablix should get one column per dataset field");
   if ([tab.tablixBody.columns count] != 2)
     XCTFail(@"%@", @"a new Tablix should arrive with a built body");
-  if (![tab.columnSpecs.firstObject[@"value"] isEqualToString:@"=Fields!Sku.Value"])
+  if (![tab.columnSpecs.firstObject.value isEqualToString:@"=Fields!Sku.Value"])
     XCTFail(@"%@", [NSString stringWithFormat:@"new tablix column value %@",
-                                               tab.columnSpecs.firstObject[@"value"]]);
+                                               tab.columnSpecs.firstObject.value]);
   RDLChart *chart = (RDLChart *)[RDLItemFactory itemOfKind:RDLItemKindChart atPoint:p inReport:r];
   if (![chart.categoryField isEqualToString:@"Sku"] ||
       ![chart.valueField isEqualToString:@"Amount"])

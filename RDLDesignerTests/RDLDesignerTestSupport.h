@@ -12,6 +12,19 @@
 #import "RDLSelection.h"
 #import "RDLItemFactory.h"
 #import "RDLSamples.h"
+
+// A column of a table to build, everything said: what the tests' tables are
+// made of.
+static inline RDLTablixColumnSpec *RDLTestColumn(CGFloat width, NSString *header, NSString *value,
+                                                 NSString *aggregate, RDLTextAlign align,
+                                                 RDLTablixColumnKind kind, NSString *report) {
+  RDLTablixColumnSpec *spec = [RDLTablixColumnSpec columnWithHeader:header value:value width:width];
+  spec.aggregate = aggregate;
+  spec.align = align;
+  spec.kind = kind;
+  spec.report = report;
+  return spec;
+}
 #import "RDLRichTextFormatter.h"
 #import "RDLRichTextCodec.h"
 #import "RDLRichTextEditor.h"

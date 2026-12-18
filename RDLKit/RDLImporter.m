@@ -455,7 +455,7 @@ static void RDLGiveTableADataSet(RDLTablix *tablix, RDLImportBlock *block,
 
   // Headings keep the words the document used; only the field names are
   // invented.
-  NSMutableArray<NSDictionary *> *specs = [NSMutableArray array];
+  NSMutableArray<RDLTablixColumnSpec *> *specs = [NSMutableArray array];
   NSUInteger cellIndex = 0;
   for (NSUInteger i = 0; i < columnCount; i++) {
     NSString *heading = @"";
@@ -464,11 +464,9 @@ static void RDLGiveTableADataSet(RDLTablix *tablix, RDLImportBlock *block,
       heading = RDLCellText(cell);
       cellIndex += (NSUInteger)MAX(cell.columnSpan, 1);
     }
-    [specs addObject:@{
-      @"width" : @(tablix.tablixBody.columns[i].width),
-      @"header" : heading,
-      @"value" : [RDLValue sourceReadingField:names[i]]
-    }];
+    [specs addObject:[RDLTablixColumnSpec columnWithHeader:heading
+                                                     value:[RDLValue sourceReadingField:names[i]]
+                                                     width:tablix.tablixBody.columns[i].width]];
   }
 
   RDLTablixRow *first = [tablix.tablixBody.rows firstObject];

@@ -468,8 +468,8 @@ withIntermediateDirectories:YES
   tablix.name = @"Rows";
   tablix.width = 4;
   tablix.columnSpecs = @[
-    @{@"width" : @2, @"header" : @"Name", @"value" : @"=Fields!Name.Value"},
-    @{@"width" : @2, @"header" : @"Detail", @"value" : @""}
+    RDLTestColumn(2, @"Name", @"=Fields!Name.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(2, @"Detail", @"", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil)
   ];
   [tablix rebuildTablix];
   RDLSubreport *sub = [[RDLSubreport alloc] init];
@@ -491,8 +491,8 @@ withIntermediateDirectories:YES
   tablix.headerHeight = 0.3;
   tablix.rowHeight = 0.28;
   tablix.columnSpecs = @[
-    @{@"width" : @2, @"header" : @"Name", @"value" : @"=Fields!Name.Value"},
-    @{@"width" : @2, @"header" : @"Detail", @"kind" : @"Subreport", @"report" : @"Crates"}
+    RDLTestColumn(2, @"Name", @"=Fields!Name.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(2, @"Detail", nil, nil, RDLTextAlignUnspecified, RDLTablixColumnKindSubreport, @"Crates")
   ];
   [tablix rebuildTablix];
   RDLTablixRow *detail = [tablix.tablixBody.rows count] > 1 ? tablix.tablixBody.rows[1] : nil;
