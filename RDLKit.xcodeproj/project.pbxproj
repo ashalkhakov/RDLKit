@@ -422,6 +422,13 @@
 		E5109345A90BF09FDA6422E6 /* RDLEditorData.m in Sources */ = {isa = PBXBuildFile; fileRef = FAF83895ED732D778EE75AC5 /* RDLEditorData.m */; };
 		16026E46A5DB78831D3B4375 /* RDLEditorArrange.m in Sources */ = {isa = PBXBuildFile; fileRef = 79AC468EFB7A360B05EB3D3A /* RDLEditorArrange.m */; };
 		58FB608A439D0EDBF867FF74 /* RDLEditorStructure.m in Sources */ = {isa = PBXBuildFile; fileRef = A02E33BDC7D81229CE8D6355 /* RDLEditorStructure.m */; };
+		C0E314165951F415F453C2B3 /* RDLTextComparer.m in Sources */ = {isa = PBXBuildFile; fileRef = CB29FD49F8A30C058CE013CE /* RDLTextComparer.m */; };
+		5D800F3D18CC763F92B54B1F /* RDLLayoutResolving.m in Sources */ = {isa = PBXBuildFile; fileRef = F0E0C0ED80E6F0972CFE16F4 /* RDLLayoutResolving.m */; };
+		31435DF1DF14479D8FDC89C9 /* RDLLayoutMeasuring.m in Sources */ = {isa = PBXBuildFile; fileRef = 6E888A4DAD52D19757228716 /* RDLLayoutMeasuring.m */; };
+		A6E4EE7F4F28A7CC6F274146 /* RDLRowShaping.m in Sources */ = {isa = PBXBuildFile; fileRef = 176E76AA5167050D91A47B5C /* RDLRowShaping.m */; };
+		8C2492DE7F307D4ED5195671 /* RDLTablixExpansion.m in Sources */ = {isa = PBXBuildFile; fileRef = 86EF5A44534F2AC100D82C8F /* RDLTablixExpansion.m */; };
+		48951A867B7783B37F3D3CFA /* RDLChartLayout.m in Sources */ = {isa = PBXBuildFile; fileRef = 070D7552D88F529FD21133FF /* RDLChartLayout.m */; };
+		6F6AC9FF74E9EC378409FD9F /* RDLLayoutSession.m in Sources */ = {isa = PBXBuildFile; fileRef = 521E16C9D7B4017ED8AA9077 /* RDLLayoutSession.m */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -586,6 +593,7 @@
 		35147D841AE926FFE3AD77B1 /* RDLDocument.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLDocument.m; sourceTree = "<group>"; };
 		36F476BBE541DC85EE2D7647 /* RDLKit.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = RDLKit.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		388AD53F1764907577168AE8 /* RDLLayoutEngine.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLLayoutEngine.h; sourceTree = "<group>"; };
+		EB48208E1F2ADB99FEB37936 /* RDLLayoutInternal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLLayoutInternal.h; sourceTree = "<group>"; };
 		3988A14CD9E1B0BA1FAC689B /* GNUmakefile */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.make; path = GNUmakefile; sourceTree = "<group>"; };
 		39D4A9ED7DAEFDD8C43CA55B /* RDLGeneratorWindow.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = RDLGeneratorWindow.xib; sourceTree = "<group>"; };
 		3ACD4FCE2926083C83034463 /* RDLKitTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RDLKitTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -923,6 +931,13 @@
 		FAF83895ED732D778EE75AC5 /* RDLEditorData.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLEditorData.m; sourceTree = "<group>"; };
 		79AC468EFB7A360B05EB3D3A /* RDLEditorArrange.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLEditorArrange.m; sourceTree = "<group>"; };
 		A02E33BDC7D81229CE8D6355 /* RDLEditorStructure.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLEditorStructure.m; sourceTree = "<group>"; };
+		CB29FD49F8A30C058CE013CE /* RDLTextComparer.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLTextComparer.m; sourceTree = "<group>"; };
+		F0E0C0ED80E6F0972CFE16F4 /* RDLLayoutResolving.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLLayoutResolving.m; sourceTree = "<group>"; };
+		6E888A4DAD52D19757228716 /* RDLLayoutMeasuring.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLLayoutMeasuring.m; sourceTree = "<group>"; };
+		176E76AA5167050D91A47B5C /* RDLRowShaping.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLRowShaping.m; sourceTree = "<group>"; };
+		86EF5A44534F2AC100D82C8F /* RDLTablixExpansion.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLTablixExpansion.m; sourceTree = "<group>"; };
+		070D7552D88F529FD21133FF /* RDLChartLayout.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLChartLayout.m; sourceTree = "<group>"; };
+		521E16C9D7B4017ED8AA9077 /* RDLLayoutSession.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLLayoutSession.m; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1106,6 +1121,7 @@
 				5B462C812D943AA1A0D5BFDC /* RDLReport.h */,
 				BB224C8B29C878CC6C92E994 /* RDLParser.h */,
 				388AD53F1764907577168AE8 /* RDLLayoutEngine.h */,
+				EB48208E1F2ADB99FEB37936 /* RDLLayoutInternal.h */,
 				5287B31A4A81269C168B694D /* RDLView.h */,
 				CAB789E21E4046599AD9FA60 /* RDLBackend.h */,
 				27ECA835280D45B396FB5C44 /* RDLGenerator.h */,
@@ -1176,6 +1192,13 @@
 				63252CC06B86DF1F360A02C8 /* RDLTablix.m */,
 				DB5600B1A22255826AB1B052 /* RDLReportItems.m */,
 				18D717D278BC2F5328473A96 /* RDLWriter.m */,
+				CB29FD49F8A30C058CE013CE /* RDLTextComparer.m */,
+				F0E0C0ED80E6F0972CFE16F4 /* RDLLayoutResolving.m */,
+				6E888A4DAD52D19757228716 /* RDLLayoutMeasuring.m */,
+				176E76AA5167050D91A47B5C /* RDLRowShaping.m */,
+				86EF5A44534F2AC100D82C8F /* RDLTablixExpansion.m */,
+				070D7552D88F529FD21133FF /* RDLChartLayout.m */,
+				521E16C9D7B4017ED8AA9077 /* RDLLayoutSession.m */,
 			);
 			path = RDLKit;
 			sourceTree = "<group>";
@@ -2110,6 +2133,13 @@
 				46FE292B50D89E73F2E6B515 /* RDLWriter.m in Sources */,
 				CE5360104CCCC681456B1221 /* RDLNumberDecimal.m in Sources */,
 				C556ECEC2AA30C0FF4F9EC48 /* RDLNumberFormat.m in Sources */,
+				C0E314165951F415F453C2B3 /* RDLTextComparer.m in Sources */,
+				5D800F3D18CC763F92B54B1F /* RDLLayoutResolving.m in Sources */,
+				31435DF1DF14479D8FDC89C9 /* RDLLayoutMeasuring.m in Sources */,
+				A6E4EE7F4F28A7CC6F274146 /* RDLRowShaping.m in Sources */,
+				8C2492DE7F307D4ED5195671 /* RDLTablixExpansion.m in Sources */,
+				48951A867B7783B37F3D3CFA /* RDLChartLayout.m in Sources */,
+				6F6AC9FF74E9EC378409FD9F /* RDLLayoutSession.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

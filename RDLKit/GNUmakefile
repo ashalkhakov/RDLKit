@@ -68,6 +68,13 @@ RDLKit_OBJC_FILES = \
   MiniVB/RDLExpression.m \
   MiniVB/RDLExpressionCatalog.m \
   RDLLayoutEngine.m \
+  RDLLayoutSession.m \
+  RDLTextComparer.m \
+  RDLLayoutResolving.m \
+  RDLLayoutMeasuring.m \
+  RDLRowShaping.m \
+  RDLTablixExpansion.m \
+  RDLChartLayout.m \
   RDLView.m \
   RDLHTMLBackend.m \
   RDLPDFBackend.m \
