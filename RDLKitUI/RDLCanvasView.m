@@ -14,13 +14,20 @@
 #import "RDLRichTextEditor.h"
 #import "RDLGroupPropertiesEditor.h"
 #import "RDLExpressionEditor.h"
+#import "RDLMenuTemplates.h"
+#import "RDLKitUIBundle.h"
 #import <objc/runtime.h>  // sel_isEqual
 
-// What a group command in the tablix menu acts on, carried by its menu item:
-// the member is the tablix's own when the menu is built, and the command is
-// done at once, so it still is.
-@interface RDLGroupCommand : NSObject
+// What a command in the tablix menu acts on, carried by its menu item: the
+// tablix, the body column, row and cell clicked, and for a group command the
+// member and what to do to it. Built when the menu is, and done at once, so
+// it is still the tablix's own.
+@interface RDLTablixCommand : NSObject
 @property (nonatomic, strong) RDLTablix *tablix;
+@property (nonatomic, assign) NSUInteger column;
+@property (nonatomic, assign) NSUInteger row;
+@property (nonatomic, assign) NSUInteger cellRow;
+@property (nonatomic, assign) NSUInteger cellColumn;
 @property (nonatomic, strong) RDLTablixMember *member;
 @property (nonatomic, assign) RDLTablixAxis axis;
 @property (nonatomic, assign) RDLGroupPlacement placement;
@@ -34,15 +41,63 @@
 @property (nonatomic, strong) id settingValue;
 @end
 
-// A cell's body row and column, in one menu item tag.
-static const NSInteger kRDLCellTagRowFactor = 1 << 16;
-
-static NSInteger RDLCellTag(NSUInteger row, NSUInteger column) {
-  return (NSInteger)row * kRDLCellTagRowFactor + (NSInteger)column;
+@implementation RDLTablixCommand
+- (id)copyWithZone:(NSZone *)zone {
+  RDL_UNUSED(zone);
+  RDLTablixCommand *c = [[RDLTablixCommand alloc] init];
+  c.tablix = _tablix;
+  c.column = _column;
+  c.row = _row;
+  c.cellRow = _cellRow;
+  c.cellColumn = _cellColumn;
+  c.member = _member;
+  c.axis = _axis;
+  c.placement = _placement;
+  c.expression = _expression;
+  c.after = _after;
+  c.withLines = _withLines;
+  c.settingKey = _settingKey;
+  c.settingValue = _settingValue;
+  return c;
 }
-
-@implementation RDLGroupCommand
 @end
+
+// The tablix menu's items, by the tags RDLCanvasMenus.xib gives them.
+typedef NS_ENUM(NSInteger, RDLTablixMenuTag) {
+  RDLTablixMenuInsertColumnBefore = 1,
+  RDLTablixMenuInsertColumnAfter = 2,
+  RDLTablixMenuDeleteColumn = 3,
+  RDLTablixMenuThisColumn = 4,
+  RDLTablixMenuMergeRight = 10,
+  RDLTablixMenuMergeDown = 11,
+  RDLTablixMenuSplitCell = 12,
+  RDLTablixMenuInsertRowAbove = 20,
+  RDLTablixMenuInsertRowBelow = 21,
+  RDLTablixMenuDeleteRow = 22,
+  RDLTablixMenuThisRow = 23,
+  RDLTablixMenuRowGroup = 30,
+  RDLTablixMenuColumnGroup = 31,
+  RDLTablixMenuShowGrandTotal = 40,
+  RDLTablixMenuHideGrandTotal = 41,
+  RDLTablixMenuEditRichText = 50,
+  // In a Row Group or Column Group submenu.
+  RDLTablixMenuAddParentGroup = 100,
+  RDLTablixMenuAddChildGroup = 101,
+  RDLTablixMenuAddGroupBefore = 102,
+  RDLTablixMenuAddGroupAfter = 103,
+  RDLTablixMenuAddTotalBefore = 110,
+  RDLTablixMenuAddTotalAfter = 111,
+  RDLTablixMenuDeleteGroup = 120,
+  RDLTablixMenuDeleteGroupAndLines = 121,
+  RDLTablixMenuGroupProperties = 130,
+  // In a This Row or This Column submenu.
+  RDLTablixMenuRepeatOnNewPage = 200,
+  RDLTablixMenuHideIfNoRows = 201,
+  RDLTablixMenuFixedData = 202,
+  RDLTablixMenuKeepWithNoGroup = 210,
+  RDLTablixMenuKeepWithGroupBefore = 211,
+  RDLTablixMenuKeepWithGroupAfter = 212,
+};
 
 @interface RDLCanvasView () <RDLInPlaceEditorHost, RDLCanvasInteractionHost>
 // Rebuilt on demand from the report, zoom and view origin. All five of the
@@ -52,6 +107,8 @@ static NSInteger RDLCellTag(NSUInteger row, NSUInteger column) {
 @property (nonatomic, strong) RDLCanvasOverlay *overlay;
 @property (nonatomic, strong) RDLInPlaceEditor *inPlaceEditor;
 @property (nonatomic, strong) RDLCanvasInteraction *interaction;
+// RDLCanvasMenus.xib's menu, which every tablix menu is a copy of.
+@property (nonatomic, strong) IBOutlet NSMenu *tablixMenuTemplate;
 @end
 
 @implementation RDLCanvasView {
@@ -616,6 +673,16 @@ static RDLDistributeAxis RDLDistributeAxisForAction(SEL action) {
 
 // --- Tablix context menu -----------------------------------------------------
 
+// The template, loaded once; each menu shown is a copy of it.
+- (NSMenu *)tablixMenuCopy {
+  if (_tablixMenuTemplate == nil) {
+    NSNib *nib = [[NSNib alloc] initWithNibNamed:@"RDLCanvasMenus" bundle:RDLKitUIBundle()];
+    if (![nib instantiateWithOwner:self topLevelObjects:NULL])
+      return nil;
+  }
+  return RDLMenuCopy(_tablixMenuTemplate);
+}
+
 - (NSMenu *)menuForEvent:(NSEvent *)event {
   NSPoint p = RDLModelPointFromView([self convertPoint:[event locationInWindow] fromView:nil],
                                     _context.zoom);
@@ -625,161 +692,264 @@ static RDLDistributeAxis RDLDistributeAxisForAction(SEL action) {
   if (hit == nil)
     return nil;
   [_context.selection selectItem:hit inBandWithKey:bandKey];
+  NSMenu *m = [self tablixMenuCopy];
   // The tablix clicked, or the one whose cell or header holds what was: its
   // commands for the grid cell under the pointer, and then the item's own.
   RDLTablix *owner = [hit isKindOfClass:[RDLTablix class]] ? (RDLTablix *)hit : [_context.report tablixHoldingItem:hit];
   NSRect ownerRect = itemRect;
   NSUInteger row = 0, gridColumn = 0;
-  NSMenu *m = nil;
   if (owner != nil && (owner == hit || [[self geometry] findRectOfItem:owner rect:&ownerRect])) {
     BOOL onCell = [RDLTablixGeometry tablix:owner
                                    itemRect:ownerRect
                                       point:p
                                         row:&row
                                      column:&gridColumn];
-    m = [self tablixMenuForGridRow:onCell ? (NSInteger)row : -1
-                        gridColumn:onCell ? (NSInteger)gridColumn : -1
-                              item:owner];
+    [self trimTablixMenu:m
+              forGridRow:onCell ? (NSInteger)row : -1
+              gridColumn:onCell ? (NSInteger)gridColumn : -1
+                  tablix:owner];
+  } else {
+    for (NSMenuItem *mi in [[m itemArray] copy])
+      if ([mi tag] != RDLTablixMenuEditRichText)
+        [m removeItem:mi];
   }
-  if (owner == hit)
-    return m;
-  if ([hit isKindOfClass:[RDLTextbox class]]) {
-    if (m == nil)
-      m = [[NSMenu alloc] initWithTitle:@"Textbox"];
-    else
-      [m addItem:[NSMenuItem separatorItem]];
-    [m addItem:[self tablixMenuItem:@"Edit Rich Text…"
-                             action:@selector(ctxEditRichText:)
-                                tag:0]];
-  }
+  if (owner == hit || ![hit isKindOfClass:[RDLTextbox class]])
+    RDLMenuRemoveItemWithTag(m, RDLTablixMenuEditRichText);
+  RDLMenuTidySeparators(m);
+  return [m numberOfItems] ? m : nil;
+}
+
+// The tablix's own menu for a grid cell: -1 for the row or column when the
+// pointer is on neither.
+- (NSMenu *)tablixMenuForGridRow:(NSInteger)gridRow gridColumn:(NSInteger)gridColumn item:(RDLTablix *)tab {
+  NSMenu *m = [self tablixMenuCopy];
+  [self trimTablixMenu:m forGridRow:gridRow gridColumn:gridColumn tablix:tab];
+  RDLMenuRemoveItemWithTag(m, RDLTablixMenuEditRichText);
+  RDLMenuTidySeparators(m);
   return m;
 }
 
-- (NSMenuItem *)tablixMenuItem:(NSString *)title action:(SEL)sel tag:(NSInteger)tag {
-  NSMenuItem *mi = [[NSMenuItem alloc] initWithTitle:title action:sel keyEquivalent:@""];
-  [mi setTarget:self];
-  [mi setTag:tag];
-  return mi;
-}
-
-- (NSMenu *)tablixMenuForGridRow:(NSInteger)gridRow gridColumn:(NSInteger)gridColumn item:(RDLTablix *)tab {
-  NSMenu *m = [[NSMenu alloc] initWithTitle:@"Tablix"];
+// The template trimmed to what applies to the grid cell clicked, each command
+// carrying the tablix and the cell it is for.
+- (void)trimTablixMenu:(NSMenu *)m
+            forGridRow:(NSInteger)gridRow
+            gridColumn:(NSInteger)gridColumn
+                tablix:(RDLTablix *)tab {
+  RDLTablixCommand *here = [[RDLTablixCommand alloc] init];
+  here.tablix = tab;
   NSInteger col = gridColumn >= 0 ? [RDLTablixGeometry bodyColumnOf:tab forGridColumn:(NSUInteger)gridColumn] : -1;
-  if (col >= 0) {
-    [m addItem:[self tablixMenuItem:@"Insert Column Before"
-                             action:@selector(ctxInsertColumnBefore:)
-                                tag:col]];
-    [m addItem:[self tablixMenuItem:@"Insert Column After"
-                             action:@selector(ctxInsertColumnAfter:)
-                                tag:col]];
-    if ([tab.tablixBody.columns count] > 1)
-      [m addItem:[self tablixMenuItem:@"Delete Column"
-                               action:@selector(ctxDeleteColumn:)
-                                  tag:col]];
-    NSArray<RDLTablixMember *> *columnLeaves = [tab.columnHierarchy leafMembers];
-    RDLTablixMember *columnLeaf = col < (NSInteger)[columnLeaves count] ? columnLeaves[(NSUInteger)col] : nil;
-    if (columnLeaf != nil && [columnLeaf.groupName length] == 0)
-      [m addItem:[self memberSettingsItemForMember:columnLeaf axis:RDLTablixAxisColumns tablix:tab]];
-    [m addItem:[NSMenuItem separatorItem]];
+  NSArray<RDLTablixMember *> *columnLeaves = [tab.columnHierarchy leafMembers];
+  RDLTablixMember *columnLeaf = col >= 0 && col < (NSInteger)[columnLeaves count] ? columnLeaves[(NSUInteger)col] : nil;
+  if (col >= 0)
+    here.column = (NSUInteger)col;
+  if (col < 0 || [tab.tablixBody.columns count] <= 1)
+    RDLMenuRemoveItemWithTag(m, RDLTablixMenuDeleteColumn);
+  if (col < 0) {
+    RDLMenuRemoveItemWithTag(m, RDLTablixMenuInsertColumnBefore);
+    RDLMenuRemoveItemWithTag(m, RDLTablixMenuInsertColumnAfter);
   }
+  [self trimMemberMenuItem:[m itemWithTag:RDLTablixMenuThisColumn]
+                 forMember:columnLeaf != nil && [columnLeaf.groupName length] == 0 ? columnLeaf : nil
+                      axis:RDLTablixAxisColumns
+                    tablix:tab];
+
   NSInteger bodyRow = gridRow >= 0 ? [RDLTablixGeometry bodyRowOf:tab forGridRow:(NSUInteger)gridRow] : -1;
   // The cell clicked, as the merge it is part of: the cell the merge starts at.
   NSUInteger mergeRow = 0, mergeColumn = 0;
-  if (bodyRow >= 0 && col >= 0 &&
-      [tab cellCoveringRow:(NSUInteger)bodyRow column:(NSUInteger)col originRow:&mergeRow originColumn:&mergeColumn]) {
-    NSInteger cellTag = RDLCellTag(mergeRow, mergeColumn);
-    BOOL any = NO;
-    if ([RDLTablixStructure mergeCellAtRow:mergeRow column:mergeColumn along:RDLTablixAxisColumns inTablix:tab apply:NO]) {
-      [m addItem:[self tablixMenuItem:@"Merge with Cell to the Right" action:@selector(ctxMergeRight:) tag:cellTag]];
-      any = YES;
-    }
-    if ([RDLTablixStructure mergeCellAtRow:mergeRow column:mergeColumn along:RDLTablixAxisRows inTablix:tab apply:NO]) {
-      [m addItem:[self tablixMenuItem:@"Merge with Cell Below" action:@selector(ctxMergeDown:) tag:cellTag]];
-      any = YES;
-    }
-    RDLTablixCell *merged = tab.tablixBody.rows[mergeRow].cells[mergeColumn];
-    if (merged.rowSpan > 1 || merged.colSpan > 1) {
-      [m addItem:[self tablixMenuItem:@"Split Cell" action:@selector(ctxSplitCell:) tag:cellTag]];
-      any = YES;
-    }
-    if (any)
-      [m addItem:[NSMenuItem separatorItem]];
+  BOOL onCell = bodyRow >= 0 && col >= 0 &&
+                [tab cellCoveringRow:(NSUInteger)bodyRow column:(NSUInteger)col originRow:&mergeRow originColumn:&mergeColumn];
+  here.cellRow = mergeRow;
+  here.cellColumn = mergeColumn;
+  if (!onCell || ![RDLTablixStructure mergeCellAtRow:mergeRow column:mergeColumn along:RDLTablixAxisColumns inTablix:tab apply:NO])
+    RDLMenuRemoveItemWithTag(m, RDLTablixMenuMergeRight);
+  if (!onCell || ![RDLTablixStructure mergeCellAtRow:mergeRow column:mergeColumn along:RDLTablixAxisRows inTablix:tab apply:NO])
+    RDLMenuRemoveItemWithTag(m, RDLTablixMenuMergeDown);
+  RDLTablixCell *merged = onCell ? tab.tablixBody.rows[mergeRow].cells[mergeColumn] : nil;
+  if (!(merged.rowSpan > 1 || merged.colSpan > 1))
+    RDLMenuRemoveItemWithTag(m, RDLTablixMenuSplitCell);
+
+  NSArray<RDLTablixMember *> *rowLeaves = [tab.rowHierarchy leafMembers];
+  RDLTablixMember *leaf = bodyRow >= 0 && bodyRow < (NSInteger)[rowLeaves count] ? rowLeaves[(NSUInteger)bodyRow] : nil;
+  if (bodyRow >= 0)
+    here.row = (NSUInteger)bodyRow;
+  if (bodyRow < 0) {
+    RDLMenuRemoveItemWithTag(m, RDLTablixMenuInsertRowAbove);
+    RDLMenuRemoveItemWithTag(m, RDLTablixMenuInsertRowBelow);
   }
-  if (bodyRow >= 0) {
-    [m addItem:[self tablixMenuItem:@"Insert Row Above" action:@selector(ctxInsertRowAbove:) tag:bodyRow]];
-    [m addItem:[self tablixMenuItem:@"Insert Row Below" action:@selector(ctxInsertRowBelow:) tag:bodyRow]];
-    RDLTablixMember *leaf = [tab.rowHierarchy.members count] &&
-                                    bodyRow < (NSInteger)[[tab.rowHierarchy leafMembers] count]
-                                ? [tab.rowHierarchy leafMembers][(NSUInteger)bodyRow]
-                                : nil;
-    if ([tab.tablixBody.rows count] > 1 && [leaf.groupName length] == 0)
-      [m addItem:[self tablixMenuItem:@"Delete Row" action:@selector(ctxDeleteRow:) tag:bodyRow]];
-    if (leaf != nil && [leaf.groupName length] == 0)
-      [m addItem:[self memberSettingsItemForMember:leaf axis:RDLTablixAxisRows tablix:tab]];
-    [m addItem:[NSMenuItem separatorItem]];
+  if (bodyRow < 0 || [tab.tablixBody.rows count] <= 1 || [leaf.groupName length])
+    RDLMenuRemoveItemWithTag(m, RDLTablixMenuDeleteRow);
+  [self trimMemberMenuItem:[m itemWithTag:RDLTablixMenuThisRow]
+                 forMember:leaf != nil && [leaf.groupName length] == 0 ? leaf : nil
+                      axis:RDLTablixAxisRows
+                    tablix:tab];
+
+  for (NSNumber *axis in @[ @(RDLTablixAxisRows), @(RDLTablixAxisColumns) ]) {
+    RDLTablixAxis a = (RDLTablixAxis)[axis integerValue];
+    RDLTablixMember *member = gridRow >= 0 && gridColumn >= 0
+                                  ? [RDLTablixGeometry groupMemberOf:tab
+                                                             gridRow:(NSUInteger)gridRow
+                                                          gridColumn:(NSUInteger)gridColumn
+                                                                axis:a]
+                                  : nil;
+    [self trimGroupMenuItem:[m itemWithTag:a == RDLTablixAxisRows ? RDLTablixMenuRowGroup : RDLTablixMenuColumnGroup]
+                  forMember:member
+                       axis:a
+                     tablix:tab];
   }
-  if (gridRow >= 0 && gridColumn >= 0) {
-    BOOL any = NO;
-    for (NSNumber *axis in @[ @(RDLTablixAxisRows), @(RDLTablixAxisColumns) ]) {
-      RDLTablixMember *member = [RDLTablixGeometry groupMemberOf:tab
-                                                         gridRow:(NSUInteger)gridRow
-                                                      gridColumn:(NSUInteger)gridColumn
-                                                            axis:(RDLTablixAxis)[axis integerValue]];
-      if (member == nil)
-        continue;
-      [m addItem:[self groupMenuItemForMember:member axis:(RDLTablixAxis)[axis integerValue] tablix:tab]];
-      any = YES;
-    }
-    if (any)
-      [m addItem:[NSMenuItem separatorItem]];
-  }
-  [m addItem:[self tablixMenuItem:[RDLTablixStructure tablixHasTotalRow:tab] ? @"Hide Grand Total" : @"Show Grand Total"
-                           action:@selector(ctxToggleGrandTotal:)
-                              tag:0]];
-  // The tablix goes with the command: what is selected may be an item in one
-  // of its cells.
+  RDLMenuRemoveItemWithTag(m, [RDLTablixStructure tablixHasTotalRow:tab] ? RDLTablixMenuShowGrandTotal
+                                                                          : RDLTablixMenuHideGrandTotal);
+  // What is selected may be an item in one of its cells: the tablix and the
+  // cell go with the command.
   for (NSMenuItem *mi in [m itemArray])
-    [mi setRepresentedObject:tab];
-  return m;
+    if (![mi hasSubmenu] && ![mi isSeparatorItem])
+      [mi setRepresentedObject:here];
+}
+
+- (RDLTablixCommand *)commandForMember:(RDLTablixMember *)member axis:(RDLTablixAxis)axis tablix:(RDLTablix *)tab {
+  RDLTablixCommand *command = [[RDLTablixCommand alloc] init];
+  command.tablix = tab;
+  command.member = member;
+  command.axis = axis;
+  return command;
 }
 
 // What a row or column that is no group's does, as Report Builder's Advanced
 // Mode sets it: repeat on each page, stay with its group, hide when the group
 // is empty, stay in view when scrolled. Each item shows what it does now.
-- (NSMenuItem *)memberSettingsItemForMember:(RDLTablixMember *)member
-                                       axis:(RDLTablixAxis)axis
-                                     tablix:(RDLTablix *)tab {
-  NSString *heading = axis == RDLTablixAxisColumns ? @"This Column" : @"This Row";
-  NSMenu *sub = [[NSMenu alloc] initWithTitle:heading];
-  NSMenuItem *(^setting)(NSString *, NSString *, id, BOOL) = ^NSMenuItem *(NSString *title, NSString *key, id value,
-                                                                           BOOL on) {
-    RDLGroupCommand *command = [self commandForMember:member axis:axis tablix:tab];
-    command.settingKey = key;
-    command.settingValue = value;
-    NSMenuItem *mi = [self groupCommandItem:title action:@selector(ctxSetMemberSetting:) command:command];
-    [mi setState:on ? NSOnState : NSOffState];
-    return mi;
-  };
-  [sub addItem:setting(@"Repeat on Each Page", @"repeatOnNewPage", @(!member.repeatOnNewPage),
-                       member.repeatOnNewPage)];
-  [sub addItem:setting(@"Hide When the Group Has No Rows", @"hideIfNoRows", @(!member.hideIfNoRows),
-                       member.hideIfNoRows)];
-  [sub addItem:setting(@"Keep in View When Scrolled", @"fixedData", @(!member.fixedData), member.fixedData)];
-  [sub addItem:[NSMenuItem separatorItem]];
+- (void)trimMemberMenuItem:(NSMenuItem *)item
+                 forMember:(RDLTablixMember *)member
+                      axis:(RDLTablixAxis)axis
+                    tablix:(RDLTablix *)tab {
+  if (item == nil)
+    return;
+  if (member == nil) {
+    [[item menu] removeItem:item];
+    return;
+  }
   RDLKeepWithGroup keep = member.keepWithGroup;
-  [sub addItem:setting(@"Not Kept with a Group", @"keepWithGroup", @(RDLKeepWithGroupNone),
-                       keep == RDLKeepWithGroupNone || keep == RDLKeepWithGroupUnspecified)];
-  [sub addItem:setting(@"Kept with the Group Before", @"keepWithGroup", @(RDLKeepWithGroupBefore),
-                       keep == RDLKeepWithGroupBefore)];
-  [sub addItem:setting(@"Kept with the Group After", @"keepWithGroup", @(RDLKeepWithGroupAfter),
-                       keep == RDLKeepWithGroupAfter)];
-  NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:heading action:NULL keyEquivalent:@""];
-  [item setSubmenu:sub];
-  return item;
+  for (NSMenuItem *mi in [[item submenu] itemArray]) {
+    if ([mi isSeparatorItem])
+      continue;
+    RDLTablixCommand *command = [self commandForMember:member axis:axis tablix:tab];
+    BOOL on = NO;
+    switch ((RDLTablixMenuTag)[mi tag]) {
+    case RDLTablixMenuRepeatOnNewPage:
+      command.settingKey = @"repeatOnNewPage";
+      on = member.repeatOnNewPage;
+      command.settingValue = @(!on);
+      break;
+    case RDLTablixMenuHideIfNoRows:
+      command.settingKey = @"hideIfNoRows";
+      on = member.hideIfNoRows;
+      command.settingValue = @(!on);
+      break;
+    case RDLTablixMenuFixedData:
+      command.settingKey = @"fixedData";
+      on = member.fixedData;
+      command.settingValue = @(!on);
+      break;
+    case RDLTablixMenuKeepWithNoGroup:
+      command.settingKey = @"keepWithGroup";
+      command.settingValue = @(RDLKeepWithGroupNone);
+      on = keep == RDLKeepWithGroupNone || keep == RDLKeepWithGroupUnspecified;
+      break;
+    case RDLTablixMenuKeepWithGroupBefore:
+      command.settingKey = @"keepWithGroup";
+      command.settingValue = @(RDLKeepWithGroupBefore);
+      on = keep == RDLKeepWithGroupBefore;
+      break;
+    case RDLTablixMenuKeepWithGroupAfter:
+      command.settingKey = @"keepWithGroup";
+      command.settingValue = @(RDLKeepWithGroupAfter);
+      on = keep == RDLKeepWithGroupAfter;
+      break;
+    default:
+      break;
+    }
+    [mi setState:on ? NSOnState : NSOffState];
+    [mi setRepresentedObject:command];
+  }
+}
+
+// Report Builder's Row Group and Column Group commands, for the member the
+// cell belongs to: a group around it, inside it or beside it on any field of
+// the dataset or on an expression; a total beside it; and, for a group,
+// deleting it and its properties.
+- (void)trimGroupMenuItem:(NSMenuItem *)item
+                forMember:(RDLTablixMember *)member
+                     axis:(RDLTablixAxis)axis
+                   tablix:(RDLTablix *)tab {
+  if (item == nil)
+    return;
+  if (member == nil) {
+    [[item menu] removeItem:item];
+    return;
+  }
+  NSMenu *sub = [item submenu];
+  BOOL grouping = [member.groupExpressions count] > 0;
+  // Inside a static member or the details there is nothing grouped to go
+  // around, and nothing to total.
+  if (!grouping) {
+    RDLMenuRemoveItemWithTag(sub, RDLTablixMenuAddChildGroup);
+    RDLMenuRemoveItemWithTag(sub, RDLTablixMenuAddTotalBefore);
+    RDLMenuRemoveItemWithTag(sub, RDLTablixMenuAddTotalAfter);
+  }
+  if ([member.groupName length] == 0) {
+    RDLMenuRemoveItemWithTag(sub, RDLTablixMenuDeleteGroup);
+    RDLMenuRemoveItemWithTag(sub, RDLTablixMenuDeleteGroupAndLines);
+    RDLMenuRemoveItemWithTag(sub, RDLTablixMenuGroupProperties);
+  }
+  RDLMenuTidySeparators(sub);
+  NSArray<NSString *> *fields = [[_context.report dataSetNamed:tab.dataSetName] fieldNames] ?: @[];
+  for (NSMenuItem *mi in [sub itemArray]) {
+    if ([mi isSeparatorItem])
+      continue;
+    RDLTablixCommand *command = [self commandForMember:member axis:axis tablix:tab];
+    switch ((RDLTablixMenuTag)[mi tag]) {
+    case RDLTablixMenuAddParentGroup:
+    case RDLTablixMenuAddChildGroup:
+    case RDLTablixMenuAddGroupBefore:
+    case RDLTablixMenuAddGroupAfter: {
+      static const RDLGroupPlacement placements[] = {RDLGroupPlacementParent, RDLGroupPlacementChild,
+                                                     RDLGroupPlacementBefore, RDLGroupPlacementAfter};
+      command.placement = placements[[mi tag] - RDLTablixMenuAddParentGroup];
+      [self fillPlacementMenu:[mi submenu] fields:fields command:command];
+      continue;
+    }
+    case RDLTablixMenuAddTotalAfter:
+      command.after = YES;
+      break;
+    case RDLTablixMenuDeleteGroupAndLines:
+      command.withLines = YES;
+      break;
+    default:
+      break;
+    }
+    [mi setRepresentedObject:command];
+  }
+}
+
+// A placement's submenu: one item a field of the dataset, copied from the
+// template's "Expression…", which stays last and asks.
+- (void)fillPlacementMenu:(NSMenu *)on fields:(NSArray<NSString *> *)fields command:(RDLTablixCommand *)command {
+  NSMenuItem *asked = [on itemAtIndex:[on numberOfItems] - 1];
+  NSArray<NSMenuItem *> *made = RDLMenuInsertCopies(asked, fields);
+  [made enumerateObjectsUsingBlock:^(NSMenuItem *mi, NSUInteger i, BOOL *stop) {
+    RDL_UNUSED(stop);
+    RDLTablixCommand *onField = [command copy];
+    onField.expression = [RDLValue sourceReadingField:fields[i]];
+    [mi setRepresentedObject:onField];
+  }];
+  [asked setRepresentedObject:command];
+}
+
+- (RDLTablixCommand *)commandOfMenuItem:(NSMenuItem *)mi {
+  id command = [mi representedObject];
+  return [command isKindOfClass:[RDLTablixCommand class]] ? command : nil;
 }
 
 - (void)ctxSetMemberSetting:(NSMenuItem *)mi {
-  RDLGroupCommand *command = [self groupCommandOfMenuItem:mi];
+  RDLTablixCommand *command = [self commandOfMenuItem:mi];
   if (command.settingKey == nil)
     return;
   [_context.editor setValue:command.settingValue
@@ -788,93 +958,12 @@ static RDLDistributeAxis RDLDistributeAxisForAction(SEL action) {
                    ofTablix:command.tablix];
 }
 
-- (NSMenuItem *)groupCommandItem:(NSString *)title action:(SEL)action command:(RDLGroupCommand *)command {
-  NSMenuItem *mi = [[NSMenuItem alloc] initWithTitle:title action:action keyEquivalent:@""];
-  [mi setTarget:self];
-  [mi setRepresentedObject:command];
-  return mi;
-}
-
-- (RDLGroupCommand *)commandForMember:(RDLTablixMember *)member axis:(RDLTablixAxis)axis tablix:(RDLTablix *)tab {
-  RDLGroupCommand *command = [[RDLGroupCommand alloc] init];
-  command.tablix = tab;
-  command.member = member;
-  command.axis = axis;
-  return command;
-}
-
-// Report Builder's Row Group and Column Group commands, for the member the
-// cell belongs to: a group around it, inside it or beside it on any field of
-// the dataset or on an expression; a total beside it; and, for a group,
-// deleting it and its properties.
-- (NSMenuItem *)groupMenuItemForMember:(RDLTablixMember *)member axis:(RDLTablixAxis)axis tablix:(RDLTablix *)tab {
-  BOOL rows = axis == RDLTablixAxisRows;
-  BOOL grouping = [member.groupExpressions count] > 0;
-  NSMenu *sub = [[NSMenu alloc] initWithTitle:rows ? @"Row Group" : @"Column Group"];
-  NSArray<NSArray *> *placements = @[
-    @[ @(RDLGroupPlacementParent), @"Add Parent Group" ],
-    @[ @(RDLGroupPlacementChild), @"Add Child Group" ],
-    @[ @(RDLGroupPlacementBefore), rows ? @"Add Adjacent Group Above" : @"Add Adjacent Group Left" ],
-    @[ @(RDLGroupPlacementAfter), rows ? @"Add Adjacent Group Below" : @"Add Adjacent Group Right" ],
-  ];
-  NSArray<NSString *> *fields = [[_context.report dataSetNamed:tab.dataSetName] fieldNames] ?: @[];
-  for (NSArray *entry in placements) {
-    RDLGroupPlacement placement = (RDLGroupPlacement)[entry[0] integerValue];
-    // Inside a static member or the details there is nothing grouped to go
-    // around.
-    if (placement == RDLGroupPlacementChild && !grouping)
-      continue;
-    NSMenu *on = [[NSMenu alloc] initWithTitle:entry[1]];
-    for (NSString *field in fields) {
-      RDLGroupCommand *command = [self commandForMember:member axis:axis tablix:tab];
-      command.placement = placement;
-      command.expression = [RDLValue sourceReadingField:field];
-      [on addItem:[self groupCommandItem:field action:@selector(ctxAddGroup:) command:command]];
-    }
-    RDLGroupCommand *asked = [self commandForMember:member axis:axis tablix:tab];
-    asked.placement = placement;
-    [on addItem:[self groupCommandItem:@"Expression…" action:@selector(ctxAddGroup:) command:asked]];
-    NSMenuItem *add = [[NSMenuItem alloc] initWithTitle:entry[1] action:NULL keyEquivalent:@""];
-    [add setSubmenu:on];
-    [sub addItem:add];
-  }
-  if (grouping) {
-    [sub addItem:[NSMenuItem separatorItem]];
-    for (NSNumber *after in @[ @NO, @YES ]) {
-      RDLGroupCommand *command = [self commandForMember:member axis:axis tablix:tab];
-      command.after = [after boolValue];
-      [sub addItem:[self groupCommandItem:[after boolValue] ? @"Add Total After" : @"Add Total Before"
-                                   action:@selector(ctxAddTotal:)
-                                  command:command]];
-    }
-  }
-  if ([member.groupName length]) {
-    [sub addItem:[NSMenuItem separatorItem]];
-    for (NSNumber *withLines in @[ @NO, @YES ]) {
-      RDLGroupCommand *command = [self commandForMember:member axis:axis tablix:tab];
-      command.withLines = [withLines boolValue];
-      NSString *title = ![withLines boolValue] ? @"Delete Group" : rows ? @"Delete Group and Rows" : @"Delete Group and Columns";
-      [sub addItem:[self groupCommandItem:title action:@selector(ctxDeleteGroup:) command:command]];
-    }
-    [sub addItem:[NSMenuItem separatorItem]];
-    [sub addItem:[self groupCommandItem:@"Group Properties…"
-                                 action:@selector(ctxGroupProperties:)
-                                command:[self commandForMember:member axis:axis tablix:tab]]];
-  }
-  NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:[sub title] action:NULL keyEquivalent:@""];
-  [item setSubmenu:sub];
-  return item;
-}
-
-- (RDLGroupCommand *)groupCommandOfMenuItem:(NSMenuItem *)mi {
-  id command = [mi representedObject];
-  return [command isKindOfClass:[RDLGroupCommand class]] ? command : nil;
-}
-
 - (void)ctxAddGroup:(NSMenuItem *)mi {
-  RDLGroupCommand *command = [self groupCommandOfMenuItem:mi];
+  RDLTablixCommand *command = [self commandOfMenuItem:mi];
+  if (command == nil)
+    return;
   NSString *expression = command.expression;
-  if (command != nil && expression == nil)
+  if (expression == nil)
     expression = [RDLExpressionEditor runForSource:@"" context:RDLExpressionContextText report:_context.report];
   if ([expression length] == 0)
     return;
@@ -886,77 +975,76 @@ static RDLDistributeAxis RDLDistributeAxisForAction(SEL action) {
 }
 
 - (void)ctxAddTotal:(NSMenuItem *)mi {
-  RDLGroupCommand *command = [self groupCommandOfMenuItem:mi];
+  RDLTablixCommand *command = [self commandOfMenuItem:mi];
   if (command != nil)
     [_context.editor addTotalBesideGroup:command.member after:command.after axis:command.axis ofTablix:command.tablix];
 }
 
 - (void)ctxDeleteGroup:(NSMenuItem *)mi {
-  RDLGroupCommand *command = [self groupCommandOfMenuItem:mi];
+  RDLTablixCommand *command = [self commandOfMenuItem:mi];
   if (command != nil)
     [_context.editor deleteGroup:command.member withLines:command.withLines axis:command.axis ofTablix:command.tablix];
 }
 
 - (void)ctxGroupProperties:(NSMenuItem *)mi {
-  RDLGroupCommand *command = [self groupCommandOfMenuItem:mi];
+  RDLTablixCommand *command = [self commandOfMenuItem:mi];
   if (command != nil)
     [RDLGroupPropertiesEditor runForGroup:command.member axis:command.axis ofTablix:command.tablix context:_context];
 }
 
-- (RDLTablix *)tablixOfMenuItem:(NSMenuItem *)mi {
-  id tablix = [mi representedObject];
-  return [tablix isKindOfClass:[RDLTablix class]] ? tablix : nil;
-}
-
 - (void)ctxInsertColumnBefore:(NSMenuItem *)mi {
-  [_context.editor insertTablixColumnAtIndex:(NSUInteger)[mi tag]
-                                    ofTablix:[self tablixOfMenuItem:mi]];
+  RDLTablixCommand *command = [self commandOfMenuItem:mi];
+  [_context.editor insertTablixColumnAtIndex:command.column ofTablix:command.tablix];
 }
 
 - (void)ctxInsertColumnAfter:(NSMenuItem *)mi {
-  [_context.editor insertTablixColumnAtIndex:(NSUInteger)[mi tag] + 1
-                                    ofTablix:[self tablixOfMenuItem:mi]];
+  RDLTablixCommand *command = [self commandOfMenuItem:mi];
+  [_context.editor insertTablixColumnAtIndex:command.column + 1 ofTablix:command.tablix];
 }
 
 - (void)ctxDeleteColumn:(NSMenuItem *)mi {
-  [_context.editor removeTablixColumnAtIndex:(NSUInteger)[mi tag]
-                                    ofTablix:[self tablixOfMenuItem:mi]];
+  RDLTablixCommand *command = [self commandOfMenuItem:mi];
+  [_context.editor removeTablixColumnAtIndex:command.column ofTablix:command.tablix];
 }
 
 - (void)ctxMergeRight:(NSMenuItem *)mi {
-  [_context.editor mergeTablixCellAtRow:(NSUInteger)([mi tag] / kRDLCellTagRowFactor)
-                                 column:(NSUInteger)([mi tag] % kRDLCellTagRowFactor)
+  RDLTablixCommand *command = [self commandOfMenuItem:mi];
+  [_context.editor mergeTablixCellAtRow:command.cellRow
+                                 column:command.cellColumn
                                   along:RDLTablixAxisColumns
-                               ofTablix:[self tablixOfMenuItem:mi]];
+                               ofTablix:command.tablix];
 }
 
 - (void)ctxMergeDown:(NSMenuItem *)mi {
-  [_context.editor mergeTablixCellAtRow:(NSUInteger)([mi tag] / kRDLCellTagRowFactor)
-                                 column:(NSUInteger)([mi tag] % kRDLCellTagRowFactor)
+  RDLTablixCommand *command = [self commandOfMenuItem:mi];
+  [_context.editor mergeTablixCellAtRow:command.cellRow
+                                 column:command.cellColumn
                                   along:RDLTablixAxisRows
-                               ofTablix:[self tablixOfMenuItem:mi]];
+                               ofTablix:command.tablix];
 }
 
 - (void)ctxSplitCell:(NSMenuItem *)mi {
-  [_context.editor splitTablixCellAtRow:(NSUInteger)([mi tag] / kRDLCellTagRowFactor)
-                                 column:(NSUInteger)([mi tag] % kRDLCellTagRowFactor)
-                               ofTablix:[self tablixOfMenuItem:mi]];
+  RDLTablixCommand *command = [self commandOfMenuItem:mi];
+  [_context.editor splitTablixCellAtRow:command.cellRow column:command.cellColumn ofTablix:command.tablix];
 }
 
 - (void)ctxInsertRowAbove:(NSMenuItem *)mi {
-  [_context.editor insertTablixRowAtIndex:(NSUInteger)[mi tag] ofTablix:[self tablixOfMenuItem:mi]];
+  RDLTablixCommand *command = [self commandOfMenuItem:mi];
+  [_context.editor insertTablixRowAtIndex:command.row ofTablix:command.tablix];
 }
 
 - (void)ctxInsertRowBelow:(NSMenuItem *)mi {
-  [_context.editor insertTablixRowAtIndex:(NSUInteger)[mi tag] + 1 ofTablix:[self tablixOfMenuItem:mi]];
+  RDLTablixCommand *command = [self commandOfMenuItem:mi];
+  [_context.editor insertTablixRowAtIndex:command.row + 1 ofTablix:command.tablix];
 }
 
 - (void)ctxDeleteRow:(NSMenuItem *)mi {
-  [_context.editor removeTablixRowAtIndex:(NSUInteger)[mi tag] ofTablix:[self tablixOfMenuItem:mi]];
+  RDLTablixCommand *command = [self commandOfMenuItem:mi];
+  [_context.editor removeTablixRowAtIndex:command.row ofTablix:command.tablix];
 }
 
 - (void)ctxToggleGrandTotal:(NSMenuItem *)mi {
-  [_context.editor toggleGrandTotalOfTablix:[self tablixOfMenuItem:mi]];
+  [_context.editor toggleGrandTotalOfTablix:[self commandOfMenuItem:mi].tablix];
 }
 
 - (void)ctxEditRichText:(NSMenuItem *)mi {

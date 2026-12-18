@@ -1,5 +1,6 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
 #import "RDLGroupsView.h"
+#import "RDLMenuTemplates.h"
 #import "RDLChange.h"
 #import "RDLDocument.h"
 #import "RDLEditingContext.h"
@@ -30,6 +31,8 @@ static NSString *const RDLGroupsDragType = @"org.rdl.designer.group-nesting";
 @property (nonatomic, strong) IBOutlet NSView *content;
 @property (nonatomic, strong) IBOutlet NSOutlineView *outline;
 @property (nonatomic, strong) IBOutlet NSTextField *headingLabel;
+// The outline's menu is a copy of this, trimmed to the group it was asked on.
+@property (nonatomic, strong) IBOutlet NSMenu *groupMenuTemplate;
 @property (nonatomic, strong) IBOutlet NSButton *addGroupButton;
 @property (nonatomic, strong) IBOutlet NSButton *addAdjacentButton;
 @property (nonatomic, strong) IBOutlet NSButton *deleteGroupButton;
@@ -64,9 +67,6 @@ static NSString *const RDLGroupsDragType = @"org.rdl.designer.group-nesting";
   // Re-nesting is a move, within this window and nowhere else.
   [_outline setDraggingSourceOperationMask:NSDragOperationMove forLocal:YES];
   [_outline setDraggingSourceOperationMask:NSDragOperationNone forLocal:NO];
-  NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Group"];
-  [menu setDelegate:self];
-  [_outline setMenu:menu];
   _axes = @[];
   self.context = context;
   return self;
@@ -459,6 +459,25 @@ static BOOL RDLGroupsHold(NSArray<RDLTablixMember *> *groups, RDLTablixMember *g
   _rebuildingMenu = NO;
 }
 
+// The menu's items, by the tags RDLGroupsView.xib gives them.
+typedef NS_ENUM(NSInteger, RDLGroupsMenuTag) {
+  RDLGroupsMenuAddGroup = 1,
+  RDLGroupsMenuAddTotal = 2,
+  RDLGroupsMenuGroupAround = 100,
+  RDLGroupsMenuParent = 101,
+  RDLGroupsMenuChild = 102,
+  RDLGroupsMenuAbove = 103,
+  RDLGroupsMenuBelow = 104,
+  RDLGroupsMenuLeft = 105,
+  RDLGroupsMenuRight = 106,
+  RDLGroupsMenuTotalBefore = 110,
+  RDLGroupsMenuTotalAfter = 111,
+  RDLGroupsMenuDelete = 120,
+  RDLGroupsMenuDeleteWithRows = 121,
+  RDLGroupsMenuDeleteWithColumns = 122,
+  RDLGroupsMenuProperties = 130,
+};
+
 - (void)rebuildMenu:(NSMenu *)menu {
   [menu removeAllItems];
   RDLTablix *tablix = [self tablix];
@@ -472,100 +491,64 @@ static BOOL RDLGroupsHold(NSArray<RDLTablixMember *> *groups, RDLTablixMember *g
     else if ([item isKindOfClass:[RDLGroupsAxisNode class]])
       [self selectAxis:[(RDLGroupsAxisNode *)item axis]];
   }
+  RDLMenuCopyItems(_groupMenuTemplate, menu);
   BOOL onGroup = _selectedGroup != nil;
   BOOL rows = _selectedAxis != RDLTablixAxisColumns;
 
   // Adding: round what is there when nothing is picked out, and otherwise
   // where the submenu says, each on a field of the dataset or on an expression.
-  NSMenu *add = [[NSMenu alloc] initWithTitle:@"Add Group"];
-  NSArray<NSArray *> *places = onGroup ? @[
-    @[ @(RDLGroupPlacementParent), @"Parent Group" ],
-    @[ @(RDLGroupPlacementChild), @"Child Group" ],
-    @[ @(RDLGroupPlacementBefore), rows ? @"Adjacent Above" : @"Adjacent Left" ],
-    @[ @(RDLGroupPlacementAfter), rows ? @"Adjacent Below" : @"Adjacent Right" ],
-  ] : @[ @[ @(RDLGroupPlacementParent), @"Group" ] ];
-  for (NSArray *place in places) {
-    RDLGroupPlacement placement = (RDLGroupPlacement)[place[0] integerValue];
-    if (![self canAddGroupWithPlacement:placement])
-      continue;  // nothing there to put a group around or inside
-    [add addItem:[self addItemTitled:place[1] placement:placement ofTablix:tablix]];
+  NSMenu *add = [[menu itemWithTag:RDLGroupsMenuAddGroup] submenu];
+  NSArray<NSString *> *fields = [[_context.report dataSetNamed:tablix.dataSetName] fieldNames] ?: @[];
+  NSDictionary<NSNumber *, NSNumber *> *placements = @{
+    @(RDLGroupsMenuGroupAround) : @(RDLGroupPlacementParent),
+    @(RDLGroupsMenuParent) : @(RDLGroupPlacementParent),
+    @(RDLGroupsMenuChild) : @(RDLGroupPlacementChild),
+    @(RDLGroupsMenuAbove) : @(RDLGroupPlacementBefore),
+    @(RDLGroupsMenuBelow) : @(RDLGroupPlacementAfter),
+    @(RDLGroupsMenuLeft) : @(RDLGroupPlacementBefore),
+    @(RDLGroupsMenuRight) : @(RDLGroupPlacementAfter),
+  };
+  NSSet<NSNumber *> *offered = onGroup ? [NSSet setWithObjects:@(RDLGroupsMenuParent), @(RDLGroupsMenuChild),
+                                                               @(rows ? RDLGroupsMenuAbove : RDLGroupsMenuLeft),
+                                                               @(rows ? RDLGroupsMenuBelow : RDLGroupsMenuRight), nil]
+                                       : [NSSet setWithObject:@(RDLGroupsMenuGroupAround)];
+  for (NSMenuItem *place in [[add itemArray] copy]) {
+    RDLGroupPlacement placement = (RDLGroupPlacement)[placements[@([place tag])] integerValue];
+    // Nothing there to put a group around or inside.
+    if (![offered containsObject:@([place tag])] || ![self canAddGroupWithPlacement:placement]) {
+      [add removeItem:place];
+      continue;
+    }
+    NSMenuItem *asked = [[place submenu] itemAtIndex:0];
+    NSArray<NSMenuItem *> *made = RDLMenuInsertCopies(asked, fields);
+    [made enumerateObjectsUsingBlock:^(NSMenuItem *mi, NSUInteger i, BOOL *stop) {
+      RDL_UNUSED(stop);
+      [mi setRepresentedObject:@[ @(placement), [RDLValue sourceReadingField:fields[i]] ]];
+    }];
+    [asked setRepresentedObject:@[ @(placement) ]];
   }
-  if ([add numberOfItems]) {
-    NSMenuItem *addItem = [[NSMenuItem alloc] initWithTitle:@"Add Group" action:NULL keyEquivalent:@""];
-    [addItem setSubmenu:add];
-    [menu addItem:addItem];
-  }
+  if ([add numberOfItems] == 0)
+    RDLMenuRemoveItemWithTag(menu, RDLGroupsMenuAddGroup);
 
-  if (!onGroup)
-    return;
   // A total beside the group, which is what a subtotal row is. Not beside a
   // details group: there is nothing to total but the rows themselves.
-  NSMenu *totals = [RDLTablixStructure canAddTotalBesideGroup:_selectedGroup
-                                                         axis:_selectedAxis
-                                                     inTablix:tablix]
-                       ? [[NSMenu alloc] initWithTitle:@"Add Total"]
-                       : nil;
-  if (totals != nil) {
-    for (NSNumber *after in @[ @NO, @YES ]) {
-      NSMenuItem *mi = [[NSMenuItem alloc] initWithTitle:[after boolValue] ? @"After" : @"Before"
-                                                  action:@selector(addTotalFromMenu:)
-                                           keyEquivalent:@""];
-      [mi setTarget:self];
-      [mi setRepresentedObject:after];
-      [totals addItem:mi];
-    }
-    NSMenuItem *totalItem = [[NSMenuItem alloc] initWithTitle:@"Add Total" action:NULL keyEquivalent:@""];
-    [totalItem setSubmenu:totals];
-    [menu addItem:totalItem];
-  }
+  if (!onGroup || ![RDLTablixStructure canAddTotalBesideGroup:_selectedGroup axis:_selectedAxis inTablix:tablix])
+    RDLMenuRemoveItemWithTag(menu, RDLGroupsMenuAddTotal);
+  else
+    for (NSMenuItem *mi in [[[menu itemWithTag:RDLGroupsMenuAddTotal] submenu] itemArray])
+      [mi setRepresentedObject:@([mi tag] == RDLGroupsMenuTotalAfter)];
 
-  if (![RDLTablixStructure canDeleteGroup:_selectedGroup withLines:NO axis:_selectedAxis inTablix:tablix])
-    return;
-  [menu addItem:[NSMenuItem separatorItem]];
-  NSMenuItem *remove = [[NSMenuItem alloc] initWithTitle:@"Delete Group"
-                                                  action:@selector(deleteGroup:)
-                                           keyEquivalent:@""];
-  [remove setTarget:self];
-  [menu addItem:remove];
-  if ([RDLTablixStructure canDeleteGroup:_selectedGroup withLines:YES axis:_selectedAxis inTablix:tablix]) {
-    NSMenuItem *removeLines =
-        [[NSMenuItem alloc] initWithTitle:rows ? @"Delete Group and Rows" : @"Delete Group and Columns"
-                                   action:@selector(deleteGroupAndLines:)
-                            keyEquivalent:@""];
-    [removeLines setTarget:self];
-    [menu addItem:removeLines];
+  BOOL deletable = onGroup && [RDLTablixStructure canDeleteGroup:_selectedGroup withLines:NO axis:_selectedAxis inTablix:tablix];
+  BOOL withLines = deletable && [RDLTablixStructure canDeleteGroup:_selectedGroup withLines:YES axis:_selectedAxis inTablix:tablix];
+  if (!deletable) {
+    RDLMenuRemoveItemWithTag(menu, RDLGroupsMenuDelete);
+    RDLMenuRemoveItemWithTag(menu, RDLGroupsMenuProperties);
   }
-  [menu addItem:[NSMenuItem separatorItem]];
-  NSMenuItem *properties = [[NSMenuItem alloc] initWithTitle:@"Group Properties…"
-                                                      action:@selector(editGroup:)
-                                               keyEquivalent:@""];
-  [properties setTarget:self];
-  [menu addItem:properties];
-}
-
-// One placement, with the dataset's fields under it and "Expression…" last --
-// the same offer the tablix's own menu makes on the canvas.
-- (NSMenuItem *)addItemTitled:(NSString *)title
-                    placement:(RDLGroupPlacement)placement
-                     ofTablix:(RDLTablix *)tablix {
-  NSMenu *on = [[NSMenu alloc] initWithTitle:title];
-  for (NSString *field in [[_context.report dataSetNamed:tablix.dataSetName] fieldNames] ?: @[]) {
-    NSMenuItem *mi = [[NSMenuItem alloc] initWithTitle:field
-                                                action:@selector(addGroupFromMenu:)
-                                         keyEquivalent:@""];
-    [mi setTarget:self];
-    [mi setRepresentedObject:@[ @(placement), [RDLValue sourceReadingField:field] ]];
-    [on addItem:mi];
-  }
-  NSMenuItem *asked = [[NSMenuItem alloc] initWithTitle:@"Expression…"
-                                                 action:@selector(addGroupFromMenu:)
-                                          keyEquivalent:@""];
-  [asked setTarget:self];
-  [asked setRepresentedObject:@[ @(placement) ]];
-  [on addItem:asked];
-  NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:title action:NULL keyEquivalent:@""];
-  [item setSubmenu:on];
-  return item;
+  if (!withLines || !rows)
+    RDLMenuRemoveItemWithTag(menu, RDLGroupsMenuDeleteWithRows);
+  if (!withLines || rows)
+    RDLMenuRemoveItemWithTag(menu, RDLGroupsMenuDeleteWithColumns);
+  RDLMenuTidySeparators(menu);
 }
 
 - (void)addGroupFromMenu:(NSMenuItem *)sender {

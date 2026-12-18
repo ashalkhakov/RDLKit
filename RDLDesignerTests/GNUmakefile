@@ -66,6 +66,7 @@ RDLDesignerTests_OBJC_FILES = \
   ../RDLKitUI/RDLGroupPropertiesEditor.m \
   ../RDLKitUI/RDLToolbarIcons.m \
   ../RDLKitUI/RDLPane.m \
+  ../RDLKitUI/RDLMenuTemplates.m \
   ../RDLKitUI/RDLExpressionTheme.m \
   ../RDLKitUI/RDLExpressionTextStorage.m \
   ../RDLKitUI/RDLDatasetNavigator.m \
@@ -126,6 +127,7 @@ RDLDesignerTests_RESOURCE_FILES = \
   ../RDLKitUI/RDLStylePanel.xib \
   ../RDLKitUI/RDLPreviewWindow.xib \
   ../RDLKitUI/RDLGroupsView.xib \
+  ../RDLKitUI/RDLCanvasMenus.xib \
   ../RDLKitUI/RDLProblemsView.xib \
   ../RDLKitUI/RDLSourceView.xib \
   ../RDLKitUI/RDLChartAxisEditor.xib \

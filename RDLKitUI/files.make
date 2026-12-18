@@ -41,6 +41,7 @@ RDLKITUI_OBJC_FILES = \
   RDLOutlineView.m \
   RDLPageGeometry.m \
   RDLPane.m \
+  RDLMenuTemplates.m \
   RDLParameterInspectorView.m \
   RDLParameterNavigator.m \
   RDLParameterPrompts.m \
@@ -89,6 +90,7 @@ RDLKITUI_RESOURCE_FILES = \
   RDLFilterEditor.xib \
   RDLGroupPropertiesEditor.xib \
   RDLGroupsView.xib \
+  RDLCanvasMenus.xib \
   RDLInsertPalette.xib \
   RDLInspectorSections.xib \
   RDLParameterInspectorView.xib \

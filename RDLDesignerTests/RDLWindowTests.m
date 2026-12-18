@@ -1335,6 +1335,18 @@ static NSTabView *_centerTabViewOf(id wc) {
   for (NSString *wanted in @[ @"Parent Group", @"Child Group", @"Adjacent Above", @"Adjacent Below" ])
     if ([places indexOfItemWithTitle:wanted] < 0)
       XCTFail(@"%@ should be one of the ways to add a group", wanted);
+  // The menu is drawn in the pane's XIB and copied each time it is asked
+  // for: asking again offers each field once, and the commands reach the pane.
+  NSInteger fieldsOnce = [[[places itemWithTitle:@"Child Group"] submenu] numberOfItems];
+  [(id<NSMenuDelegate>)pane menuNeedsUpdate:menu];
+  places = [[menu itemWithTitle:@"Add Group"] submenu];
+  if ([[[places itemWithTitle:@"Child Group"] submenu] numberOfItems] != fieldsOnce)
+    XCTFail(@"%@", @"asking for the menu again should not offer the fields twice");
+  for (NSMenuItem *mi in [[[places itemWithTitle:@"Child Group"] submenu] itemArray])
+    if ([mi target] != pane || [mi action] == NULL)
+      XCTFail(@"%@ should reach the pane", [mi title]);
+  if ([[menu itemWithTitle:@"Group Properties…"] target] != pane)
+    XCTFail(@"%@", @"the XIB's commands should be connected to the pane");
   // A field of the dataset groups on it straight away, without a panel.
   NSMenuItem *onCity = [[[places itemWithTitle:@"Child Group"] submenu] itemWithTitle:@"City"];
   if (onCity == nil) {
@@ -5090,6 +5102,18 @@ static NSPoint RDLCanvasPointOfCell(RDLTablix *tablix, NSRect itemRect, NSUInteg
   NSUInteger gridColumn = [RDLTablixGeometry headerColumnCountOf:tablix];
   NSUInteger gridRow = [RDLTablixGeometry headerRowCountOf:tablix];
   NSMenu *menu = [canvas tablixMenuForGridRow:(NSInteger)gridRow gridColumn:(NSInteger)gridColumn item:tablix];
+  // Drawn in RDLCanvasMenus.xib: every command is connected to the canvas.
+  NSMutableArray<NSMenu *> *pending = [NSMutableArray arrayWithObject:menu];
+  while ([pending count]) {
+    NSMenu *each = [pending lastObject];
+    [pending removeLastObject];
+    for (NSMenuItem *mi in [each itemArray]) {
+      if ([mi hasSubmenu])
+        [pending addObject:[mi submenu]];
+      else if (![mi isSeparatorItem] && ([mi target] != canvas || [mi action] == NULL))
+        XCTFail(@"%@ should be connected to the canvas", [mi title]);
+    }
+  }
   for (NSString *heading in @[ @"This Column", @"This Row" ]) {
     NSMenu *sub = [[menu itemWithTitle:heading] submenu];
     NSMenuItem *repeat = [sub itemWithTitle:@"Repeat on Each Page"];
@@ -5235,7 +5259,7 @@ static NSPoint RDLCanvasPointOfCell(RDLTablix *tablix, NSRect itemRect, NSUInteg
   NSPoint p = RDLCanvasPointOfCell(tablix, rect, 1, 1, ctx.zoom);
   NSMenu *menu = [canvas menuForEvent:RDLMouseEventInView(canvas, p, NSEventTypeRightMouseDown, 1)];
   NSMenuItem *insert = [menu itemWithTitle:@"Insert Column After"];
-  if (insert == nil || [insert representedObject] != tablix) {
+  if (insert == nil || [[insert representedObject] valueForKey:@"tablix"] != tablix) {
     XCTFail(@"the menu of a cell's item should offer its table's columns: %@", [menu itemArray]);
     return;
   }

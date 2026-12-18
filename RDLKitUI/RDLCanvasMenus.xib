@@ -1,0 +1,315 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.Cocoa.XIB" version="3.0" toolsVersion="24127" targetRuntime="MacOSX.Cocoa" propertyAccessControl="none" useAutolayout="YES" customObjectInstantitationMethod="direct">
+    <dependencies>
+        <deployment identifier="macosx"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.CocoaPlugin" version="24127"/>
+    </dependencies>
+    <objects>
+        <customObject id="-2" userLabel="File's Owner" customClass="RDLCanvasView">
+            <connections>
+                <outlet property="tablixMenuTemplate" destination="tablixMenu" id="tablixMenuOutlet"/>
+            </connections>
+        </customObject>
+        <customObject id="-1" userLabel="First Responder" customClass="FirstResponder"/>
+        <customObject id="-3" userLabel="Application" customClass="NSObject"/>
+        <menu title="Tablix" id="tablixMenu">
+            <items>
+                <menuItem title="Insert Column Before" tag="1" id="m1">
+                    <connections>
+                        <action selector="ctxInsertColumnBefore:" target="-2" id="m1Action"/>
+                    </connections>
+                </menuItem>
+                <menuItem title="Insert Column After" tag="2" id="m2">
+                    <connections>
+                        <action selector="ctxInsertColumnAfter:" target="-2" id="m2Action"/>
+                    </connections>
+                </menuItem>
+                <menuItem title="Delete Column" tag="3" id="m3">
+                    <connections>
+                        <action selector="ctxDeleteColumn:" target="-2" id="m3Action"/>
+                    </connections>
+                </menuItem>
+                <menuItem title="This Column" tag="4" id="m4">
+                    <menu key="submenu" title="This Column" id="m4Menu">
+                        <items>
+                            <menuItem title="Repeat on Each Page" tag="200" id="m5">
+                                <connections>
+                                    <action selector="ctxSetMemberSetting:" target="-2" id="m5Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Hide When the Group Has No Rows" tag="201" id="m6">
+                                <connections>
+                                    <action selector="ctxSetMemberSetting:" target="-2" id="m6Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Keep in View When Scrolled" tag="202" id="m7">
+                                <connections>
+                                    <action selector="ctxSetMemberSetting:" target="-2" id="m7Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="m4MenuSep8"/>
+                            <menuItem title="Not Kept with a Group" tag="210" id="m9">
+                                <connections>
+                                    <action selector="ctxSetMemberSetting:" target="-2" id="m9Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Kept with the Group Before" tag="211" id="m10">
+                                <connections>
+                                    <action selector="ctxSetMemberSetting:" target="-2" id="m10Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Kept with the Group After" tag="212" id="m11">
+                                <connections>
+                                    <action selector="ctxSetMemberSetting:" target="-2" id="m11Action"/>
+                                </connections>
+                            </menuItem>
+                        </items>
+                    </menu>
+                </menuItem>
+                <menuItem isSeparatorItem="YES" id="tablixMenuSep12"/>
+                <menuItem title="Merge with Cell to the Right" tag="10" id="m13">
+                    <connections>
+                        <action selector="ctxMergeRight:" target="-2" id="m13Action"/>
+                    </connections>
+                </menuItem>
+                <menuItem title="Merge with Cell Below" tag="11" id="m14">
+                    <connections>
+                        <action selector="ctxMergeDown:" target="-2" id="m14Action"/>
+                    </connections>
+                </menuItem>
+                <menuItem title="Split Cell" tag="12" id="m15">
+                    <connections>
+                        <action selector="ctxSplitCell:" target="-2" id="m15Action"/>
+                    </connections>
+                </menuItem>
+                <menuItem isSeparatorItem="YES" id="tablixMenuSep16"/>
+                <menuItem title="Insert Row Above" tag="20" id="m17">
+                    <connections>
+                        <action selector="ctxInsertRowAbove:" target="-2" id="m17Action"/>
+                    </connections>
+                </menuItem>
+                <menuItem title="Insert Row Below" tag="21" id="m18">
+                    <connections>
+                        <action selector="ctxInsertRowBelow:" target="-2" id="m18Action"/>
+                    </connections>
+                </menuItem>
+                <menuItem title="Delete Row" tag="22" id="m19">
+                    <connections>
+                        <action selector="ctxDeleteRow:" target="-2" id="m19Action"/>
+                    </connections>
+                </menuItem>
+                <menuItem title="This Row" tag="23" id="m20">
+                    <menu key="submenu" title="This Row" id="m20Menu">
+                        <items>
+                            <menuItem title="Repeat on Each Page" tag="200" id="m21">
+                                <connections>
+                                    <action selector="ctxSetMemberSetting:" target="-2" id="m21Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Hide When the Group Has No Rows" tag="201" id="m22">
+                                <connections>
+                                    <action selector="ctxSetMemberSetting:" target="-2" id="m22Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Keep in View When Scrolled" tag="202" id="m23">
+                                <connections>
+                                    <action selector="ctxSetMemberSetting:" target="-2" id="m23Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="m20MenuSep24"/>
+                            <menuItem title="Not Kept with a Group" tag="210" id="m25">
+                                <connections>
+                                    <action selector="ctxSetMemberSetting:" target="-2" id="m25Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Kept with the Group Before" tag="211" id="m26">
+                                <connections>
+                                    <action selector="ctxSetMemberSetting:" target="-2" id="m26Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Kept with the Group After" tag="212" id="m27">
+                                <connections>
+                                    <action selector="ctxSetMemberSetting:" target="-2" id="m27Action"/>
+                                </connections>
+                            </menuItem>
+                        </items>
+                    </menu>
+                </menuItem>
+                <menuItem isSeparatorItem="YES" id="tablixMenuSep28"/>
+                <menuItem title="Row Group" tag="30" id="m29">
+                    <menu key="submenu" title="Row Group" id="m29Menu">
+                        <items>
+                            <menuItem title="Add Parent Group" tag="100" id="m30">
+                                <menu key="submenu" title="Add Parent Group" id="m30Menu">
+                                    <items>
+                                        <menuItem title="Expression…" id="m31">
+                                            <connections>
+                                                <action selector="ctxAddGroup:" target="-2" id="m31Action"/>
+                                            </connections>
+                                        </menuItem>
+                                    </items>
+                                </menu>
+                            </menuItem>
+                            <menuItem title="Add Child Group" tag="101" id="m32">
+                                <menu key="submenu" title="Add Child Group" id="m32Menu">
+                                    <items>
+                                        <menuItem title="Expression…" id="m33">
+                                            <connections>
+                                                <action selector="ctxAddGroup:" target="-2" id="m33Action"/>
+                                            </connections>
+                                        </menuItem>
+                                    </items>
+                                </menu>
+                            </menuItem>
+                            <menuItem title="Add Adjacent Group Above" tag="102" id="m34">
+                                <menu key="submenu" title="Add Adjacent Group Above" id="m34Menu">
+                                    <items>
+                                        <menuItem title="Expression…" id="m35">
+                                            <connections>
+                                                <action selector="ctxAddGroup:" target="-2" id="m35Action"/>
+                                            </connections>
+                                        </menuItem>
+                                    </items>
+                                </menu>
+                            </menuItem>
+                            <menuItem title="Add Adjacent Group Below" tag="103" id="m36">
+                                <menu key="submenu" title="Add Adjacent Group Below" id="m36Menu">
+                                    <items>
+                                        <menuItem title="Expression…" id="m37">
+                                            <connections>
+                                                <action selector="ctxAddGroup:" target="-2" id="m37Action"/>
+                                            </connections>
+                                        </menuItem>
+                                    </items>
+                                </menu>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="m29MenuSep38"/>
+                            <menuItem title="Add Total Before" tag="110" id="m39">
+                                <connections>
+                                    <action selector="ctxAddTotal:" target="-2" id="m39Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Add Total After" tag="111" id="m40">
+                                <connections>
+                                    <action selector="ctxAddTotal:" target="-2" id="m40Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="m29MenuSep41"/>
+                            <menuItem title="Delete Group" tag="120" id="m42">
+                                <connections>
+                                    <action selector="ctxDeleteGroup:" target="-2" id="m42Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Delete Group and Rows" tag="121" id="m43">
+                                <connections>
+                                    <action selector="ctxDeleteGroup:" target="-2" id="m43Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="m29MenuSep44"/>
+                            <menuItem title="Group Properties…" tag="130" id="m45">
+                                <connections>
+                                    <action selector="ctxGroupProperties:" target="-2" id="m45Action"/>
+                                </connections>
+                            </menuItem>
+                        </items>
+                    </menu>
+                </menuItem>
+                <menuItem title="Column Group" tag="31" id="m46">
+                    <menu key="submenu" title="Column Group" id="m46Menu">
+                        <items>
+                            <menuItem title="Add Parent Group" tag="100" id="m47">
+                                <menu key="submenu" title="Add Parent Group" id="m47Menu">
+                                    <items>
+                                        <menuItem title="Expression…" id="m48">
+                                            <connections>
+                                                <action selector="ctxAddGroup:" target="-2" id="m48Action"/>
+                                            </connections>
+                                        </menuItem>
+                                    </items>
+                                </menu>
+                            </menuItem>
+                            <menuItem title="Add Child Group" tag="101" id="m49">
+                                <menu key="submenu" title="Add Child Group" id="m49Menu">
+                                    <items>
+                                        <menuItem title="Expression…" id="m50">
+                                            <connections>
+                                                <action selector="ctxAddGroup:" target="-2" id="m50Action"/>
+                                            </connections>
+                                        </menuItem>
+                                    </items>
+                                </menu>
+                            </menuItem>
+                            <menuItem title="Add Adjacent Group Left" tag="102" id="m51">
+                                <menu key="submenu" title="Add Adjacent Group Left" id="m51Menu">
+                                    <items>
+                                        <menuItem title="Expression…" id="m52">
+                                            <connections>
+                                                <action selector="ctxAddGroup:" target="-2" id="m52Action"/>
+                                            </connections>
+                                        </menuItem>
+                                    </items>
+                                </menu>
+                            </menuItem>
+                            <menuItem title="Add Adjacent Group Right" tag="103" id="m53">
+                                <menu key="submenu" title="Add Adjacent Group Right" id="m53Menu">
+                                    <items>
+                                        <menuItem title="Expression…" id="m54">
+                                            <connections>
+                                                <action selector="ctxAddGroup:" target="-2" id="m54Action"/>
+                                            </connections>
+                                        </menuItem>
+                                    </items>
+                                </menu>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="m46MenuSep55"/>
+                            <menuItem title="Add Total Before" tag="110" id="m56">
+                                <connections>
+                                    <action selector="ctxAddTotal:" target="-2" id="m56Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Add Total After" tag="111" id="m57">
+                                <connections>
+                                    <action selector="ctxAddTotal:" target="-2" id="m57Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="m46MenuSep58"/>
+                            <menuItem title="Delete Group" tag="120" id="m59">
+                                <connections>
+                                    <action selector="ctxDeleteGroup:" target="-2" id="m59Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Delete Group and Columns" tag="121" id="m60">
+                                <connections>
+                                    <action selector="ctxDeleteGroup:" target="-2" id="m60Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="m46MenuSep61"/>
+                            <menuItem title="Group Properties…" tag="130" id="m62">
+                                <connections>
+                                    <action selector="ctxGroupProperties:" target="-2" id="m62Action"/>
+                                </connections>
+                            </menuItem>
+                        </items>
+                    </menu>
+                </menuItem>
+                <menuItem isSeparatorItem="YES" id="tablixMenuSep63"/>
+                <menuItem title="Show Grand Total" tag="40" id="m64">
+                    <connections>
+                        <action selector="ctxToggleGrandTotal:" target="-2" id="m64Action"/>
+                    </connections>
+                </menuItem>
+                <menuItem title="Hide Grand Total" tag="41" id="m65">
+                    <connections>
+                        <action selector="ctxToggleGrandTotal:" target="-2" id="m65Action"/>
+                    </connections>
+                </menuItem>
+                <menuItem isSeparatorItem="YES" id="tablixMenuSep66"/>
+                <menuItem title="Edit Rich Text…" tag="50" id="m67">
+                    <connections>
+                        <action selector="ctxEditRichText:" target="-2" id="m67Action"/>
+                    </connections>
+                </menuItem>
+            </items>
+        </menu>
+    </objects>
+</document>
