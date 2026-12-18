@@ -400,6 +400,7 @@
 		7D30C9EC82665E407D6388CD /* MainMenu.xib in Resources */ = {isa = PBXBuildFile; fileRef = 9C8A71C79B82884FF928EBE1 /* MainMenu.xib */; };
 		24F5923FC307C9387695C877 /* RDLUnits.h in Headers */ = {isa = PBXBuildFile; fileRef = 26C64DEB2ADF158BD080C2DF /* RDLUnits.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		C7F9317C29B3AF7F2CA21937 /* RDLReportMaking.m in Sources */ = {isa = PBXBuildFile; fileRef = 0EFB0337188FC00B98049492 /* RDLReportMaking.m */; };
+		AB1E0489665BC1288AFD8C13 /* RDLFieldReference.m in Sources */ = {isa = PBXBuildFile; fileRef = 0F839F73D9C4818A172F7FEC /* RDLFieldReference.m */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -881,6 +882,7 @@
 		CD84FE6AAA382E6037B80084 /* RDLStringTable.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLStringTable.m; sourceTree = "<group>"; };
 		26C64DEB2ADF158BD080C2DF /* RDLUnits.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLUnits.h; sourceTree = "<group>"; };
 		0EFB0337188FC00B98049492 /* RDLReportMaking.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLReportMaking.m; sourceTree = "<group>"; };
+		0F839F73D9C4818A172F7FEC /* RDLFieldReference.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLFieldReference.m; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1123,6 +1125,7 @@
 				CD84FE6AAA382E6037B80084 /* RDLStringTable.m */,
 				26C64DEB2ADF158BD080C2DF /* RDLUnits.h */,
 				0EFB0337188FC00B98049492 /* RDLReportMaking.m */,
+				0F839F73D9C4818A172F7FEC /* RDLFieldReference.m */,
 			);
 			path = RDLKit;
 			sourceTree = "<group>";
@@ -2030,6 +2033,7 @@
 				D6627D0594A725B37226D7FF /* RDLUpgraderRepairs.m in Sources */,
 				DBE7F60CC88A99E3FE980B54 /* RDLStringTable.m in Sources */,
 				C7F9317C29B3AF7F2CA21937 /* RDLReportMaking.m in Sources */,
+				AB1E0489665BC1288AFD8C13 /* RDLFieldReference.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

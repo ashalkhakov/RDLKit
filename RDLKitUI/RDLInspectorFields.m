@@ -22,7 +22,7 @@ void RDLShowColorInWell(NSColorWell *well, NSString *color) {
   // A colour that is not one -- nothing stated, Transparent, or an expression
   // worked out per row -- is not something a well can show, so it shows white
   // and the field beside it says what is actually there.
-  BOOL showable = [color length] && ![color hasPrefix:@"="] && !RDLColorIsTransparent(color);
+  BOOL showable = [color length] && ![RDLExpr isExpressionSource:color] && !RDLColorIsTransparent(color);
   [well setColor:showable ? RDLColorFromHex(color) : [NSColor whiteColor]];
 }
 

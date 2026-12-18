@@ -356,7 +356,7 @@ static NSString *RDLStyleText(RDLStyle *style, NSString *key) {
   // The dataset's first field, summed over each category, as a start.
   NSString *field = [[[_context.report dataSetNamed:_chart.dataSetName] fieldNames] firstObject];
   if (field != nil)
-    series.value = [RDLValue valueWithSource:[NSString stringWithFormat:@"=Sum(Fields!%@.Value)", field]];
+    series.value = [RDLValue valueAggregating:@"Sum" field:field];
   [_chart.series addObject:series];
   [self select:(NSInteger)[_chart.series count] - 1];
 }

@@ -155,7 +155,7 @@ static NSString *const kRDLSortExpressionItem = @"Expression…";
   // The first field, so the row reads as something to change rather than a
   // blank to fill in.
   NSString *field = [_fields firstObject];
-  row.expression = field ? [NSString stringWithFormat:@"=Fields!%@.Value", field] : @"";
+  row.expression = [RDLValue sourceReadingField:field] ?: @"";
   [_rows addObject:row];
   [self select:(NSInteger)[_rows count] - 1];
 }
@@ -252,7 +252,7 @@ static NSString *const kRDLSortExpressionItem = @"Expression…";
     [_table selectRowIndexes:[NSIndexSet indexSetWithIndex:(NSUInteger)row] byExtendingSelection:NO];
     [self editExpression:nil];
   } else if ([_fields containsObject:chosen]) {
-    r.expression = [NSString stringWithFormat:@"=Fields!%@.Value", chosen];
+    r.expression = [RDLValue sourceReadingField:chosen];
   } else if (chosen != nil) {
     r.expression = chosen;
   }

@@ -96,7 +96,7 @@ static RDLFunctionInfo *RDLEntry(NSString *name, NSString *summary) {
         // The summary is where the two kinds of field are told apart here: an
         // author choosing one should know whether it comes from the data or is
         // worked out, and a calculated field says what it is worked out from.
-        [out addObject:RDLEntry([NSString stringWithFormat:@"Fields!%@.Value", f.name],
+        [out addObject:RDLEntry([RDLValue referenceToField:f.name],
                                 [f isCalculated]
                                     ? [NSString stringWithFormat:@"The %@ calculated field of %@: %@",
                                                                  f.name, ds.name ?: @"the dataset",
@@ -129,8 +129,9 @@ static RDLFunctionInfo *RDLEntry(NSString *name, NSString *summary) {
     NSString *literal = [key stringByReplacingOccurrencesOfString:@"\"" withString:@"\"\""];
     // Listed by its key, with its text; what goes in is the lookup.
     RDLFunctionInfo *f = RDLEntry(key, [text isKindOfClass:[NSString class]] ? text : @"");
-    f.insertion = [NSString stringWithFormat:@"Lookup(\"%@\", Fields!%@.Value, Fields!%@.Value, \"%@\")", literal,
-                                             RDLStringTableKeyField, RDLStringTableValueField, RDLStringTableDataSetName];
+    f.insertion = [NSString stringWithFormat:@"Lookup(\"%@\", %@, %@, \"%@\")", literal,
+                                             [RDLValue referenceToField:RDLStringTableKeyField],
+                                             [RDLValue referenceToField:RDLStringTableValueField], RDLStringTableDataSetName];
     f.signature = f.insertion;
     [out addObject:f];
   }

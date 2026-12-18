@@ -3098,4 +3098,22 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
     XCTFail(@"%@", @"a pasted copy is named apart");
 }
 
+// A value that reads a field is written by one constructor and read from its
+// tree: a field alone or one function of one, never a field inside more.
+- (void)testAFieldReferenceIsMadeAndReadInOnePlace {
+  XCTAssertEqualObjects([RDLValue sourceReadingField:@"Total"], @"=Fields!Total.Value");
+  XCTAssertNil([RDLValue sourceReadingField:@""]);
+  XCTAssertEqualObjects([RDLValue sourceAggregating:@"First" field:@"Name" scope:@"A \"B\""],
+                        @"=First(Fields!Name.Value, \"A \"\"B\"\"\")");
+  XCTAssertEqualObjects([RDLValue fieldReadBySource:@"=Fields!Total.Value"], @"Total");
+  XCTAssertEqualObjects([RDLValue fieldReadBySource:@"Fields!Total.Value"], @"Total");
+  RDLValue *sum = [RDLValue valueAggregating:@"Sum" field:@"Total"];
+  XCTAssertEqualObjects(sum.fieldRead, @"Total");
+  XCTAssertEqualObjects(sum.aggregateFunction, @"Sum");
+  XCTAssertNil([RDLValue fieldReadBySource:@"=Fields!Total.Value * 2"]);
+  XCTAssertNil([RDLValue fieldReadBySource:@"=\"Fields!Total.Value\""]);
+  XCTAssertNil([RDLValue fieldReadBySource:@"=Fields!Total.IsMissing"]);
+  XCTAssertNil([[RDLValue valueReadingField:@"Total"] aggregateFunction]);
+}
+
 @end

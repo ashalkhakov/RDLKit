@@ -426,7 +426,7 @@ static NSString *RDLReferenceName(NSString *source, RDLExprNodeKind wanted) {
           byExtendingSelection:NO];
       [self editExpression:nil];
     } else if ([_fields containsObject:chosen]) {
-      r.expression = [NSString stringWithFormat:@"=Fields!%@.Value", chosen];
+      r.expression = [RDLValue sourceReadingField:chosen];
     } else if (chosen != nil) {
       r.expression = chosen;  // its own expression, chosen again
     }

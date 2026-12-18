@@ -1272,19 +1272,7 @@ static NSArray<RDLChartMember *> *RDLChartGroupChain(NSArray<RDLChartMember *> *
 // picker rather than make the user write "=Fields!X.Value" by hand. Reading
 // and writing both go through the real members, which stay the only truth.
 static NSString *RDLChartFieldOf(RDLValue *value) {
-  NSString *source = [value source];
-  NSRange bang = [source rangeOfString:@"Fields!"];
-  if (bang.location == NSNotFound)
-    return source;
-  NSString *rest = [source substringFromIndex:NSMaxRange(bang)];
-  NSRange dot = [rest rangeOfString:@"."];
-  return dot.location != NSNotFound ? [rest substringToIndex:dot.location] : rest;
-}
-
-static RDLValue *RDLChartFieldValue(NSString *field) {
-  if ([field length] == 0)
-    return nil;
-  return [RDLValue valueWithSource:[NSString stringWithFormat:@"=Fields!%@.Value", field]];
+  return [value fieldRead] ?: [value source];
 }
 
 // What the outermost member of a hierarchy groups on. Only that: the groups
@@ -1296,7 +1284,7 @@ static void RDLSetOutermostGroupField(NSMutableArray<RDLChartMember *> *members,
     [members removeAllObjects];
     return;
   }
-  RDLValue *wanted = RDLChartFieldValue(field);
+  RDLValue *wanted = [RDLValue valueReadingField:field];
   RDLChartMember *m = [members firstObject];
   if (m == nil) {
     m = [[RDLChartMember alloc] init];
@@ -1351,7 +1339,7 @@ static void RDLSetOutermostGroupField(NSMutableArray<RDLChartMember *> *members,
     [_series addObject:s];
   }
   // A chart plots an aggregate over each category, not one row each.
-  s.value = [RDLValue valueWithSource:[NSString stringWithFormat:@"=Sum(Fields!%@.Value)", field]];
+  s.value = [RDLValue valueAggregating:@"Sum" field:field];
 }
 
 - (NSString *)title {
@@ -1661,9 +1649,9 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
     NSString *agg = nil;
     if (anyExplicit) {
       if ([s.aggregate length] && [s.field length])
-        agg = [NSString stringWithFormat:@"=%@(Fields!%@.Value)", s.aggregate, s.field];
+        agg = [RDLValue sourceAggregating:s.aggregate field:s.field];
     } else if (i == n - 1 && [fallbackField length]) {
-      agg = [NSString stringWithFormat:@"=Sum(Fields!%@.Value)", fallbackField];
+      agg = [RDLValue sourceAggregating:@"Sum" field:fallbackField];
     }
     if (agg) {
       t.value = agg;
@@ -1689,15 +1677,9 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
   if (cw <= 0)
     cw = 1.5;
   NSString *val = [m[@"value"] description] ?: @"";
-  NSString *field = nil;
-  NSRange bang = [val rangeOfString:@"Fields!"];
-  if (bang.location != NSNotFound) {
-    NSString *rest = [val substringFromIndex:bang.location + 7];
-    NSRange dot = [rest rangeOfString:@"."];
-    field = dot.location != NSNotFound ? [rest substringToIndex:dot.location] : rest;
-  }
+  NSString *field = [RDLValue fieldReadBySource:val];
   NSString *agg = [m[@"aggregate"] length] ? m[@"aggregate"] : @"Sum";
-  NSString *cellValue = field ? [NSString stringWithFormat:@"=%@(Fields!%@.Value)", agg, field] : val;
+  NSString *cellValue = [RDLValue sourceAggregating:agg field:field] ?: val;
 
   RDLTablixBody *body = [[RDLTablixBody alloc] init];
   RDLTablixColumn *tc = [[RDLTablixColumn alloc] init];
@@ -1730,12 +1712,12 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
     RDLTablixMember *cMem = [[RDLTablixMember alloc] init];
     cMem.groupName = [NSString stringWithFormat:@"%@_%@", self.name ?: @"Tablix", field];
     [cMem.groupExpressions
-        addObject:[RDLValue valueWithSource:[NSString stringWithFormat:@"=Fields!%@.Value", field]]];
+        addObject:[RDLValue valueReadingField:field]];
     RDLTablixHeader *chd = [[RDLTablixHeader alloc] init];
     chd.size = hh;
     RDLTextbox *cht = [[RDLTextbox alloc] init];
     cht.name = [NSString stringWithFormat:@"%@CHdr%@", self.name ?: @"T", RDLGroupSuffix(index)];
-    cht.value = [NSString stringWithFormat:@"=Fields!%@.Value", field];
+    cht.value = [RDLValue sourceReadingField:field];
     cht.style.fontWeight = RDLFontWeightBold;
     cht.style.backgroundColor = @"#ece6d8";
     cht.style.textAlign = RDLTextAlignCenter;
@@ -1756,13 +1738,13 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
     RDLTablixMember *rMem = [[RDLTablixMember alloc] init];
     rMem.groupName = [NSString stringWithFormat:@"%@_%@", self.name ?: @"Tablix", field];
     [rMem.groupExpressions
-        addObject:[RDLValue valueWithSource:[NSString stringWithFormat:@"=Fields!%@.Value", field]]];
+        addObject:[RDLValue valueReadingField:field]];
     rMem.keepTogether = YES;
     RDLTablixHeader *rhd = [[RDLTablixHeader alloc] init];
     rhd.size = 1.2;
     RDLTextbox *rht = [[RDLTextbox alloc] init];
     rht.name = [NSString stringWithFormat:@"%@RHdr%@", self.name ?: @"T", RDLGroupSuffix(index)];
-    rht.value = [NSString stringWithFormat:@"=Fields!%@.Value", field];
+    rht.value = [RDLValue sourceReadingField:field];
     rht.style.fontWeight = RDLFontWeightBold;
     rhd.item = rht;
     rMem.header = rhd;
@@ -1829,7 +1811,7 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
 // replaced had one. A rebuild redraws the scaffolding; it is not an
 // instruction to drop what the report says about which rows a group keeps.
 - (NSArray<RDLFilter *> *)rdlExistingFiltersForGroupField:(NSString *)field {
-  NSString *wanted = [NSString stringWithFormat:@"=Fields!%@.Value", field];
+  NSString *wanted = [RDLValue sourceReadingField:field];
   NSMutableArray<RDLTablixMember *> *pending = [NSMutableArray array];
   [pending addObjectsFromArray:self.rowHierarchy.members];
   [pending addObjectsFromArray:self.columnHierarchy.members];
@@ -1847,14 +1829,14 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
 - (RDLTablixMember *)rdlGroupMemberForField:(NSString *)field suffix:(NSString *)suffix {
   RDLTablixMember *gMem = [[RDLTablixMember alloc] init];
   gMem.groupName = [NSString stringWithFormat:@"%@_%@", self.name ?: @"Tablix", field];
-  [gMem.groupExpressions addObject:[RDLValue valueWithSource:[NSString stringWithFormat:@"=Fields!%@.Value", field]]];
+  [gMem.groupExpressions addObject:[RDLValue valueReadingField:field]];
   [gMem.filters addObjectsFromArray:[self rdlExistingFiltersForGroupField:field] ?: @[]];
   gMem.keepTogether = YES;
   RDLTablixHeader *th = [[RDLTablixHeader alloc] init];
   th.size = kRDLGroupHeaderWidth;
   RDLTextbox *gh = [[RDLTextbox alloc] init];
   gh.name = [NSString stringWithFormat:@"%@G%@", self.name ?: @"T", suffix];
-  gh.value = [NSString stringWithFormat:@"=Fields!%@.Value", field];
+  gh.value = [RDLValue sourceReadingField:field];
   gh.style.fontWeight = RDLFontWeightBold;
   gh.style.backgroundColor = @"#ece6d8";
   gh.style.verticalAlign = RDLVerticalAlignMiddle;
@@ -1939,14 +1921,9 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
     [detail.cells addObject:dc];
 
     NSString *val = [c[@"value"] description] ?: @"";
-    NSString *field = nil;
-    NSRange bang = [val rangeOfString:@"Fields!"];
-    if (bang.location != NSNotFound) {
-      NSString *rest = [val substringFromIndex:bang.location + 7];
-      NSRange dot = [rest rangeOfString:@"."];
-      field = dot.location != NSNotFound ? [rest substringToIndex:dot.location] : rest;
+    NSString *field = [RDLValue fieldReadBySource:val];
+    if (field)
       sumField = field;
-    }
     RDLColSpec *spec = [[RDLColSpec alloc] init];
     spec.header = [c[@"header"] description] ?: @"";
     spec.kind = kind;

@@ -66,7 +66,7 @@ static NSString * const kRDLPaletteHeader = @"header";
         // A calculated field drags the same way, but it is not a column of the
         // data and the list says so -- fx is the mark Report Builder uses.
         entry([f isCalculated] ? [NSString stringWithFormat:@"%@  fx", f.name] : f.name,
-              [NSString stringWithFormat:@"=Fields!%@.Value", f.name]);
+              [RDLValue sourceReadingField:f.name]);
   }
   header(@"Globals");
   for (NSString *global in @[ @"PageNumber", @"TotalPages", @"ReportName", @"ExecutionTime" ])

@@ -259,7 +259,7 @@ static RDLValue *RDLValueInField(NSTextField *field) {
   // The dataset's first field, so the row reads as an expression to change
   // rather than as a blank to fill in.
   NSString *field = [[[self dataSet] fieldNames] firstObject];
-  [_expressions addObject:field ? [NSString stringWithFormat:@"=Fields!%@.Value", field] : @""];
+  [_expressions addObject:[RDLValue sourceReadingField:field] ?: @""];
   [_table reloadData];
   [_table selectRowIndexes:[NSIndexSet indexSetWithIndex:[_expressions count] - 1] byExtendingSelection:NO];
 }

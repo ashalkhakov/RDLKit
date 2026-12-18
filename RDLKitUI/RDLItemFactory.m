@@ -333,7 +333,7 @@ NSString *RDLTitleOfItemKind(RDLItemKind kind) {
       [specs addObject:@{
         @"width" : @1.6,
         @"header" : f,
-        @"value" : [NSString stringWithFormat:@"=Fields!%@.Value", f]
+        @"value" : [RDLValue sourceReadingField:f]
       }];
     }
     tablix.columnSpecs = specs;

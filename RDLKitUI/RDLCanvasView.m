@@ -828,7 +828,7 @@ static RDLDistributeAxis RDLDistributeAxisForAction(SEL action) {
     for (NSString *field in fields) {
       RDLGroupCommand *command = [self commandForMember:member axis:axis tablix:tab];
       command.placement = placement;
-      command.expression = [NSString stringWithFormat:@"=Fields!%@.Value", field];
+      command.expression = [RDLValue sourceReadingField:field];
       [on addItem:[self groupCommandItem:field action:@selector(ctxAddGroup:) command:command]];
     }
     RDLGroupCommand *asked = [self commandForMember:member axis:axis tablix:tab];

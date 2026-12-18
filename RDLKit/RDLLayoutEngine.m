@@ -417,17 +417,6 @@ static CGFloat RDLHeaderWidth(NSArray<RDLTablixMember *> *members) {
   return max;
 }
 
-static NSString *RDLFieldOf(NSString *expr) {
-  if (expr == nil)
-    return nil;
-  NSRange r = [expr rangeOfString:@"Fields!"];
-  if (r.location == NSNotFound)
-    return nil;
-  NSString *rest = [expr substringFromIndex:r.location + 7];
-  NSRange dot = [rest rangeOfString:@"."];
-  return dot.location != NSNotFound ? [rest substringToIndex:dot.location] : rest;
-}
-
 // A grouping/sort/filter value against one row. A literal that names a field
 // ("Fields!Total.Value" written without the "=") still resolves against the
 // row, which is why this is not just -[RDLValue evaluateInScope:].
@@ -436,7 +425,7 @@ static id RDLEvalRow(RDLValue *value, id row, RDLEvalScope *scope) {
     return @"";
   NSString *source = [value source];
   if (![value isExpression]) {
-    NSString *f = RDLFieldOf(source);
+    NSString *f = [value fieldRead];
     if (f && row) {
       id v = RDLRowValue(row, [scope.dataSet rowKeyForFieldNamed:f] ?: f);
       if (v != nil)
@@ -448,7 +437,7 @@ static id RDLEvalRow(RDLValue *value, id row, RDLEvalScope *scope) {
     return [value evaluateInScope:[scope scopeBy:^(RDLEvalScope *in) { in.row = row; }]];
   // No scope to evaluate in, so no dataset to map the name through: the field
   // the expression names, read by that name.
-  NSString *f = RDLFieldOf(source);
+  NSString *f = [value fieldRead];
   if (f && row) {
     id v = RDLRowValue(row, f);
     if (v != nil)
@@ -932,7 +921,7 @@ static NSData *RDLImageBytes(RDLImageSource source, NSString *value, NSString *d
     data = [bytes isKindOfClass:[NSData class]] ? bytes : nil;
     type = declaredType;
   } else {
-    NSString *text = [value hasPrefix:@"="] ? [RDLExpression evaluateText:value scope:scope] : value;
+    NSString *text = [RDLExpr isExpressionSource:value] ? [RDLExpression evaluateText:value scope:scope] : value;
     if (name)
       *name = text;
     if (source == RDLImageSourceEmbedded) {

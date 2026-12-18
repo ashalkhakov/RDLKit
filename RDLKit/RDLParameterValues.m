@@ -156,7 +156,7 @@ static NSArray *RDLReferencedRows(RDLDataSetReference *reference, RDLEvalScope *
 static NSArray *RDLFieldValues(NSString *field, NSArray *rows, RDLDataSet *dataSet, RDLEvalScope *scope) {
   if ([field length] == 0)
     return nil;
-  RDLValue *read = [RDLValue valueWithSource:[NSString stringWithFormat:@"=Fields!%@.Value", field]];
+  RDLValue *read = [RDLValue valueReadingField:field];
   RDLDataSet *wasSet = scope.dataSet;
   id wasRow = scope.row;
   scope.dataSet = dataSet;

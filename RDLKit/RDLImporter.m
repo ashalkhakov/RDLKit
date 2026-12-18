@@ -126,8 +126,7 @@ static CGFloat RDLBoxHeight(NSAttributedString *text, CGFloat width, RDLStyle *s
 // box into a region.
 static NSString *RDLRunExpression(RDLImportRun *run) {
   if (run.fieldName)
-    return [NSString stringWithFormat:@"=First(Fields!%@.Value, \"%@\")", run.fieldName,
-                                      kRDLImportDataSetName];
+    return [RDLValue sourceAggregating:@"First" field:run.fieldName scope:kRDLImportDataSetName];
   return run.text ?: @"";
 }
 
@@ -468,7 +467,7 @@ static void RDLGiveTableADataSet(RDLTablix *tablix, RDLImportBlock *block,
     [specs addObject:@{
       @"width" : @(tablix.tablixBody.columns[i].width),
       @"header" : heading,
-      @"value" : [NSString stringWithFormat:@"=Fields!%@.Value", names[i]]
+      @"value" : [RDLValue sourceReadingField:names[i]]
     }];
   }
 

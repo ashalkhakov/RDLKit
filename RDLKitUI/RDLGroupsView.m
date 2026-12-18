@@ -554,7 +554,7 @@ static BOOL RDLGroupsHold(NSArray<RDLTablixMember *> *groups, RDLTablixMember *g
                                                 action:@selector(addGroupFromMenu:)
                                          keyEquivalent:@""];
     [mi setTarget:self];
-    [mi setRepresentedObject:@[ @(placement), [NSString stringWithFormat:@"=Fields!%@.Value", field] ]];
+    [mi setRepresentedObject:@[ @(placement), [RDLValue sourceReadingField:field] ]];
     [on addItem:mi];
   }
   NSMenuItem *asked = [[NSMenuItem alloc] initWithTitle:@"Expression…"

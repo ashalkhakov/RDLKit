@@ -386,6 +386,31 @@ typedef NS_ENUM(NSInteger, RDLExprCompleteness) {
 - (BOOL)evaluateBoolInScope:(RDLEvalScope *)scope;
 @end
 
+// A value that reads a field, made and asked about in one place
+// (RDLFieldReference.m): written by these constructors rather than by a
+// format string at each call site, and read from the parsed tree rather than
+// by looking for "Fields!" in the text.
+@interface RDLValue (RDLFieldReferences)
+// Fields!Name.Value, as it goes inside a larger expression.
++ (NSString *)referenceToField:(NSString *)field;
+// =Fields!Name.Value. nil when `field` is empty.
++ (NSString *)sourceReadingField:(NSString *)field;
++ (instancetype)valueReadingField:(NSString *)field;
+// =Function(Fields!Name.Value), and with a scope: =First(Fields!Name.Value, "Scope").
++ (NSString *)sourceAggregating:(NSString *)function field:(NSString *)field;
++ (NSString *)sourceAggregating:(NSString *)function field:(NSString *)field scope:(NSString *)scope;
++ (instancetype)valueAggregating:(NSString *)function field:(NSString *)field;
+// The field this reads when the whole of it is a field (Fields!Name.Value) or
+// one function of one (Sum(Fields!Name.Value)); nil otherwise. A literal is
+// read as the expression it would be with its "=", which is how a grouping
+// written without one still names its field.
+@property (nonatomic, readonly, copy) NSString *fieldRead;
+// The function, when the whole of it is one function of a field: "Sum".
+@property (nonatomic, readonly, copy) NSString *aggregateFunction;
+// The same for a source not yet made a value.
++ (NSString *)fieldReadBySource:(NSString *)source;
+@end
+
 // The locale a culture code names -- "en-US", "de_DE", nil for the machine's
 // own. RDL writes these with a hyphen and NSLocale with an underscore, which
 // is the whole of the difference this papers over.

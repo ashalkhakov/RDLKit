@@ -227,18 +227,9 @@ static NSSet<NSString *> *RDLScopeNamesAround(RDLTablix *tablix, RDLReport *repo
 
 // The field an expression reads, when reading it is all it does:
 // =Fields!Region.Value.
-static NSString *RDLFieldReadBy(NSString *expression) {
-  if ([expression length] == 0)
-    return nil;
-  RDLExprNode *node = [RDLExpr expressionWithSource:expression].root;
-  if (node.kind != RDLExprNodeKindField || [node.prop caseInsensitiveCompare:@"Value"] != NSOrderedSame)
-    return nil;
-  return node.name;
-}
-
 static NSString *RDLUniqueGroupName(NSString *expression, RDLTablix *tablix, RDLReport *report) {
   NSSet<NSString *> *used = RDLScopeNamesAround(tablix, report);
-  NSString *base = RDLFieldReadBy(expression) ?: kRDLDefaultGroupName;
+  NSString *base = [RDLValue fieldReadBySource:expression] ?: kRDLDefaultGroupName;
   NSString *name = base;
   for (NSUInteger n = 1; [used containsObject:name]; n++)
     name = [NSString stringWithFormat:@"%@%lu", base, (unsigned long)n];
@@ -303,9 +294,9 @@ static NSString *RDLTotalFor(RDLItem *item, RDLDataSet *dataSet) {
     return nil;
   if (RDLAggregates([RDLExpr expressionWithSource:value].root))
     return value;
-  NSString *field = RDLFieldReadBy(value);
+  NSString *field = [RDLValue fieldReadBySource:value];
   return field != nil && RDLIsNumeric([dataSet fieldNamed:field].dataType)
-             ? [NSString stringWithFormat:@"=Sum(Fields!%@.Value)", field]
+             ? [RDLValue sourceAggregating:@"Sum" field:field]
              : nil;
 }
 
@@ -731,7 +722,7 @@ static BOOL RDLSpanCrosses(RDLTablix *tablix, NSUInteger left) {
 }
 
 + (NSString *)fieldReadByExpression:(NSString *)expression {
-  return RDLFieldReadBy(expression);
+  return [RDLValue fieldReadBySource:expression];
 }
 
 #pragma mark - Groups
