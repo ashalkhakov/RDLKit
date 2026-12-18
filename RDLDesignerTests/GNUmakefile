@@ -127,6 +127,7 @@ RDLDesignerTests_RESOURCE_FILES = \
   ../RDLKitUI/RDLStylePanel.xib \
   ../RDLKitUI/RDLPreviewWindow.xib \
   ../RDLKitUI/RDLGroupsView.xib \
+  ../RDLKitUI/RDLReportDesignerCommands.xib \
   ../RDLKitUI/RDLDataView.xib \
   ../RDLKitUI/RDLCanvasMenus.xib \
   ../RDLKitUI/RDLProblemsView.xib \

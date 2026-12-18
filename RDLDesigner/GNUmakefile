@@ -69,6 +69,7 @@ RDLDesigner_RESOURCE_FILES += \
   ../RDLKitUI/RDLFilterEditor.xib \
   ../RDLKitUI/RDLGroupPropertiesEditor.xib \
   ../RDLKitUI/RDLGroupsView.xib \
+  ../RDLKitUI/RDLReportDesignerCommands.xib \
   ../RDLKitUI/RDLDataView.xib \
   ../RDLKitUI/RDLCanvasMenus.xib \
   ../RDLKitUI/RDLInsertPalette.xib \

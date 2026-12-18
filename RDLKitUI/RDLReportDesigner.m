@@ -776,23 +776,42 @@ static const NSUInteger kRDLOpeningNotesShown = 8;
 }
 
 // The bar draws icons rather than labels, so each pane gets a lettered badge
-// and the pane name as its tool tip. Colours are the XForms Designer's, which
-// group by role: blue-grey for what a thing is, blue for its contents, green
-// for layout, orange for data.
-static void RDLFillTabBar(NSView *host, id target, SEL action, NSUInteger selected,
-                          NSArray<NSArray *> *pages) {
+// and the pane name as its tool tip: the tab view's own items, as the XIB has
+// them, label and all, so the bar cannot drift from the pages it chooses.
+// Colours are the XForms Designer's, which group by role: blue-grey for what
+// a thing is, blue for its contents, green for layout, orange for data.
+static NSColor *RDLTabBadgeColor(NSString *identifier) {
+  static NSDictionary<NSString *, NSArray<NSNumber *> *> *colors;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    colors = @{
+      @"outline" : @[ @0.47, @0.53, @0.64 ],
+      @"datasets" : @[ @0.70, @0.48, @0.32 ],
+      @"insert" : @[ @0.32, @0.60, @0.53 ],
+      @"problems" : @[ @0.72, @0.42, @0.40 ],
+      @"report" : @[ @0.47, @0.53, @0.64 ],
+      @"attributes" : @[ @0.36, @0.49, @0.72 ],
+      @"style" : @[ @0.72, @0.52, @0.36 ],
+    };
+  });
+  NSArray<NSNumber *> *rgb = colors[identifier] ?: colors[@"outline"];
+  return [NSColor colorWithCalibratedRed:[rgb[0] doubleValue] green:[rgb[1] doubleValue] blue:[rgb[2] doubleValue] alpha:1];
+}
+
+static void RDLFillTabBar(NSView *host, id target, SEL action, NSUInteger selected, NSTabView *pages) {
   DMTabBar *bar = (DMTabBar *)host;
   if (![bar isKindOfClass:[DMTabBar class]])
     return;
   NSMutableArray *items = [NSMutableArray array];
   NSUInteger tag = 0;
-  for (NSArray *page in pages) {
+  for (NSTabViewItem *page in [pages tabViewItems]) {
+    NSString *label = [page label] ?: @"";
+    NSColor *color = RDLTabBadgeColor([[page identifier] description]);
     DMTabBarItem *item =
-        [DMTabBarItem tabBarItemWithIcon:RDLTabBadge(page[0], [page[2] doubleValue],
-                                                     [page[3] doubleValue],
-                                                     [page[4] doubleValue])
+        [DMTabBarItem tabBarItemWithIcon:RDLTabBadge([label length] ? [[label substringToIndex:1] uppercaseString] : @"",
+                                                     [color redComponent], [color greenComponent], [color blueComponent])
                                      tag:tag++];
-    item.toolTip = page[1];
+    item.toolTip = label;
     [items addObject:item];
   }
   bar.tabBarItems = items;
@@ -1052,29 +1071,14 @@ static CGFloat RDLZoomFromTitle(NSString *title) {
   [_context.selection selectDatasetField:field inDataSet:view.dataSet];
 }
 
-// The left pane's pages, in the order of its tab view's items: hosted, the
-// first two alone (the host has a library and a list of problems).
-static NSArray<NSArray *> *RDLLeftPages(void) {
-  return @[
-    @[ @"O", @"Outline", @0.47, @0.53, @0.64 ],
-    @[ @"D", @"Datasets", @0.70, @0.48, @0.32 ],
-    @[ @"I", @"Insert", @0.32, @0.60, @0.53 ],
-    @[ @"P", @"Problems", @0.72, @0.42, @0.40 ],
-  ];
-}
-
 - (void)buildTabBars {
   // Both side panes are choosers. The centre is not: Preview or Source is a
   // segmented control, and the dataset pane arrives because a dataset was
   // selected rather than because a tab was clicked.
-  RDLFillTabBar(_leftTabBar, self, @selector(leftTabChanged:), 0, RDLLeftPages());
+  RDLFillTabBar(_leftTabBar, self, @selector(leftTabChanged:), 0, _leftTabView);
   // Report first -- page size and margins, which belong to the document rather
   // than to anything in it -- then the attributes of whatever is selected.
-  RDLFillTabBar(_rightTabBar, self, @selector(rightTabChanged:), 1, @[
-    @[ @"R", @"Report", @0.47, @0.53, @0.64 ],
-    @[ @"A", @"Attributes", @0.36, @0.49, @0.72 ],
-    @[ @"S", @"Style", @0.72, @0.52, @0.36 ],
-  ]);
+  RDLFillTabBar(_rightTabBar, self, @selector(rightTabChanged:), 1, _rightTabView);
 }
 
 // The centre shows the report -- as a preview or as its source -- or a
@@ -1422,17 +1426,15 @@ static NSViewController *RDLTakePage(NSTabViewItem *item, NSString *title) {
   [_leftTabView selectTabViewItemAtIndex:0];
   while ([_leftTabView numberOfTabViewItems] > 2)
     [_leftTabView removeTabViewItem:[_leftTabView tabViewItemAtIndex:2]];
-  RDLFillTabBar(_leftTabBar, self, @selector(leftTabChanged:), 0,
-                [RDLLeftPages() subarrayWithRange:NSMakeRange(0, 2)]);
+  RDLFillTabBar(_leftTabBar, self, @selector(leftTabChanged:), 0, _leftTabView);
 
   // The inspectors, each built now: a host's tab shows it without the
   // designer hearing the tab chosen.
   [self reportInspector];
   [self styleInspector];
-  NSArray *titles = @[ @"Report", @"Attributes", @"Style" ];
   NSMutableArray *inspectors = [NSMutableArray array];
-  for (NSInteger i = 0; i < [_rightTabView numberOfTabViewItems] && i < (NSInteger)[titles count]; i++)
-    [inspectors addObject:RDLTakePage([_rightTabView tabViewItemAtIndex:i], titles[(NSUInteger)i])];
+  for (NSTabViewItem *page in [_rightTabView tabViewItems])
+    [inspectors addObject:RDLTakePage(page, [page label])];
   _inspectorControllers = [inspectors copy];
 
   _groupsController = [[NSViewController alloc] init];
@@ -1462,49 +1464,25 @@ static NSViewController *RDLTakePage(NSTabViewItem *item, NSString *title) {
   static NSArray *commands = nil;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    NSUInteger cmd = NSCommandKeyMask, alt = NSAlternateKeyMask;
-    // As RDLDesigner's menu bar has them: an upper-case key is that key with
-    // Shift.
-    NSArray *table = @[
-      @[ @"Edit", @"Cut", @"cut:", @"x", @(cmd) ],
-      @[ @"Edit", @"Copy", @"copy:", @"c", @(cmd) ],
-      @[ @"Edit", @"Paste", @"paste:", @"v", @(cmd) ],
-      @[ @"Edit", @"Select All", @"selectAll:", @"a", @(cmd) ],
-      @[ @"Edit", @"Duplicate", @"duplicate:", @"d", @(cmd) ],
-      @[ @"Edit", @"Add Element…", @"addElement:", @"A", @(cmd) ],
-      @[ @"Edit", @"Delete", @"delete:", @"", @0 ],
-      @[ @"Arrange", @"Bring to Front", @"bringToFront:", @"F", @(cmd) ],
-      @[ @"Arrange", @"Bring Forward", @"bringForward:", @"f", @(cmd | alt) ],
-      @[ @"Arrange", @"Send Backward", @"sendBackward:", @"b", @(cmd | alt) ],
-      @[ @"Arrange", @"Send to Back", @"sendToBack:", @"B", @(cmd) ],
-      @[ @"Arrange", @"Align Left Edges", @"alignLeftEdges:", @"", @0 ],
-      @[ @"Arrange", @"Align Horizontal Centers", @"alignHorizontalCenters:", @"", @0 ],
-      @[ @"Arrange", @"Align Right Edges", @"alignRightEdges:", @"", @0 ],
-      @[ @"Arrange", @"Align Top Edges", @"alignTopEdges:", @"", @0 ],
-      @[ @"Arrange", @"Align Vertical Centers", @"alignVerticalCenters:", @"", @0 ],
-      @[ @"Arrange", @"Align Bottom Edges", @"alignBottomEdges:", @"", @0 ],
-      @[ @"Arrange", @"Make Same Width", @"makeSameWidth:", @"", @0 ],
-      @[ @"Arrange", @"Make Same Height", @"makeSameHeight:", @"", @0 ],
-      @[ @"Arrange", @"Make Same Size", @"makeSameSize:", @"", @0 ],
-      @[ @"Arrange", @"Distribute Horizontally", @"distributeHorizontally:", @"", @0 ],
-      @[ @"Arrange", @"Distribute Vertically", @"distributeVertically:", @"", @0 ],
-      @[ @"View", @"Toggle Grid", @"toggleGrid:", @"g", @(cmd) ],
-      @[ @"View", @"Zoom In", @"zoomIn:", @"=", @(cmd) ],
-      @[ @"View", @"Zoom Out", @"zoomOut:", @"-", @(cmd) ],
-      @[ @"View", @"Row and Column Groups", @"toggleGroupsPane:", @"G", @(cmd) ],
-      @[ @"Report", @"Preview", @"preview:", @"P", @(cmd) ],
-      @[ @"Report", @"Export PDF…", @"exportPDF:", @"e", @(cmd) ],
-      @[ @"Report", @"Export HTML…", @"exportHTML:", @"", @0 ],
-      @[ @"Report", @"Print Report…", @"printReport:", @"", @0 ],
-      @[ @"Report", @"Edit Subreport", @"editSubreport:", @"", @0 ],
-    ];
+    // RDLReportDesignerCommands.xib's menu: a submenu a group.
+    NSNib *nib = [[NSNib alloc] initWithNibNamed:@"RDLReportDesignerCommands" bundle:RDLKitUIBundle()];
+    NSArray *objects = nil;
+    if (![nib instantiateWithOwner:nil topLevelObjects:&objects])
+      objects = @[];
     NSMutableArray *built = [NSMutableArray array];
-    for (NSArray *row in table)
-      [built addObject:[[RDLReportDesignerCommand alloc] initWithGroup:row[0]
-                                                                 title:row[1]
-                                                                action:NSSelectorFromString(row[2])
-                                                         keyEquivalent:row[3]
-                                                         modifierMask:[row[4] unsignedIntegerValue]]];
+    for (id object in objects) {
+      if (![object isKindOfClass:[NSMenu class]])
+        continue;
+      for (NSMenuItem *group in [(NSMenu *)object itemArray])
+        for (NSMenuItem *item in [[group submenu] itemArray])
+          [built addObject:[[RDLReportDesignerCommand alloc] initWithGroup:[group title]
+                                                                     title:[item title]
+                                                                    action:[item action]
+                                                             keyEquivalent:[item keyEquivalent] ?: @""
+                                                             modifierMask:[[item keyEquivalent] length]
+                                                                               ? [item keyEquivalentModifierMask]
+                                                                               : 0]];
+    }
     commands = [built copy];
   });
   return commands;

@@ -330,6 +330,20 @@ static NSString *RDLHTMLText(NSData *html) {
   for (RDLReportDesignerCommand *command in commands)
     if (![canvas respondsToSelector:command.action] && ![designer respondsToSelector:command.action])
       XCTFail(@"%@", [NSString stringWithFormat:@"nothing answers %@", command]);
+  // Read from RDLReportDesignerCommands.xib, keys and groups as the menu bar has them.
+  NSMutableDictionary<NSString *, RDLReportDesignerCommand *> *byTitle = [NSMutableDictionary dictionary];
+  for (RDLReportDesignerCommand *command in commands)
+    byTitle[command.title] = command;
+  RDLReportDesignerCommand *add = byTitle[@"Add Element…"], *forward = byTitle[@"Bring Forward"],
+                           *exportHTML = byTitle[@"Export HTML…"];
+  if (![add.group isEqualToString:@"Edit"] || ![add.keyEquivalent isEqualToString:@"A"] ||
+      (add.keyEquivalentModifierMask & NSEventModifierFlagCommand) == 0)
+    XCTFail(@"%@", @"Add Element… should be in Edit, on Command-Shift-A");
+  if (![forward.group isEqualToString:@"Arrange"] ||
+      (forward.keyEquivalentModifierMask & NSEventModifierFlagOption) == 0)
+    XCTFail(@"%@", @"Bring Forward should be in Arrange, with Option");
+  if ([exportHTML.keyEquivalent length] != 0 || exportHTML.keyEquivalentModifierMask != 0)
+    XCTFail(@"%@", @"Export HTML… has no key");
   NSMenuItem *grid = [[NSMenuItem alloc] initWithTitle:@"Grid"
                                                 action:@selector(toggleGrid:)
                                          keyEquivalent:@""];
