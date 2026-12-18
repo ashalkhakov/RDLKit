@@ -29,6 +29,29 @@
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="appSep1"/>
+                            <menuItem title="Services" id="servicesItem">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <menu key="submenu" title="Services" systemMenu="services" id="servicesMenu"/>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="appSep2"/>
+                            <menuItem title="Hide RDLDesigner" keyEquivalent="h" id="hideItem">
+                                <connections>
+                                    <action selector="hide:" target="-3" id="hideAction"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Hide Others" keyEquivalent="h" id="hideOthersItem">
+                                <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
+                                <connections>
+                                    <action selector="hideOtherApplications:" target="-3" id="hideOthersAction"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Show All" id="showAllItem">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="unhideAllApplications:" target="-3" id="showAllAction"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="appSep3"/>
                             <menuItem title="Quit RDLDesigner" keyEquivalent="q" id="quitItem">
                                 <connections>
                                     <action selector="terminate:" target="-3" id="quitAction"/>
@@ -280,6 +303,31 @@
                             <menuItem title="Row and Column Groups" keyEquivalent="G" id="groupsPaneItem">
                                 <connections>
                                     <action selector="toggleGroupsPane:" target="-1" id="groupsPaneAction"/>
+                                </connections>
+                            </menuItem>
+                        </items>
+                    </menu>
+                </menuItem>
+                <menuItem title="Window" id="windowMenuItem">
+                    <modifierMask key="keyEquivalentModifierMask"/>
+                    <menu key="submenu" title="Window" systemMenu="window" id="windowMenu">
+                        <items>
+                            <menuItem title="Minimize" keyEquivalent="m" id="minimizeItem">
+                                <connections>
+                                    <action selector="performMiniaturize:" target="-1" id="minimizeAction"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Zoom" id="zoomItem">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="performZoom:" target="-1" id="zoomAction"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="windowSep1"/>
+                            <menuItem title="Bring All to Front" id="bringAllToFrontItem">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="arrangeInFront:" target="-3" id="bringAllToFrontAction"/>
                                 </connections>
                             </menuItem>
                         </items>

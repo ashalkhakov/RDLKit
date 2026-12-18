@@ -37,6 +37,7 @@
 #import "RDLCanvasRenderer.h"
 #import "RDLInspectorView.h"
 #import "RDLSubreportParametersEditor.h"
+#import <objc/runtime.h>
 
 
 
@@ -862,6 +863,53 @@ static NSTabView *_centerTabViewOf(id wc) {
   NSString *unit = [ruler measurementUnits];
   if ([unit rangeOfString:@"2.00"].location == NSNotFound)
     XCTFail(@"%@", [NSString stringWithFormat:@"the ruler is measuring in %@ at 200%% zoom", unit]);
+}
+
+// The menu bar as the app loads it -- MainMenu.xib, owned by an app delegate:
+// its app menu names the app as it is called, with what every Mac app's has,
+// and a Window menu, each item sending what it should. The About panel is the
+// standard one, so the menu is all there is to check here; what it shows is
+// the Info.plist's.
+- (void)testTheAppMenuNamesTheAppAndHasTheStandardItems {
+  RDLAppDelegate *owner = [[RDLAppDelegate alloc] init];
+  NSNib *nib = [[NSNib alloc] initWithNibNamed:@"MainMenu" bundle:[NSBundle bundleForClass:[self class]]];
+  if (![nib instantiateWithOwner:owner topLevelObjects:NULL]) {
+    XCTFail(@"%@", @"MainMenu.xib did not load");
+    return;
+  }
+  NSMenu *bar = owner.mainMenu;
+  NSMenu *app = [[bar itemAtIndex:0] submenu];
+  if (app == nil) {
+    XCTFail(@"%@", @"the menu bar did not load");
+    return;
+  }
+  NSDictionary<NSString *, NSString *> *wanted = @{
+    @"About RDLDesigner" : @"orderFrontStandardAboutPanel:",
+    @"Hide RDLDesigner" : @"hide:",
+    @"Hide Others" : @"hideOtherApplications:",
+    @"Show All" : @"unhideAllApplications:",
+    @"Quit RDLDesigner" : @"terminate:",
+  };
+  for (NSString *title in wanted) {
+    NSMenuItem *item = [app itemWithTitle:title];
+    if (item == nil || !sel_isEqual([item action], NSSelectorFromString(wanted[title])))
+      XCTFail(@"%@", [NSString stringWithFormat:@"the app menu's %@ should send -%@: %@", title, wanted[title],
+                                                item ? NSStringFromSelector([item action]) : @"missing"]);
+  }
+  if ([app itemWithTitle:@"Services"] == nil)
+    XCTFail(@"%@", @"the app menu should have Services");
+  NSMenu *window = [[bar itemWithTitle:@"Window"] submenu];
+  for (NSString *title in @[ @"Minimize", @"Zoom", @"Bring All to Front" ])
+    if ([window itemWithTitle:title] == nil || [[window itemWithTitle:title] action] == NULL)
+      XCTFail(@"%@", [NSString stringWithFormat:@"the Window menu should have %@", title]);
+  // The plist the About panel reads has no key left empty (the versions and
+  // the copyright are RDLPortabilityTests').
+  NSString *plistPath = [[RDLSourceDirectory() stringByDeletingLastPathComponent]
+      stringByAppendingPathComponent:@"RDLDesigner/RDLDesigner-Info.plist"];
+  NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:plistPath];
+  for (NSString *key in info)
+    if ([info[key] isKindOfClass:[NSString class]] && [info[key] length] == 0)
+      XCTFail(@"%@", [NSString stringWithFormat:@"%@ is empty", key]);
 }
 
 - (void)testMenuWiring {

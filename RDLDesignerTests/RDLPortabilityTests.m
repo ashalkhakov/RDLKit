@@ -432,11 +432,11 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
     numeric = [numeric substringToIndex:[numeric length] - 1];
   if ([numeric length] == 0)
     numeric = @"0.0.0";
-  if ([plist rangeOfString:[NSString stringWithFormat:
-                               @"<key>CFBundleShortVersionString</key>\n  <string>%@</string>",
-                               numeric]].location == NSNotFound)
-    XCTFail(@"%@", [NSString stringWithFormat:@"CFBundleShortVersionString should be %@, the "
-                                              @"number in %@", numeric, release]);
+  // The Cocoa keys are the project's, which the stamp writes and Xcode fills
+  // them from -- one place, so they cannot disagree with it.
+  if ([plist rangeOfString:@"<key>CFBundleShortVersionString</key>\n  <string>$(MARKETING_VERSION)</string>"]
+          .location == NSNotFound)
+    XCTFail(@"%@", @"CFBundleShortVersionString should be $(MARKETING_VERSION)");
   // And nothing named Info-gnustep.plist beside it: gnustep-make generates a
   // file of that name into the bundle, so one in the source directory is read
   // by nobody and silently disagrees with what ships.
@@ -461,9 +461,9 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
   NSString *bundleVersion = valueOf(plist, @"<key>CFBundleVersion</key>\\s*<string>([^<]*)</string>");
   if ([build length] == 0 || [build rangeOfCharacterFromSet:[digitsAndDots invertedSet]].location != NSNotFound)
     XCTFail(@"%@", [NSString stringWithFormat:@"CURRENT_PROJECT_VERSION should be a number, not %@", build]);
-  if (![build isEqualToString:bundleVersion])
-    XCTFail(@"%@", [NSString stringWithFormat:@"CURRENT_PROJECT_VERSION (%@) and CFBundleVersion (%@) should agree",
-                                              build, bundleVersion]);
+  if (![bundleVersion isEqualToString:@"$(CURRENT_PROJECT_VERSION)"])
+    XCTFail(@"%@", [NSString stringWithFormat:@"CFBundleVersion should be $(CURRENT_PROJECT_VERSION), not %@",
+                                              bundleVersion]);
 }
 
 // The AppImage's opener (GSUnknownFileTool, under both names GNUstep asks
