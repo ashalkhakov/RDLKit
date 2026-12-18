@@ -421,15 +421,41 @@ static NSDictionary *RDLWithoutKey(NSDictionary *values, NSString *key) {
   RDLDataSource *source = [_report dataSourceNamed:name];
   if (source == nil || [path length] == 0)
     return;
-  RDLDataProviderKind kind = RDLDataProviderKindFromString(source.dataProvider);
-  NSMutableDictionary *properties =
-      [RDLConnectionProperties(source.connectString) mutableCopy];
-  // The document moves; the options -- a header row, a delimiter -- stay.
-  [properties removeObjectForKey:RDLDocumentKeyForProviderKind(kind)];
-  [properties removeObjectForKey:RDLInlineKeyForProviderKind(kind)];
-  properties[RDLDocumentKeyForProviderKind(kind)] = path;
-  source.connectString = RDLConnectionString(properties);
+  NSString *moved = [source connectStringMovedToDocument:path];
+  if (moved == nil)
+    return;
+  source.connectString = moved;
   [self noteChange:[RDLChange changeWithScope:RDLChangeScopeReport]];
+}
+
+- (NSString *)pathNamingDocument:(NSString *)path {
+  NSString *beside = [[self.fileURL path] stringByDeletingLastPathComponent];
+  if ([beside length] && [path hasPrefix:[beside stringByAppendingString:@"/"]])
+    return [path substringFromIndex:[beside length] + 1];
+  return path;
+}
+
+- (NSString *)renderInputsSummary {
+  NSMutableArray<NSString *> *said = [NSMutableArray array];
+  for (RDLParameter *p in _report.parameters) {
+    if (p.hidden || p.prompt == nil)
+      continue;
+    NSString *value = self.paramValues[p.name];
+    if (value == nil) {
+      NSArray<NSString *> *several = self.multiParamValues[p.name];
+      value = [several count] ? [several componentsJoinedByString:@", "] : nil;
+    }
+    if (value == nil) {
+      RDLParameterValue *worked = [[self parameterValues] valueNamed:p.name];
+      value = worked.value ? [RDLExpression formatValue:worked.value format:nil language:nil] : nil;
+    }
+    [said addObject:[NSString stringWithFormat:@"%@: %@", [p.prompt length] ? p.prompt : p.name,
+                                               [value length] ? value : @"—"]];
+  }
+  for (RDLDataSource *source in _report.dataSources)
+    [said addObject:[NSString stringWithFormat:@"%@ reads %@", source.name ?: @"",
+                                               source.connectString ?: @"nothing"]];
+  return [said componentsJoinedByString:@"\n"];
 }
 
 - (NSArray<RDLDataSource *> *)unreadableDataSources {

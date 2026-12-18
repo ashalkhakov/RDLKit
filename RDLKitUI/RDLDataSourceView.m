@@ -78,8 +78,7 @@ typedef NS_ENUM(NSInteger, RDLDocumentLocation) {
 - (void)reload {
   _filling = YES;
   BOOL any = _dataSource != nil;
-  NSDictionary *properties = RDLConnectionProperties(_dataSource.connectString);
-  RDLDataProviderKind kind = RDLDataProviderKindFromString(_dataSource.dataProvider);
+  RDLDataProviderKind kind = _dataSource.providerKind;
   // A provider this kit does not read -- SQL, OLEDB, anything a server offers
   // -- is shown as the file has it and left alone. Taking it for JSON, which
   // is what an unrecognised one used to become, meant that touching any
@@ -91,20 +90,19 @@ typedef NS_ENUM(NSInteger, RDLDocumentLocation) {
   [_nameField setStringValue:_dataSource.name ?: @""];
   [_typePop selectItemAtIndex:kind - RDLDataProviderKindJSON];
 
-  NSString *inlineText = properties[RDLInlineKeyForProviderKind(kind)];
-  BOOL embedded = RDLDocumentSourceOfProperties(properties, kind) == RDLDocumentSourceEmbedded;
+  BOOL embedded = _dataSource.documentSource == RDLDocumentSourceEmbedded;
   [_wherePop selectItemAtIndex:embedded ? 1 : 0];
-  [_documentField setStringValue:properties[RDLDocumentKeyForProviderKind(kind)] ?: @""];
-  [_contentView setString:inlineText ?: @""];
+  [_documentField setStringValue:_dataSource.documentPath ?: @""];
+  [_contentView setString:_dataSource.keptData ?: @""];
 
-  NSString *headers = properties[@"hasheaders"] ?: properties[@"headers"];
+  NSString *headers = [_dataSource connectionOption:@"hasheaders"] ?: [_dataSource connectionOption:@"headers"];
   [_headerCheck setState:(headers == nil || [headers boolValue]) ? NSOnState : NSOffState];
-  NSString *delimiter = properties[@"delimiter"] ?: @"Comma";
+  NSString *delimiter = [_dataSource connectionOption:@"delimiter"] ?: @"Comma";
   if ([_delimiterPop itemWithTitle:[delimiter capitalizedString]])
     [_delimiterPop selectItemWithTitle:[delimiter capitalizedString]];
   else
     [_delimiterPop selectItemAtIndex:0];
-  [_widthsField setStringValue:properties[@"widths"] ?: @""];
+  [_widthsField setStringValue:[_dataSource connectionOption:@"widths"] ?: @""];
 
   [self syncVisibility];
   _filling = NO;
@@ -152,40 +150,24 @@ typedef NS_ENUM(NSInteger, RDLDocumentLocation) {
   // names the real document as well, and choosing one used to throw the other
   // away. What is not in the pane is what the source had, since only one of
   // the two is on show at a time.
-  NSMutableDictionary *properties =
-      [RDLConnectionProperties(_dataSource.connectString) mutableCopy] ?: [NSMutableDictionary dictionary];
-  for (NSString *key in @[ @"hasheaders", @"headers", @"delimiter", @"widths" ])
-    [properties removeObjectForKey:key];
   BOOL embedded = [self chosenLocation] == RDLDocumentLocationEmbedded;
-  if (embedded) {
-    NSString *text = [_contentView string] ?: @"";
-    if ([text length])
-      properties[RDLInlineKeyForProviderKind(kind)] = text;
-    else
-      [properties removeObjectForKey:RDLInlineKeyForProviderKind(kind)];
-  } else {
-    NSString *file = [_documentField stringValue];
-    if ([file length])
-      properties[RDLDocumentKeyForProviderKind(kind)] = file;
-    else
-      [properties removeObjectForKey:RDLDocumentKeyForProviderKind(kind)];
-  }
-  properties = [RDLPropertiesReading(properties, kind,
-                                     embedded ? RDLDocumentSourceEmbedded : RDLDocumentSourceFile)
-      mutableCopy];
+  NSMutableDictionary<NSString *, NSString *> *options = [NSMutableDictionary dictionary];
   if (kind == RDLDataProviderKindCSV) {
     // Written both ways round, because "the default" is a header row and a
     // report that says nothing gets one.
-    properties[@"hasheaders"] = [_headerCheck state] == NSOnState ? @"true" : @"false";
+    options[@"hasheaders"] = [_headerCheck state] == NSOnState ? @"true" : @"false";
     NSString *delimiter = [_delimiterPop titleOfSelectedItem];
     if ([delimiter length] && ![delimiter isEqualToString:@"Comma"])
-      properties[@"delimiter"] = delimiter;
-    NSString *widths = [_widthsField stringValue];
-    if ([widths length])
-      properties[@"widths"] = widths;
+      options[@"delimiter"] = delimiter;
+    options[@"widths"] = [_widthsField stringValue];
   }
+  NSString *said = [_dataSource connectStringAs:kind
+                                       document:embedded ? nil : [_documentField stringValue]
+                                       keptData:embedded ? ([_contentView string] ?: @"") : nil
+                                        reading:embedded ? RDLDocumentSourceEmbedded : RDLDocumentSourceFile
+                                        options:options];
   [_context.editor setProvider:RDLStringFromDataProviderKind(kind)
-                 connectString:RDLConnectionString(properties)
+                 connectString:said
                   ofDataSource:_dataSource];
   [self syncVisibility];
 }

@@ -93,6 +93,38 @@ RDLKIT_EXPORT RDLDocumentSource RDLDocumentSourceOfProperties(
 RDLKIT_EXPORT NSDictionary<NSString *, NSString *> *RDLPropertiesReading(
     NSDictionary<NSString *, NSString *> *properties, RDLDataProviderKind kind,
     RDLDocumentSource source);
+// What a data source's connect string says, asked of the source rather than
+// taken apart by each panel that shows one, and the connect string it would
+// have saying something else. Nothing here changes the source: an editor
+// sets the string it is given, so the change is undoable.
+@interface RDLDataSource (RDLDocuments)
+// Unspecified for a provider this kit does not read -- SQL, OLEDB -- which is
+// kept as the file has it.
+@property (nonatomic, readonly) RDLDataProviderKind providerKind;
+// The file it names, and the data kept in the report; nil when it has none.
+@property (nonatomic, readonly, copy) NSString *documentPath;
+@property (nonatomic, readonly, copy) NSString *keptData;
+// Which of the two it reads.
+@property (nonatomic, readonly) RDLDocumentSource documentSource;
+// A provider option as written, keys case ignored: "hasheaders", "delimiter".
+- (NSString *)connectionOption:(NSString *)key;
+// The same source naming `path` (nil or empty: none) and reading `source`; the
+// data kept in the report and the options stay. nil when the provider is not
+// one this kit reads.
+- (NSString *)connectStringNamingDocument:(NSString *)path reading:(RDLDocumentSource)source;
+// The document moved to `path`, read in place of any data kept: how a report
+// is pointed at a file it was opened against.
+- (NSString *)connectStringMovedToDocument:(NSString *)path;
+// A connect string for `kind`, saying everything: the document or the data
+// kept (nil or empty: none; the other is kept from this source), which it
+// reads, and the options, which replace this source's.
+- (NSString *)connectStringAs:(RDLDataProviderKind)kind
+                     document:(NSString *)path
+                     keptData:(NSString *)text
+                      reading:(RDLDocumentSource)source
+                      options:(NSDictionary<NSString *, NSString *> *)options;
+@end
+
 // A web document's URL with a dataset's QueryParameters added to its query
 // string, after any it already has -- how SSRS's XML data extension hands query
 // parameters to a web source.

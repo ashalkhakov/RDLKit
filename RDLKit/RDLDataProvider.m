@@ -601,3 +601,90 @@ NSURL *RDLURLAddingQueryItems(NSURL *url, NSArray<NSURLQueryItem *> *queryItems)
 }
 
 @end
+
+#pragma mark - What a data source reads
+
+// The options a provider reads beside its document, as a connect string
+// writes them: one set, so a source's options are replaced whole.
+static NSArray<NSString *> *RDLConnectionOptionKeys(void) {
+  return @[ @"hasheaders", @"headers", @"delimiter", @"widths" ];
+}
+
+static void RDLSetOrRemove(NSMutableDictionary *properties, NSString *key, NSString *value) {
+  if ([value length])
+    properties[key] = value;
+  else
+    [properties removeObjectForKey:key];
+}
+
+@implementation RDLDataSource (RDLDocuments)
+
+- (RDLDataProviderKind)providerKind {
+  return RDLDataProviderKindFromString(self.dataProvider);
+}
+
+- (NSDictionary<NSString *, NSString *> *)rdlProperties {
+  return RDLConnectionProperties(self.connectString) ?: @{};
+}
+
+- (NSString *)documentPath {
+  RDLDataProviderKind kind = self.providerKind;
+  return kind == RDLDataProviderKindUnspecified ? nil : [self rdlProperties][RDLDocumentKeyForProviderKind(kind)];
+}
+
+- (NSString *)keptData {
+  RDLDataProviderKind kind = self.providerKind;
+  return kind == RDLDataProviderKindUnspecified ? nil : [self rdlProperties][RDLInlineKeyForProviderKind(kind)];
+}
+
+- (RDLDocumentSource)documentSource {
+  RDLDataProviderKind kind = self.providerKind;
+  return kind == RDLDataProviderKindUnspecified ? RDLDocumentSourceUnspecified
+                                                : RDLDocumentSourceOfProperties([self rdlProperties], kind);
+}
+
+- (NSString *)connectionOption:(NSString *)key {
+  return [self rdlProperties][[key lowercaseString]];
+}
+
+- (NSString *)connectStringNamingDocument:(NSString *)path reading:(RDLDocumentSource)source {
+  RDLDataProviderKind kind = self.providerKind;
+  if (kind == RDLDataProviderKindUnspecified)
+    return nil;
+  NSMutableDictionary *properties = [[self rdlProperties] mutableCopy];
+  RDLSetOrRemove(properties, RDLDocumentKeyForProviderKind(kind), path);
+  return RDLConnectionString(RDLPropertiesReading(properties, kind, source));
+}
+
+- (NSString *)connectStringMovedToDocument:(NSString *)path {
+  RDLDataProviderKind kind = self.providerKind;
+  if (kind == RDLDataProviderKindUnspecified || [path length] == 0)
+    return nil;
+  // The document moves; the options -- a header row, a delimiter -- stay.
+  NSMutableDictionary *properties = [[self rdlProperties] mutableCopy];
+  [properties removeObjectForKey:RDLInlineKeyForProviderKind(kind)];
+  [properties removeObjectForKey:RDLConnectionUseKey];
+  properties[RDLDocumentKeyForProviderKind(kind)] = path;
+  return RDLConnectionString(properties);
+}
+
+- (NSString *)connectStringAs:(RDLDataProviderKind)kind
+                     document:(NSString *)path
+                     keptData:(NSString *)text
+                      reading:(RDLDocumentSource)source
+                      options:(NSDictionary<NSString *, NSString *> *)options {
+  if (kind == RDLDataProviderKindUnspecified)
+    return nil;
+  NSMutableDictionary *properties = [[self rdlProperties] mutableCopy];
+  [properties removeObjectsForKeys:RDLConnectionOptionKeys()];
+  if (path != nil)
+    RDLSetOrRemove(properties, RDLDocumentKeyForProviderKind(kind), path);
+  if (text != nil)
+    RDLSetOrRemove(properties, RDLInlineKeyForProviderKind(kind), text);
+  NSMutableDictionary *said = [RDLPropertiesReading(properties, kind, source) mutableCopy];
+  for (NSString *key in options)
+    RDLSetOrRemove(said, [key lowercaseString], options[key]);
+  return RDLConnectionString(said);
+}
+
+@end

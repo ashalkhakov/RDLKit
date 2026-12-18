@@ -197,11 +197,7 @@
   RDL_UNUSED(words);
   if (index)
     *index = 0;
-  RDLExpressionScope *scope =
-      [RDLExpressionScope scopeWithReport:_ctx.report
-                               dataSetName:[_editItem isKindOfClass:[RDLDataRegion class]]
-                                               ? [(RDLDataRegion *)_editItem dataSetName]
-                                               : nil];
+  RDLExpressionScope *scope = [RDLExpressionScope scopeForItem:_editItem inReport:_ctx.report];
   return RDLExpressionCompletions([textView string], charRange, scope);
 }
 

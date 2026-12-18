@@ -202,14 +202,9 @@ static const CGFloat kRowGap = 8;
 // button to pick one. A provider this kit cannot read is shown as the file has
 // it and left alone -- there is no document to choose for a SQL connection.
 - (CGFloat)addRowForSource:(RDLDataSource *)source atY:(CGFloat)y {
-  RDLDataProviderKind kind = RDLDataProviderKindFromString(source.dataProvider);
-  NSDictionary *properties = RDLConnectionProperties(source.connectString);
-  NSString *inlineText = kind == RDLDataProviderKindUnspecified
-                             ? nil
-                             : properties[RDLInlineKeyForProviderKind(kind)];
-  NSString *document = kind == RDLDataProviderKindUnspecified
-                           ? nil
-                           : properties[RDLDocumentKeyForProviderKind(kind)];
+  RDLDataProviderKind kind = source.providerKind;
+  NSString *inlineText = source.keptData;
+  NSString *document = source.documentPath;
   NSString *what = [NSString stringWithFormat:@"%@  ·  %@", source.name ?: @"",
                                               source.dataProvider ?: @"Unknown"];
   [_stack addSubview:[self label:what at:NSMakeRect(kRowLeft, y, kRowWidth, 14) bold:NO]];
@@ -227,7 +222,7 @@ static const CGFloat kRowGap = 8;
   }
   [which addItemWithTitle:@"A file"];
   [[which lastItem] setTag:RDLDocumentSourceFile];
-  RDLDocumentSource reads = RDLDocumentSourceOfProperties(properties, kind);
+  RDLDocumentSource reads = source.documentSource;
   if ([which indexOfItemWithTag:reads] >= 0)
     [which selectItemAtIndex:[which indexOfItemWithTag:reads]];
   [which setEnabled:kind != RDLDataProviderKindUnspecified && [which numberOfItems] > 1];
@@ -315,22 +310,13 @@ static const CGFloat kRowGap = 8;
   NSString *path = [[panel URL] path];
   if ([path length] == 0)
     return;
-  [_documentFields[(NSUInteger)which] setStringValue:[self pathForField:path]];
+  [_documentFields[(NSUInteger)which] setStringValue:[_context.document pathNamingDocument:path]];
   // A file chosen is a file to read: choosing one and then finding the render
   // still on the data kept in the report is the kind of thing nobody reports
   // as a bug, they just stop trusting the panel.
   NSPopUpButton *reads = which < (NSInteger)[_readsPops count] ? _readsPops[(NSUInteger)which] : nil;
   if ([reads indexOfItemWithTag:RDLDocumentSourceFile] >= 0)
     [reads selectItemAtIndex:[reads indexOfItemWithTag:RDLDocumentSourceFile]];
-}
-
-// A document beside the report is named as it is, so a report and its data
-// move together; anything else keeps its full path.
-- (NSString *)pathForField:(NSString *)path {
-  NSString *beside = [[_context.document.fileURL path] stringByDeletingLastPathComponent];
-  if ([beside length] && [path hasPrefix:[beside stringByAppendingString:@"/"]])
-    return [path substringFromIndex:[beside length] + 1];
-  return path;
 }
 
 // Every value given goes, so the report's own defaults are worked out again
@@ -372,28 +358,20 @@ static const CGFloat kRowGap = 8;
   [_context.editor beginGroup:@"Data Documents"];
   for (NSUInteger i = 0; i < [_sources count] && i < [_documentFields count]; i++) {
     RDLDataSource *source = _sources[i];
-    RDLDataProviderKind kind = RDLDataProviderKindFromString(source.dataProvider);
-    if (kind == RDLDataProviderKindUnspecified)
+    if (source.providerKind == RDLDataProviderKindUnspecified)
       continue;
     NSString *document = [[_documentFields[i] stringValue]
         stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    NSDictionary *asFound = RDLConnectionProperties(source.connectString);
     BOOL sameFile = [document isEqualToString:_documentsAsFound[i]];
-    BOOL sameSay = RDLDocumentSourceOfProperties(asFound, kind) == [self sourceReadsAtIndex:i];
+    BOOL sameSay = source.documentSource == [self sourceReadsAtIndex:i];
     if (sameFile && sameSay)
       continue;
     // The file and the data kept in the report both stay: what changes is
     // which of them this source reads, so a report can carry its test rows and
     // still be run against the real document.
-    NSMutableDictionary *properties =
-        [RDLConnectionProperties(source.connectString) mutableCopy] ?: [NSMutableDictionary dictionary];
-    if ([document length])
-      properties[RDLDocumentKeyForProviderKind(kind)] = document;
-    else
-      [properties removeObjectForKey:RDLDocumentKeyForProviderKind(kind)];
-    NSDictionary *said = RDLPropertiesReading(properties, kind, [self sourceReadsAtIndex:i]);
     [_context.editor setProvider:source.dataProvider
-                   connectString:RDLConnectionString(said)
+                   connectString:[source connectStringNamingDocument:document
+                                                             reading:[self sourceReadsAtIndex:i]]
                     ofDataSource:source];
     any = YES;
   }

@@ -48,6 +48,11 @@ static void RDLCollectGroupVariables(NSArray<RDLTablixMember *> *members, NSMuta
   return s;
 }
 
++ (instancetype)scopeForItem:(RDLItem *)item inReport:(RDLReport *)report {
+  NSString *dataSetName = [item isKindOfClass:[RDLDataRegion class]] ? [(RDLDataRegion *)item dataSetName] : nil;
+  return [self scopeWithReport:report dataSetName:dataSetName];
+}
+
 + (instancetype)scopeWithReport:(RDLReport *)report dataSetName:(NSString *)dataSetName {
   RDLDataSet *ds = [report dataSetNamed:dataSetName];
   // An unnamed or unknown dataset falls back to the report's first, which is

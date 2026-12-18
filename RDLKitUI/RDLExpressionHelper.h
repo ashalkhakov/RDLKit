@@ -12,6 +12,8 @@
 // report's parameters, text boxes, variables and code.
 @interface RDLExpressionScope : NSObject
 + (instancetype)scopeWithReport:(RDLReport *)report dataSetName:(NSString *)dataSetName;
+// What an expression on `item` can name: a data region's own dataset's fields.
++ (instancetype)scopeForItem:(RDLItem *)item inReport:(RDLReport *)report;
 + (instancetype)scopeWithFieldNames:(NSArray<NSString *> *)fieldNames
                      parameterNames:(NSArray<NSString *> *)parameterNames;
 @property (nonatomic, readonly, copy) NSArray<NSString *> *fieldNames;

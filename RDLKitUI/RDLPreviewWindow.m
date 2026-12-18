@@ -68,31 +68,9 @@
   [_inputsButton setToolTip:[self inputsSummary]];
 }
 
-// What this render is using, parameter by parameter: the tool tip, and what a
-// check reads to see that the panel's values reached the render.
+// What this render is using: the document's to say.
 - (NSString *)inputsSummary {
-  RDLReport *report = _context.report;
-  RDLDocument *document = _context.document;
-  NSMutableArray<NSString *> *said = [NSMutableArray array];
-  for (RDLParameter *p in report.parameters) {
-    if (p.hidden || p.prompt == nil)
-      continue;
-    NSString *value = document.paramValues[p.name];
-    if (value == nil) {
-      NSArray<NSString *> *several = document.multiParamValues[p.name];
-      value = [several count] ? [several componentsJoinedByString:@", "] : nil;
-    }
-    if (value == nil) {
-      RDLParameterValue *worked = [[document parameterValues] valueNamed:p.name];
-      value = worked.value ? [RDLExpression formatValue:worked.value format:nil language:nil] : nil;
-    }
-    [said addObject:[NSString stringWithFormat:@"%@: %@", [p.prompt length] ? p.prompt : p.name,
-                                               [value length] ? value : @"—"]];
-  }
-  for (RDLDataSource *source in report.dataSources)
-    [said addObject:[NSString stringWithFormat:@"%@ reads %@", source.name ?: @"",
-                                               source.connectString ?: @"nothing"]];
-  return [said componentsJoinedByString:@"\n"];
+  return [_context.document renderInputsSummary];
 }
 
 // The panel, and a render with what it was left holding. Cancel changes

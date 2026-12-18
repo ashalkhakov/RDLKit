@@ -746,4 +746,31 @@
     XCTFail(@"%@", [NSString stringWithFormat:@"the title should follow the reader: fr-FR %@, en-US %@", french, english]);
 }
 
+// A data source says what it reads, and the connect string it would have
+// naming another file keeps the data kept in the report and its options.
+- (void)testADataSourceSaysWhatItReads {
+  RDLDataSource *source = [[RDLDataSource alloc] init];
+  source.dataProvider = @"CSV";
+  source.connectString = @"data=a,b;hasheaders=false;use=embedded";
+  XCTAssertEqual(source.providerKind, RDLDataProviderKindCSV);
+  XCTAssertEqualObjects(source.keptData, @"a,b");
+  XCTAssertNil(source.documentPath);
+  XCTAssertEqual(source.documentSource, RDLDocumentSourceEmbedded);
+  XCTAssertEqualObjects([source connectionOption:@"HasHeaders"], @"false");
+
+  source.connectString = [source connectStringNamingDocument:@"live.csv" reading:RDLDocumentSourceFile];
+  XCTAssertEqualObjects(source.documentPath, @"live.csv");
+  XCTAssertEqualObjects(source.keptData, @"a,b");
+  XCTAssertEqual(source.documentSource, RDLDocumentSourceFile);
+  XCTAssertEqualObjects([source connectionOption:@"hasheaders"], @"false");
+
+  source.connectString = [source connectStringMovedToDocument:@"moved.csv"];
+  XCTAssertEqualObjects(source.documentPath, @"moved.csv");
+  XCTAssertNil(source.keptData);
+  XCTAssertEqualObjects([source connectionOption:@"hasheaders"], @"false");
+
+  source.dataProvider = @"SQL";
+  XCTAssertNil([source connectStringNamingDocument:@"x" reading:RDLDocumentSourceFile]);
+}
+
 @end

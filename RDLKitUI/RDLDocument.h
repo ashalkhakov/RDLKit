@@ -144,6 +144,13 @@
 // The data sources whose documents could not be read, in the order the report
 // lists them -- what a viewer offers to go and find.
 - (NSArray<RDLDataSource *> *)unreadableDataSources;
+// A document as a data source names it: beside the report, by its name, so a
+// report and its data move together; anywhere else, by its full path.
+- (NSString *)pathNamingDocument:(NSString *)path;
+// What a render is using, one line a parameter and a data source: what the
+// preview's Inputs button says, and what a check reads to see the values
+// reached the render.
+@property (nonatomic, readonly, copy) NSString *renderInputsSummary;
 
 // --- Export ---------------------------------------------------------------
 // The document owns the report and the parameter bindings, which is everything

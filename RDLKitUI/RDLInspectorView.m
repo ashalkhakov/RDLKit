@@ -1390,12 +1390,7 @@ static NSArray<NSNumber *> *RDLFillPopUp(NSPopUpButton *pop, NSInteger first, NS
   (void)words;
   if (index)
     *index = 0;
-  RDLItem *it = [_context selectedItem];
-  RDLExpressionScope *scope =
-        [RDLExpressionScope scopeWithReport:_context.report
-                                 dataSetName:[it isKindOfClass:[RDLDataRegion class]]
-                                                 ? [(RDLDataRegion *)it dataSetName]
-                                                 : nil];
+  RDLExpressionScope *scope = [RDLExpressionScope scopeForItem:[_context selectedItem] inReport:_context.report];
   return RDLExpressionCompletions([textView string], charRange, scope);
 }
 
