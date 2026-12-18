@@ -587,18 +587,13 @@ static NSArray<NSView *> *RDLEveryViewUnder(NSView *view) {
   NSString *xib = [NSString stringWithContentsOfFile:xibPath
                                             encoding:NSUTF8StringEncoding
                                                error:NULL];
-  NSString *source = [NSString stringWithContentsOfFile:
-                                   [dir stringByAppendingPathComponent:
-                                            @"RDLKitUI/RDLReportDesigner.m"]
-                                               encoding:NSUTF8StringEncoding
-                                                  error:NULL];
-  if (xib == nil || source == nil) {
+  if (xib == nil) {
     XCTFail(@"%@", [NSString stringWithFormat:@"cannot read %@", xibPath]);
     return;
   }
 
-  // Every outlet the XIB connects has to be a property the controller declares,
-  // or it silently connects nothing.
+  // Every outlet the XIB connects has to be a property the controller has --
+  // something that takes it -- or it silently connects nothing.
   NSError *err = nil;
   NSRegularExpression *outlets =
       [NSRegularExpression regularExpressionWithPattern:@"outlet property=\"([A-Za-z]+)\""
@@ -612,8 +607,9 @@ static NSArray<NSView *> *RDLEveryViewUnder(NSView *view) {
     if ([name isEqualToString:@"delegate"] || [name isEqualToString:@"window"] ||
         [name isEqualToString:@"view"])
       continue;
-    if ([source rangeOfString:[NSString stringWithFormat:@"*%@;", name]].location == NSNotFound &&
-        [source rangeOfString:[NSString stringWithFormat:@"*%@,", name]].location == NSNotFound)
+    NSString *setter = [NSString stringWithFormat:@"set%@%@:", [[name substringToIndex:1] uppercaseString],
+                                                  [name substringFromIndex:1]];
+    if (![RDLReportDesigner instancesRespondToSelector:NSSelectorFromString(setter)])
       XCTFail(@"%@", [NSString stringWithFormat:
                                    @"the XIB connects %@, which the controller does not declare",
                                    name]);

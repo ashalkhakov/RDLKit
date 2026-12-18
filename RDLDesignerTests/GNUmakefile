@@ -74,6 +74,9 @@ RDLDesignerTests_OBJC_FILES = \
   ../RDLKitUI/RDLExpressionTextStorage.m \
   ../RDLKitUI/RDLDatasetNavigator.m \
   ../RDLKitUI/RDLReportDesigner.m \
+  ../RDLKitUI/RDLReportDesignerSplit.m \
+  ../RDLKitUI/RDLReportDesignerElements.m \
+  ../RDLKitUI/RDLReportDesignerPanes.m \
   ../RDLKitUI/RDLReportDesignerWindowController.m \
   ../RDLKitUI/RDLReportViewController.m \
   ../RDLKitUI/RDLReportViewerWindowController.m \
@@ -84,6 +87,10 @@ RDLDesignerTests_OBJC_FILES = \
   ../RDLKitUI/RDLCanvasInteraction.m \
   ../RDLKitUI/RDLInPlaceEditor.m \
   ../RDLKitUI/RDLInspectorView.m \
+  ../RDLKitUI/RDLInspectorBindings.m \
+  ../RDLKitUI/RDLInspectorFill.m \
+  ../RDLKitUI/RDLInspectorApply.m \
+  ../RDLKitUI/RDLInspectorPaper.m \
   ../RDLKitUI/RDLDataView.m \
   ../RDLKitUI/RDLParameterPrompts.m \
   ../RDLKitUI/RDLRenderInputsEditor.m \

@@ -38,6 +38,10 @@ RDLKITUI_OBJC_FILES = \
   RDLInsertPalette.m \
   RDLInspectorFields.m \
   RDLInspectorView.m \
+  RDLInspectorBindings.m \
+  RDLInspectorFill.m \
+  RDLInspectorApply.m \
+  RDLInspectorPaper.m \
   RDLItemFactory.m \
   RDLKitUIBundle.m \
   RDLOutlineDataSource.m \
@@ -53,6 +57,9 @@ RDLKITUI_OBJC_FILES = \
   RDLProblemsView.m \
   RDLRenderInputsEditor.m \
   RDLReportDesigner.m \
+  RDLReportDesignerSplit.m \
+  RDLReportDesignerElements.m \
+  RDLReportDesignerPanes.m \
   RDLReportDesignerWindowController.m \
   RDLReportViewController.m \
   RDLReportViewerWindowController.m \
