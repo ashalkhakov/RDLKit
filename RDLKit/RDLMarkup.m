@@ -189,10 +189,10 @@ static NSString *RDLDecodeEntities(NSString *s) {
 
 // One reading of one run's markup.
 @interface RDLMarkupReader : NSObject
-@property (nonatomic, strong) RDLTextRun *run;
-@property (nonatomic, strong) RDLParagraph *paragraph;
+@property (nonatomic, strong) RDLLaidOutRun *run;
+@property (nonatomic, strong) RDLLaidOutParagraph *paragraph;
 @property (nonatomic, assign) CGFloat fontSize;
-@property (nonatomic, strong) NSMutableArray<RDLParagraph *> *paragraphs;
+@property (nonatomic, strong) NSMutableArray<RDLLaidOutParagraph *> *paragraphs;
 @property (nonatomic, strong) NSMutableArray<RDLMarkupElement *> *open;
 // A block opened or closed since the last text: the next text starts a line.
 @property (nonatomic, assign) BOOL breakPending;
@@ -201,20 +201,20 @@ static NSString *RDLDecodeEntities(NSString *s) {
 
 @implementation RDLMarkupReader
 
-- (BOOL)paragraphHasText:(RDLParagraph *)paragraph {
-  for (RDLTextRun *r in paragraph.runs)
-    if ([r.value length])
+- (BOOL)paragraphHasText:(RDLLaidOutParagraph *)paragraph {
+  for (RDLLaidOutRun *r in paragraph.runs)
+    if ([r.text length])
       return YES;
   return NO;
 }
 
-- (BOOL)endsInSpace:(RDLParagraph *)paragraph {
-  return [[[paragraph.runs lastObject] value] hasSuffix:@" "];
+- (BOOL)endsInSpace:(RDLLaidOutParagraph *)paragraph {
+  return [[[paragraph.runs lastObject] text] hasSuffix:@" "];
 }
 
 // A paragraph inside a list item is that item: numbered or bulleted by the
 // innermost list around it, as deep as the lists go.
-- (void)applyListTo:(RDLParagraph *)paragraph {
+- (void)applyListTo:(RDLLaidOutParagraph *)paragraph {
   NSInteger depth = 0;
   RDLMarkupTag list = RDLMarkupTagUnspecified;
   BOOL inItem = NO;
@@ -233,11 +233,11 @@ static NSString *RDLDecodeEntities(NSString *s) {
   paragraph.listLevel = depth;
 }
 
-- (RDLParagraph *)startParagraph {
-  RDLTextRun *last = [[self.paragraphs lastObject].runs lastObject];
-  if ([last.value hasSuffix:@" "])
-    last.value = [last.value substringToIndex:[last.value length] - 1];
-  RDLParagraph *p = [[RDLParagraph alloc] init];
+- (RDLLaidOutParagraph *)startParagraph {
+  RDLLaidOutRun *last = [[self.paragraphs lastObject].runs lastObject];
+  if ([last.text hasSuffix:@" "])
+    last.text = [last.text substringToIndex:[last.text length] - 1];
+  RDLLaidOutParagraph *p = [[RDLLaidOutParagraph alloc] init];
   p.style = self.paragraph.style;
   [self applyListTo:p];
   [self.paragraphs addObject:p];
@@ -245,11 +245,11 @@ static NSString *RDLDecodeEntities(NSString *s) {
 }
 
 - (void)lineBreak {
-  RDLParagraph *current = [self.paragraphs lastObject];
+  RDLLaidOutParagraph *current = [self.paragraphs lastObject];
   if (![self paragraphHasText:current]) {
     // An empty line: a run of nothing holds its place.
-    RDLTextRun *empty = [[RDLTextRun alloc] init];
-    empty.value = @"";
+    RDLLaidOutRun *empty = [[RDLLaidOutRun alloc] init];
+    empty.text = @"";
     [current.runs addObject:empty];
   }
   [self startParagraph];
@@ -260,7 +260,7 @@ static NSString *RDLDecodeEntities(NSString *s) {
   if ([raw length] == 0)
     return;
   NSString *text = RDLCollapseWhitespace(raw);
-  RDLParagraph *current = [self.paragraphs lastObject];
+  RDLLaidOutParagraph *current = [self.paragraphs lastObject];
   BOOL lineStarts = self.breakPending || ![self paragraphHasText:current];
   if ([text hasPrefix:@" "] && (lineStarts || [self endsInSpace:current]))
     text = [text substringFromIndex:1];
@@ -274,11 +274,11 @@ static NSString *RDLDecodeEntities(NSString *s) {
   self.breakPending = NO;
 
   RDLMarkupElement *top = [self.open lastObject];
-  RDLTextRun *out = [[RDLTextRun alloc] init];
-  out.value = RDLDecodeEntities(text);
+  RDLLaidOutRun *out = [[RDLLaidOutRun alloc] init];
+  out.text = RDLDecodeEntities(text);
   out.style = top.style ? [RDLStyle styleByMerging:top.style over:self.run.style] : self.run.style;
   out.toolTip = self.run.toolTip;
-  out.hyperlink = [top.link length] ? [RDLValue literal:top.link] : self.run.hyperlink;
+  out.hyperlink = [top.link length] ? top.link : self.run.hyperlink;
   if (!self.labelled) {
     out.label = self.run.label;
     self.labelled = YES;
@@ -488,17 +488,17 @@ static NSString *RDLDecodeEntities(NSString *s) {
 
 @implementation RDLMarkup
 
-+ (BOOL)appendMarkupOfRun:(RDLTextRun *)run
-                paragraph:(RDLParagraph *)paragraph
++ (BOOL)appendMarkupOfRun:(RDLLaidOutRun *)run
+                paragraph:(RDLLaidOutParagraph *)paragraph
                  fontSize:(CGFloat)fontSize
-             toParagraphs:(NSMutableArray<RDLParagraph *> *)paragraphs {
+             toParagraphs:(NSMutableArray<RDLLaidOutParagraph *> *)paragraphs {
   RDLMarkupReader *reader = [[RDLMarkupReader alloc] init];
   reader.run = run;
   reader.paragraph = paragraph;
   reader.fontSize = fontSize;
   reader.paragraphs = paragraphs;
   reader.open = [NSMutableArray array];
-  return [reader read:run.value ?: @""];
+  return [reader read:run.text ?: @""];
 }
 
 @end

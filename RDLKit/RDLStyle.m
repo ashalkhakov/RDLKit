@@ -269,18 +269,13 @@ static const char *RDLLengthUnitSuffix(RDLLengthUnit unit) {
 }
 @end
 
-@implementation RDLParagraph
-- (instancetype)init {
-  if ((self = [super init]))
-    _runs = [NSMutableArray array];
-  return self;
-}
+@implementation RDLParagraphLayout
 - (BOOL)hasOwnLayout {
   return self.leftIndent || self.rightIndent || self.hangingIndent || self.spaceBefore ||
          self.spaceAfter || self.listLevel > 0 ||
          (self.listStyle != RDLListStyleUnspecified && self.listStyle != RDLListStyleNone);
 }
-- (void)takeLayoutFrom:(RDLParagraph *)other {
+- (void)takeLayoutFrom:(RDLParagraphLayout *)other {
   self.leftIndent = other.leftIndent;
   self.rightIndent = other.rightIndent;
   self.hangingIndent = other.hangingIndent;
@@ -288,5 +283,13 @@ static const char *RDLLengthUnitSuffix(RDLLengthUnit unit) {
   self.spaceAfter = other.spaceAfter;
   self.listStyle = other.listStyle;
   self.listLevel = other.listLevel;
+}
+@end
+
+@implementation RDLParagraph
+- (instancetype)init {
+  if ((self = [super init]))
+    _runs = [NSMutableArray array];
+  return self;
 }
 @end

@@ -4,6 +4,9 @@
 // Renaming, stacking, arranging and the page: where items are and what they
 // are called.
 
+// The methods the class declares are implemented here.
+#pragma clang diagnostic ignored "-Wobjc-protocol-method-implementation"
+
 @implementation RDLEditor (RDLArrange)
 
 #pragma mark - Renaming an item

@@ -95,7 +95,7 @@ static CGFloat RDLEstimateTextHeight(NSString *text, RDLStyle *style, CGFloat wi
 static NSAttributedString *RDLTextboxText(RDLTextbox *item, RDLStyle *st, RDLEvalScope *scope,
                                           NSString **plain) {
   if ([item.paragraphs count]) {
-    NSArray<RDLParagraph *> *paragraphs = RDLEvaluatedParagraphs(item, st ?: item.style, scope, plain);
+    NSArray<RDLLaidOutParagraph *> *paragraphs = RDLEvaluatedParagraphs(item, st ?: item.style, scope, plain);
     return [RDLTextAttributes attributedStringForParagraphs:paragraphs baseStyle:st scale:1.0];
   }
   NSString *text = [RDLExpression formatValue:[RDLExpression evaluate:item.value scope:scope]

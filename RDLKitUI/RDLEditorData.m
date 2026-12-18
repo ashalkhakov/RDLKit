@@ -3,6 +3,9 @@
 
 // Datasets, their fields and options, and the report's embedded images.
 
+// The methods the class declares are implemented here.
+#pragma clang diagnostic ignored "-Wobjc-protocol-method-implementation"
+
 @implementation RDLEditor (RDLData)
 
 #pragma mark - Datasets

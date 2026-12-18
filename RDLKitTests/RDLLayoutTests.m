@@ -1917,8 +1917,8 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   } else {
     if ([[(RDLLaidOutTextbox *)li spans] count] != 2)
       XCTFail(@"%@", @"richtext: laid-out spans should keep 2 paragraphs");
-    RDLTextRun *lr2 = [[[(RDLLaidOutTextbox *)li spans].firstObject runs] count] > 1 ? [[(RDLLaidOutTextbox *)li spans].firstObject runs][1] : nil;
-    if (![lr2.value isEqualToString:@"Ada"])
+    RDLLaidOutRun *lr2 = [[[(RDLLaidOutTextbox *)li spans].firstObject runs] count] > 1 ? [[(RDLLaidOutTextbox *)li spans].firstObject runs][1] : nil;
+    if (![lr2.text isEqualToString:@"Ada"])
       XCTFail(@"%@", @"richtext: run expression should evaluate to Ada");
     if ([RDLLaidText(li) rangeOfString:@"Hello Ada"].location == NSNotFound)
       XCTFail(@"%@", @"richtext: flattened laid-out text should read Hello Ada");
@@ -4218,7 +4218,7 @@ static CGFloat RDLHeightOfItemNamed(NSArray<RDLLaidOutPage *> *pages, NSString *
       XCTFail(@"%@", [NSString stringWithFormat:@"%@: the text box should be laid out", when]);
       return;
     }
-    RDLParagraph *para = [((RDLLaidOutTextbox *)laid).spans firstObject];
+    RDLLaidOutParagraph *para = [((RDLLaidOutTextbox *)laid).spans firstObject];
     RDLStyle *loss = [para.runs.lastObject style];
     if (![loss.color isEqualToString:@"#FF0000"] || loss.fontWeight != RDLFontWeightBold ||
         fabs([loss.fontSize points] - 14) > 0.01 || para.style.textAlign != RDLTextAlignCenter)
@@ -4268,14 +4268,14 @@ static CGFloat RDLHeightOfItemNamed(NSArray<RDLLaidOutPage *> *pages, NSString *
     }
     NSArray *pages = [RDLGenerator pagesForReport:r parameters:@{}];
     RDLLaidOutItem *laid = RDLFirstLaid(pages, @"See the guide");
-    RDLTextRun *guide = [[((RDLLaidOutTextbox *)laid).spans.firstObject runs] lastObject];
-    if (![guide.hyperlink.literal isEqualToString:@"https://example.com/docs"] ||
-        ![guide.toolTip.literal isEqualToString:@"Opens the guide"] ||
-        ![guide.label.literal isEqualToString:@"Guide"])
+    RDLLaidOutRun *guide = [[((RDLLaidOutTextbox *)laid).spans.firstObject runs] lastObject];
+    if (![guide.hyperlink isEqualToString:@"https://example.com/docs"] ||
+        ![guide.toolTip isEqualToString:@"Opens the guide"] ||
+        ![guide.label isEqualToString:@"Guide"])
       XCTFail(@"%@", [NSString stringWithFormat:@"%@: the run's link, tooltip and label should be "
                                                 @"evaluated: %@, %@, %@",
-                                                when, guide.hyperlink.literal, guide.toolTip.literal,
-                                                guide.label.literal]);
+                                                when, guide.hyperlink, guide.toolTip,
+                                                guide.label]);
     NSString *html = [RDLHTMLBackend HTMLStringForPages:pages title:@"t"];
     for (NSString *needle in @[ @"<a href=\"https://example.com/docs\" style=\"color:inherit;\">"
                                 @"<span title=\"Opens the guide\">the guide</span></a>",
@@ -4294,10 +4294,10 @@ static CGFloat RDLHeightOfItemNamed(NSArray<RDLLaidOutPage *> *pages, NSString *
 }
 
 
-static RDLTextRun *RDLRunNamed(NSArray<RDLParagraph *> *paragraphs, NSString *value) {
-  for (RDLParagraph *para in paragraphs)
-    for (RDLTextRun *run in para.runs)
-      if ([run.value isEqualToString:value])
+static RDLLaidOutRun *RDLRunNamed(NSArray<RDLLaidOutParagraph *> *paragraphs, NSString *text) {
+  for (RDLLaidOutParagraph *para in paragraphs)
+    for (RDLLaidOutRun *run in para.runs)
+      if ([run.text isEqualToString:text])
         return run;
   return nil;
 }
@@ -4335,16 +4335,16 @@ static RDLTextRun *RDLRunNamed(NSArray<RDLParagraph *> *paragraphs, NSString *va
   for (NSUInteger pass = 0; pass < 2; pass++) {
     NSString *when = pass ? @"read back" : @"built";
     NSArray *pages = [RDLGenerator pagesForReport:r parameters:@{}];
-    NSArray<RDLParagraph *> *paras = nil;
+    NSArray<RDLLaidOutParagraph *> *paras = nil;
     for (RDLLaidOutPage *page in pages)
       for (RDLLaidOutItem *it in page.items)
         if ([it.name isEqualToString:@"Read"])
           paras = ((RDLLaidOutTextbox *)it).spans;
     NSMutableArray<NSString *> *lines = [NSMutableArray array];
-    for (RDLParagraph *p in paras) {
+    for (RDLLaidOutParagraph *p in paras) {
       NSMutableString *line = [NSMutableString string];
-      for (RDLTextRun *run in p.runs)
-        [line appendString:run.value];
+      for (RDLLaidOutRun *run in p.runs)
+        [line appendString:run.text];
       [lines addObject:line];
     }
     NSArray *expected = @[ @"Intro:", @"Title", @"A bold & red link", @"One", @"Two", @"Sub",
@@ -4353,7 +4353,7 @@ static RDLTextRun *RDLRunNamed(NSArray<RDLParagraph *> *paragraphs, NSString *va
       XCTFail(@"%@", [NSString stringWithFormat:@"%@: paragraphs %@, not %@", when, lines, expected]);
       return;
     }
-    RDLTextRun *title = RDLRunNamed(paras, @"Title"), *bold = RDLRunNamed(paras, @"bold"),
+    RDLLaidOutRun *title = RDLRunNamed(paras, @"Title"), *bold = RDLRunNamed(paras, @"bold"),
                *red = RDLRunNamed(paras, @"red"), *link = RDLRunNamed(paras, @"link");
     if (title.style.fontWeight != RDLFontWeightBold || fabs([title.style.fontSize points] - 20) > 0.01)
       XCTFail(@"%@", [NSString stringWithFormat:@"%@: an h1 is bold at twice the size", when]);
@@ -4365,8 +4365,8 @@ static RDLTextRun *RDLRunNamed(NSArray<RDLParagraph *> *paragraphs, NSString *va
       XCTFail(@"%@", [NSString stringWithFormat:@"%@: <font> sets colour, face and size: %@ %@ %@",
                                                 when, red.style.color, red.style.fontFamily,
                                                 [red.style.fontSize stringValue]]);
-    if (![link.hyperlink.literal isEqualToString:@"https://example.com/?a=1&b=2"])
-      XCTFail(@"%@", [NSString stringWithFormat:@"%@: <a> links: %@", when, link.hyperlink.literal]);
+    if (![link.hyperlink isEqualToString:@"https://example.com/?a=1&b=2"])
+      XCTFail(@"%@", [NSString stringWithFormat:@"%@: <a> links: %@", when, link.hyperlink]);
     if (paras[3].listStyle != RDLListStyleBulleted || paras[3].listLevel != 1 ||
         paras[4].listStyle != RDLListStyleBulleted || paras[5].listStyle != RDLListStyleNumbered ||
         paras[5].listLevel != 2 || paras[2].listStyle == RDLListStyleBulleted)

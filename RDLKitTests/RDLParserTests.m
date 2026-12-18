@@ -1414,16 +1414,16 @@ static NSString *RDLLegacyMatrixRDL(void) {
   // keeps the *preceding* paragraph's alignment.
   RDLStyle *itemStyle = [RDLStyle defaultStyle];
   itemStyle.textAlign = RDLTextAlignLeft;
-  RDLParagraph *p1 = [[RDLParagraph alloc] init];
+  RDLLaidOutParagraph *p1 = [[RDLLaidOutParagraph alloc] init];
   RDLStyle *pa1 = [[RDLStyle alloc] init];
   pa1.textAlign = RDLTextAlignRight;
   p1.style = pa1;
-  RDLTextRun *run1 = [[RDLTextRun alloc] init];
-  run1.value = @"one";
+  RDLLaidOutRun *run1 = [[RDLLaidOutRun alloc] init];
+  run1.text = @"one";
   [p1.runs addObject:run1];
-  RDLParagraph *p2 = [[RDLParagraph alloc] init];
-  RDLTextRun *run2 = [[RDLTextRun alloc] init];
-  run2.value = @"two";
+  RDLLaidOutParagraph *p2 = [[RDLLaidOutParagraph alloc] init];
+  RDLLaidOutRun *run2 = [[RDLLaidOutRun alloc] init];
+  run2.text = @"two";
   RDLStyle *boldRun = [[RDLStyle alloc] init];
   boldRun.fontWeight = RDLFontWeightBold;
   run2.style = boldRun;

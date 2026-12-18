@@ -51,6 +51,25 @@
   return @"Textbox";
 }
 
+- (NSArray<RDLLaidOutParagraph *> *)paragraphsAsWritten {
+  if (self.paragraphs == nil)
+    return nil;
+  NSMutableArray<RDLLaidOutParagraph *> *out = [NSMutableArray array];
+  for (RDLParagraph *para in self.paragraphs) {
+    RDLLaidOutParagraph *shown = [[RDLLaidOutParagraph alloc] init];
+    shown.style = para.style;
+    [shown takeLayoutFrom:para];
+    for (RDLTextRun *run in para.runs) {
+      RDLLaidOutRun *text = [[RDLLaidOutRun alloc] init];
+      text.text = run.value;
+      text.style = run.style;
+      [shown.runs addObject:text];
+    }
+    [out addObject:shown];
+  }
+  return out;
+}
+
 @end
 
 @implementation RDLLine

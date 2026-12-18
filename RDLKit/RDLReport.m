@@ -593,6 +593,17 @@ static RDLTablixMember *RDLMemberNamedIn(NSArray<RDLTablixMember *> *members, NS
 }
 @end
 
+@implementation RDLLaidOutRun
+@end
+
+@implementation RDLLaidOutParagraph
+- (instancetype)init {
+  if ((self = [super init]))
+    _runs = [NSMutableArray array];
+  return self;
+}
+@end
+
 @implementation RDLLaidOutTextbox
 - (NSString *)rdlElementName {
   return @"Textbox";

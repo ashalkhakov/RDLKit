@@ -517,7 +517,7 @@ static NSString *RDLChartSVG(RDLLaidOutChart *it) {
         NSMutableString *rich = [NSMutableString string];
         NSArray<NSString *> *markers = [RDLTextAttributes listMarkersForParagraphs:tb.spans];
         NSUInteger paraIndex = 0;
-        for (RDLParagraph *para in tb.spans) {
+        for (RDLLaidOutParagraph *para in tb.spans) {
           NSString *marker = markers[paraIndex++];
           NSMutableString *ps = [NSMutableString string];
           if (para.style.textAlign != RDLTextAlignUnspecified)
@@ -544,7 +544,7 @@ static NSString *RDLChartSVG(RDLLaidOutChart *it) {
             [rich appendFormat:@"<span class=\"rdl-list-marker\" style=\"display:inline-block;"
                                @"width:%gpt;text-indent:0;\">%@</span>",
                                otherLines - firstLine, RDLHTMLEsc(marker)];
-          for (RDLTextRun *run in para.runs) {
+          for (RDLLaidOutRun *run in para.runs) {
             NSMutableString *rs = [NSMutableString string];
             RDLStyle *s = run.style;
             if ([s.color length])
@@ -563,16 +563,16 @@ static NSString *RDLChartSVG(RDLLaidOutChart *it) {
               [rs appendFormat:@"text-decoration:%@;", rdeco];
             NSString *runHTML =
                 [rs length] ? [NSString stringWithFormat:@"<span style=\"%@\">%@</span>",
-                                                         RDLHTMLEsc(rs), RDLHTMLEsc(run.value ?: @"")]
-                            : RDLHTMLEsc(run.value ?: @"");
+                                                         RDLHTMLEsc(rs), RDLHTMLEsc(run.text ?: @"")]
+                            : RDLHTMLEsc(run.text ?: @"");
             // The run's tooltip, and its link -- unless the whole box is a
             // link already, since one link cannot hold another.
-            if ([run.toolTip.literal length])
+            if ([run.toolTip length])
               runHTML = [NSString stringWithFormat:@"<span title=\"%@\">%@</span>",
-                                                   RDLHTMLEsc(run.toolTip.literal), runHTML];
-            if ([run.hyperlink.literal length] && ![it.hyperlink length])
+                                                   RDLHTMLEsc(run.toolTip), runHTML];
+            if ([run.hyperlink length] && ![it.hyperlink length])
               runHTML = [NSString stringWithFormat:@"<a href=\"%@\" style=\"color:inherit;\">%@</a>",
-                                                   RDLHTMLEsc(run.hyperlink.literal), runHTML];
+                                                   RDLHTMLEsc(run.hyperlink), runHTML];
             [rich appendString:runHTML];
           }
           [rich appendString:@"</div>"];

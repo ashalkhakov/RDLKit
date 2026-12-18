@@ -4,6 +4,9 @@
 // Structure: inserting and removing items, the tablix's rows, columns, cells
 // and groups, and charts.
 
+// The methods the class declares are implemented here.
+#pragma clang diagnostic ignored "-Wobjc-protocol-method-implementation"
+
 @implementation RDLEditor (RDLStructure)
 
 #pragma mark - Structure

@@ -512,7 +512,7 @@ static void RDLDrawGroupBrackets(RDLTablix *tablix, NSRect r) {
       RDLTextbox *tb = [it isKindOfClass:[RDLTextbox class]] ? (RDLTextbox *)it : nil;
       NSAttributedString *text =
           [tb.paragraphs count]
-              ? [RDLTextAttributes attributedStringForParagraphs:tb.paragraphs
+              ? [RDLTextAttributes attributedStringForParagraphs:[tb paragraphsAsWritten]
                                                        baseStyle:it.style
                                                            scale:1.0]
               : RDLAttributedText(tb.value ?: it.rdlElementName, it.style);

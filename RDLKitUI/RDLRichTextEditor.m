@@ -97,7 +97,7 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
 + (NSAttributedString *)text:(NSAttributedString *)text
                      forItem:(RDLTextbox *)item
     changingParagraphsInRange:(NSRange)range
-                        with:(void (^)(RDLParagraph *layout))change
+                        with:(void (^)(RDLParagraphLayout *layout))change
                    selection:(NSRange *)selection {
   NSMutableAttributedString *marked = [text mutableCopy];
   NSString *string = [marked string];
@@ -106,12 +106,12 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
   NSArray<NSValue *> *touched = RDLParagraphRangesTouching(string, range);
   for (NSValue *value in touched) {
     NSRange paragraph = [value rangeValue];
-    RDLParagraph *layout = [[RDLParagraph alloc] init];
-    RDLParagraph *was = paragraph.length ? [marked attribute:RDLParagraphLayoutAttributeName
+    RDLParagraphLayout *layout = [[RDLParagraphLayout alloc] init];
+    RDLParagraphLayout *was = paragraph.length ? [marked attribute:RDLParagraphLayoutAttributeName
                                                      atIndex:paragraph.location
                                               effectiveRange:NULL]
                                          : nil;
-    if ([was isKindOfClass:[RDLParagraph class]])
+    if ([was isKindOfClass:[RDLParagraphLayout class]])
       [layout takeLayoutFrom:was];
     change(layout);
     // A paragraph with nothing in it and nothing after has no character to
@@ -142,7 +142,7 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
   return out;
 }
 
-- (void)changeSelectedParagraphs:(void (^)(RDLParagraph *layout))change {
+- (void)changeSelectedParagraphs:(void (^)(RDLParagraphLayout *layout))change {
   NSTextView *tv = _textView;
   NSRange selection = [tv selectedRange];
   NSAttributedString *changed = [RDLRichTextEditor text:[tv textStorage]
@@ -163,7 +163,7 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
   (void)sender;
   NSInteger at = [_listPop indexOfSelectedItem];
   RDLListStyle style = at > 0 ? (RDLListStyle)[RDLListStyles()[(NSUInteger)at] integerValue] : RDLListStyleNone;
-  [self changeSelectedParagraphs:^(RDLParagraph *layout) {
+  [self changeSelectedParagraphs:^(RDLParagraphLayout *layout) {
     BOOL list = style != RDLListStyleNone;
     layout.listStyle = list ? style : RDLListStyleUnspecified;
     layout.listLevel = list ? MAX(layout.listLevel, 1) : 0;
@@ -172,7 +172,7 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
 
 // In and out: a list item a level, any other paragraph a quarter of an inch.
 - (void)moveSelectedParagraphsBy:(NSInteger)steps {
-  [self changeSelectedParagraphs:^(RDLParagraph *layout) {
+  [self changeSelectedParagraphs:^(RDLParagraphLayout *layout) {
     BOOL list = layout.listStyle == RDLListStyleBulleted || layout.listStyle == RDLListStyleNumbered;
     if (list) {
       layout.listLevel = MAX(layout.listLevel + steps, 1);
@@ -270,12 +270,12 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
   // The list the caret's paragraph is in, if any.
   NSUInteger caret = MIN([_textView selectedRange].location, [[_textView textStorage] length]);
   NSUInteger probe = caret < [[_textView textStorage] length] ? caret : (caret > 0 ? caret - 1 : 0);
-  RDLParagraph *layout = [[_textView textStorage] length]
+  RDLParagraphLayout *layout = [[_textView textStorage] length]
                              ? [[_textView textStorage] attribute:RDLParagraphLayoutAttributeName
                                                           atIndex:probe
                                                    effectiveRange:NULL]
                              : nil;
-  NSUInteger list = [layout isKindOfClass:[RDLParagraph class]] ? [RDLListStyles() indexOfObject:@(layout.listStyle)]
+  NSUInteger list = [layout isKindOfClass:[RDLParagraphLayout class]] ? [RDLListStyles() indexOfObject:@(layout.listStyle)]
                                                                 : NSNotFound;
   [_listPop selectItemAtIndex:list == NSNotFound ? 0 : (NSInteger)list];
 }

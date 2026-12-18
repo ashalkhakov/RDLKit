@@ -190,7 +190,7 @@ RDLStyle *RDLResolveStyle(RDLStyle *s, RDLEvalScope *scope);
 
 CGFloat RDLPtToIn(RDLLength *length, CGFloat fallbackPt);
 
-NSArray<RDLParagraph *> *RDLEvaluatedParagraphs(RDLTextbox *tb, RDLStyle *style,
+NSArray<RDLLaidOutParagraph *> *RDLEvaluatedParagraphs(RDLTextbox *tb, RDLStyle *style,
                                                        RDLEvalScope *scope, NSString **joined);
 
 CGFloat RDLTextboxFittedHeight(RDLTextbox *item, CGFloat width, RDLEvalScope *scope);

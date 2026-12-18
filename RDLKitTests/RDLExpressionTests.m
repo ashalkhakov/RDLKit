@@ -3008,10 +3008,10 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
         RDLLaidOutTextbox *box = (RDLLaidOutTextbox *)item;
         if (box.text)
           [texts addObject:box.text];
-        for (RDLParagraph *span in box.spans)
-          for (RDLTextRun *run in span.runs)
-            if (run.value)
-              [texts addObject:run.value];
+        for (RDLLaidOutParagraph *span in box.spans)
+          for (RDLLaidOutRun *run in span.runs)
+            if (run.text)
+              [texts addObject:run.text];
       }
   if (![texts containsObject:@"\uFF11\uFF12\uFF13\uFF14"])
     XCTFail(@"%@", [NSString stringWithFormat:@"a numeral language given by an expression should be used: %@", texts]);

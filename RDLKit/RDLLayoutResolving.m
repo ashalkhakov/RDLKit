@@ -234,19 +234,19 @@ CGFloat RDLPtToIn(RDLLength *length, CGFloat fallbackPt) {
 // A text box's paragraphs with every run evaluated and formatted -- each run in
 // its own format and culture where it names one -- which is what is drawn, and
 // so what has to be measured. `joined` receives their text, a line each.
-// A value evaluated for this instance, as a literal; nil when it is empty.
-static RDLValue *RDLEvaluatedText(RDLValue *value, RDLEvalScope *scope) {
+// A value evaluated for this instance, as text; nil when it is empty.
+static NSString *RDLEvaluatedText(RDLValue *value, RDLEvalScope *scope) {
   NSString *text = value ? [value evaluateTextInScope:scope] : nil;
-  return [text length] ? [RDLValue literal:text] : nil;
+  return [text length] ? text : nil;
 }
 
-NSArray<RDLParagraph *> *RDLEvaluatedParagraphs(RDLTextbox *tb, RDLStyle *style,
+NSArray<RDLLaidOutParagraph *> *RDLEvaluatedParagraphs(RDLTextbox *tb, RDLStyle *style,
                                                        RDLEvalScope *scope, NSString **joined) {
-  NSMutableArray<RDLParagraph *> *spans = [NSMutableArray array];
+  NSMutableArray<RDLLaidOutParagraph *> *spans = [NSMutableArray array];
   for (RDLParagraph *para in tb.paragraphs) {
     // Run and paragraph styles may be expressions too, evaluated for this
     // instance like the text itself.
-    RDLParagraph *outPara = [[RDLParagraph alloc] init];
+    RDLLaidOutParagraph *outPara = [[RDLLaidOutParagraph alloc] init];
     outPara.style = RDLResolveStyle(para.style, scope);
     [outPara takeLayoutFrom:para];
     [spans addObject:outPara];
@@ -254,11 +254,11 @@ NSArray<RDLParagraph *> *RDLEvaluatedParagraphs(RDLTextbox *tb, RDLStyle *style,
     // the last of them, or on a line of their own when the markup ended a block.
     BOOL breakPending = NO;
     for (RDLTextRun *run in para.runs) {
-      RDLTextRun *outRun = [[RDLTextRun alloc] init];
+      RDLLaidOutRun *outRun = [[RDLLaidOutRun alloc] init];
       RDLStyle *runStyle = RDLResolveStyle(run.style, scope);
       outRun.style = runStyle;
       // The run's own Format, culture, calendar and digits, else the text box's.
-      outRun.value = [RDLExpression formatValue:[RDLExpression evaluate:run.value scope:scope]
+      outRun.text = [RDLExpression formatValue:[RDLExpression evaluate:run.value scope:scope]
                                      formatting:RDLFormattingOf([RDLStyle styleByMerging:runStyle over:style], scope.language)];
       outRun.label = RDLEvaluatedText(run.label, scope);
       outRun.toolTip = RDLEvaluatedText(run.toolTip, scope);
@@ -272,7 +272,7 @@ NSArray<RDLParagraph *> *RDLEvaluatedParagraphs(RDLTextbox *tb, RDLStyle *style,
         continue;
       }
       if (breakPending && [[spans lastObject].runs count]) {
-        RDLParagraph *next = [[RDLParagraph alloc] init];
+        RDLLaidOutParagraph *next = [[RDLLaidOutParagraph alloc] init];
         next.style = outPara.style;
         [spans addObject:next];
       }
@@ -282,10 +282,10 @@ NSArray<RDLParagraph *> *RDLEvaluatedParagraphs(RDLTextbox *tb, RDLStyle *style,
   }
   if (joined) {
     NSMutableArray<NSString *> *flat = [NSMutableArray array];
-    for (RDLParagraph *para in spans) {
+    for (RDLLaidOutParagraph *para in spans) {
       NSMutableString *paraText = [NSMutableString string];
-      for (RDLTextRun *run in para.runs)
-        [paraText appendString:run.value ?: @""];
+      for (RDLLaidOutRun *run in para.runs)
+        [paraText appendString:run.text ?: @""];
       [flat addObject:paraText];
     }
     *joined = [flat componentsJoinedByString:@"\n"];

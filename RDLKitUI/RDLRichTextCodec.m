@@ -144,7 +144,7 @@ BOOL RDLTextboxHoldsRichText(RDLTextbox *box) {
     return plain;
   }
   NSMutableAttributedString *out =
-      [[RDLTextAttributes attributedStringForParagraphs:item.paragraphs
+      [[RDLTextAttributes attributedStringForParagraphs:[item paragraphsAsWritten]
                                              baseStyle:item.style
                                                  scale:1.0] mutableCopy];
   // The kit builds the text; the runs that are expressions are marked here,
@@ -237,11 +237,11 @@ BOOL RDLTextboxHoldsRichText(RDLTextbox *box) {
     // The paragraph's indents, spacing and list style ride on its characters,
     // the newline ending it included, so an empty paragraph keeps them too.
     NSUInteger probe = paraRange.length ? paraRange.location : paraEnd;
-    RDLParagraph *layout = probe < len ? [text attribute:RDLParagraphLayoutAttributeName
+    RDLParagraphLayout *layout = probe < len ? [text attribute:RDLParagraphLayoutAttributeName
                                                  atIndex:probe
                                           effectiveRange:NULL]
                                        : nil;
-    if ([layout isKindOfClass:[RDLParagraph class]] && [layout hasOwnLayout]) {
+    if ([layout isKindOfClass:[RDLParagraphLayout class]] && [layout hasOwnLayout]) {
       [para takeLayoutFrom:layout];
       rich = YES;
     }

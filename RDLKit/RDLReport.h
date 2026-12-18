@@ -659,24 +659,31 @@ typedef NS_ENUM(NSInteger, RDLBoxEdge) {
 - (void)takeOwnPropertiesFrom:(RDLTextRun *)other;
 @end
 
-@interface RDLParagraph : NSObject
-@property (nonatomic, strong) RDLStyle *style; // sparse (TextAlign …); nil = inherit
-@property (nonatomic, strong) NSMutableArray<RDLTextRun *> *runs;
-// Where the paragraph's lines start and end, and the space around it. A
-// positive HangingIndent starts the lines after the first further in; a
+// A paragraph's style (TextAlign, LineHeight ...; sparse, nil = inherit) and
+// layout: where its lines start and end, the space around it, and its place in
+// a list. What a report's paragraph and a laid-out one have alike.
+@interface RDLParagraphLayout : NSObject
+@property (nonatomic, strong) RDLStyle *style;
+// A positive HangingIndent starts the lines after the first further in; a
 // negative one indents the first line instead. nil means none.
 @property (nonatomic, strong) RDLLength *leftIndent, *rightIndent, *hangingIndent;
 @property (nonatomic, strong) RDLLength *spaceBefore, *spaceAfter;
 // A list item: numbered or bulleted, nested ListLevel deep (1 at the top).
 @property (nonatomic, assign) RDLListStyle listStyle;
 @property (nonatomic, assign) NSInteger listLevel;
-// Whether any of the above is set: an indent, spacing, or a list item.
+// Whether any of the layout is set: an indent, spacing, or a list item.
 - (BOOL)hasOwnLayout;
-// Takes the indents, spacing and list style of `other`, leaving style and runs.
-- (void)takeLayoutFrom:(RDLParagraph *)other;
+// Takes the indents, spacing and list style of `other`, not its style.
+- (void)takeLayoutFrom:(RDLParagraphLayout *)other;
+@end
+
+// A report's paragraph: its runs say what is shown, as text or expressions.
+@interface RDLParagraph : RDLParagraphLayout
+@property (nonatomic, strong) NSMutableArray<RDLTextRun *> *runs;
 @end
 
 @class RDLTablixBody;
+@class RDLLaidOutParagraph;
 @class RDLTablixHierarchy;
 @class RDLFilter;
 @class RDLSortExpression;
@@ -741,6 +748,9 @@ typedef NS_ENUM(NSInteger, RDLBoxEdge) {
 // HideDuplicates: the group or dataset within which a value the same as the
 // one shown above it is left blank. nil when repeated values are shown.
 @property (nonatomic, copy) NSString *hideDuplicates;
+// The paragraphs as written: each run's value as its text, an expression as
+// its source. What the designer shows and edits; nil when there are none.
+- (NSArray<RDLLaidOutParagraph *> *)paragraphsAsWritten;
 @end
 
 @interface RDLLine : RDLItem
@@ -1759,11 +1769,25 @@ typedef NS_ENUM(NSInteger, RDLLaidOutRegion) {
 @property (nonatomic, readonly) NSString *rdlElementName;
 @end
 
+// A run of text as it comes out: what it says, in its own style over the
+// text box's (sparse; nil = inherit), with the label, tooltip and link it
+// came out with -- nil for none.
+@interface RDLLaidOutRun : NSObject
+@property (nonatomic, copy) NSString *text;
+@property (nonatomic, strong) RDLStyle *style;
+@property (nonatomic, copy) NSString *label, *toolTip, *hyperlink;
+@end
+
+// A paragraph as it comes out, or as the designer shows one: its runs are text.
+@interface RDLLaidOutParagraph : RDLParagraphLayout
+@property (nonatomic, strong) NSMutableArray<RDLLaidOutRun *> *runs;
+@end
+
 @interface RDLLaidOutTextbox : RDLLaidOutItem
 @property (nonatomic, copy) NSString *text;
 // Rich text: evaluated paragraphs (run values resolved, styles sparse). When
 // nil, `text` with the item style is the whole content.
-@property (nonatomic, copy) NSArray<RDLParagraph *> *spans;
+@property (nonatomic, copy) NSArray<RDLLaidOutParagraph *> *spans;
 @end
 
 @interface RDLLaidOutLine : RDLLaidOutItem

@@ -17,16 +17,16 @@
 
 @interface RDLMarkup : NSObject
 
-// Appends what `run`'s value says to `paragraphs`, continuing the last of them.
-// `run` is an evaluated run: its value is the markup. Each run this makes takes
+// Appends what `run`'s text says to `paragraphs`, continuing the last of them.
+// `run` is an evaluated run: its text is the markup. Each run this makes takes
 // `run`'s style beneath the markup's own, and `run`'s tooltip and link unless an
 // <a> gives it another; the first takes `run`'s label. A paragraph this starts
 // takes `paragraph`'s style. Headings are sized relative to `fontSize`, in
 // points. Returns YES when the markup ended with a block closed, so that what
 // comes after it belongs on a line of its own.
-+ (BOOL)appendMarkupOfRun:(RDLTextRun *)run
-                paragraph:(RDLParagraph *)paragraph
++ (BOOL)appendMarkupOfRun:(RDLLaidOutRun *)run
+                paragraph:(RDLLaidOutParagraph *)paragraph
                  fontSize:(CGFloat)fontSize
-             toParagraphs:(NSMutableArray<RDLParagraph *> *)paragraphs;
+             toParagraphs:(NSMutableArray<RDLLaidOutParagraph *> *)paragraphs;
 
 @end

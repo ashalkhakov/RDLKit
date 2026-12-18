@@ -141,10 +141,10 @@ NSString *const RDLParagraphLayoutAttributeName = @"RDLParagraphLayout";
 // How far in each list level's text starts, and the room its marker takes.
 static const CGFloat kRDLListIndentPoints = 18.0;
 
-+ (NSArray<NSString *> *)listMarkersForParagraphs:(NSArray<RDLParagraph *> *)paragraphs {
++ (NSArray<NSString *> *)listMarkersForParagraphs:(NSArray<RDLParagraphLayout *> *)paragraphs {
   NSMutableArray<NSString *> *markers = [NSMutableArray array];
   NSMutableDictionary<NSNumber *, NSNumber *> *counts = [NSMutableDictionary dictionary];
-  for (RDLParagraph *para in paragraphs) {
+  for (RDLParagraphLayout *para in paragraphs) {
     BOOL numbered = para.listStyle == RDLListStyleNumbered;
     BOOL bulleted = para.listStyle == RDLListStyleBulleted;
     if (!numbered && !bulleted) {
@@ -169,7 +169,7 @@ static const CGFloat kRDLListIndentPoints = 18.0;
   return markers;
 }
 
-+ (void)indentsForParagraph:(RDLParagraph *)paragraph
++ (void)indentsForParagraph:(RDLParagraphLayout *)paragraph
                   firstLine:(CGFloat *)firstLine
                   otherLines:(CGFloat *)otherLines {
   CGFloat left = paragraph.leftIndent ? [paragraph.leftIndent points] : 0;
@@ -189,7 +189,7 @@ static const CGFloat kRDLListIndentPoints = 18.0;
     *otherLines = others;
 }
 
-+ (NSAttributedString *)attributedStringForParagraphs:(NSArray<RDLParagraph *> *)paragraphs
++ (NSAttributedString *)attributedStringForParagraphs:(NSArray<RDLLaidOutParagraph *> *)paragraphs
                                             baseStyle:(RDLStyle *)baseStyle
                                                 scale:(CGFloat)scale {
   NSMutableAttributedString *out = [[NSMutableAttributedString alloc] init];
@@ -198,7 +198,7 @@ static const CGFloat kRDLListIndentPoints = 18.0;
   NSArray<NSString *> *markers = [self listMarkersForParagraphs:paragraphs];
   NSMutableArray<NSNumber *> *starts = [NSMutableArray array];
   NSUInteger paraIndex = 0;
-  for (RDLParagraph *para in paragraphs) {
+  for (RDLLaidOutParagraph *para in paragraphs) {
     RDLTextAlign align = para.style.textAlign;
     if (!first) {
       // The newline belongs to the paragraph it ends, so give it that
@@ -223,14 +223,14 @@ static const CGFloat kRDLListIndentPoints = 18.0;
       [out appendAttributedString:[[NSAttributedString alloc] initWithString:shown
                                                                   attributes:attrs]];
     }
-    for (RDLTextRun *run in para.runs) {
+    for (RDLLaidOutRun *run in para.runs) {
       RDLStyle *merged = [RDLStyle styleByMerging:run.style over:baseStyle];
       // LineHeight belongs to the paragraph, and its runs take it from there.
       if (para.style.lineHeight)
         merged.lineHeight = para.style.lineHeight;
       [out appendAttributedString:
                [[NSAttributedString alloc]
-                   initWithString:run.value ?: @""
+                   initWithString:run.text ?: @""
                        attributes:[self attributesForStyle:merged
                                             paragraphAlign:align
                                                      scale:scale]]];
@@ -241,13 +241,13 @@ static const CGFloat kRDLListIndentPoints = 18.0;
   // included, on top of what its runs already set.
   CGFloat unit = scale > 0 ? scale : 1;
   for (NSUInteger i = 0; i < [paragraphs count] && i < [starts count]; i++) {
-    RDLParagraph *para = paragraphs[i];
+    RDLLaidOutParagraph *para = paragraphs[i];
     NSUInteger start = [starts[i] unsignedIntegerValue];
     NSUInteger end = i + 1 < [starts count] ? [starts[i + 1] unsignedIntegerValue] : [out length];
     NSRange range = NSMakeRange(start, end - start);
     if (range.length == 0 || ![para hasOwnLayout])
       continue;
-    RDLParagraph *layout = [[RDLParagraph alloc] init];
+    RDLParagraphLayout *layout = [[RDLParagraphLayout alloc] init];
     [layout takeLayoutFrom:para];
     [out addAttribute:RDLParagraphLayoutAttributeName value:layout range:range];
     CGFloat firstLine = 0, otherLines = 0;
