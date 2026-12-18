@@ -2,9 +2,11 @@
 #import "RDLDataEvaluation.h"
 #import "RDLDataProvider.h"
 #import "RDLExpression.h"
+#import "RDLGenerator.h"
 #import "RDLLayoutEngine.h"
 #import "RDLParameterValues.h"
 #import "RDLReport.h"
+#import "RDLStringTable.h"
 
 @interface RDLDataEvaluation () <RDLDataSetPreparing>
 @end
@@ -36,6 +38,8 @@
                                    environment:(RDLRenderEnvironment *)environment {
   [_bound removeAllObjects];
   [_notes removeAllObjects];
+  // The report's text first: a parameter's prompt or default may read it.
+  [self bindStringTable:environment.stringTable language:environment.userLanguage];
   RDLParameterValues *values = [[RDLParameterValues alloc] initWithReport:_report
                                                                   supplied:supplied
                                                                environment:environment
@@ -52,6 +56,24 @@
   for (RDLDataSet *dataSet in _report.dataSets)
     [self prepareDataSet:dataSet scope:scope];
   return values;
+}
+
+// The strings dataset, when the report declares one, given the text that
+// serves a reader in `language` -- the culture User!Language answers with.
+- (void)bindStringTable:(RDLStringTable *)table language:(NSString *)language {
+  RDLDataSet *dataSet = [_report dataSetNamed:RDLStringTableDataSetName];
+  if (table == nil || dataSet == nil)
+    return;
+  NSString *reader = [language length] ? language : RDLHostLanguage();
+  NSError *error = nil;
+  if ([RDLGenerator bindRows:[table rowsForLanguage:reader]
+                   toDataSet:RDLStringTableDataSetName
+                    inReport:_report
+                       error:&error])
+    [_bound addObject:dataSet];
+  else
+    [_notes addObject:[NSString stringWithFormat:@"%@: %@", RDLStringTableDataSetName,
+                                                 error.localizedDescription ?: @"could not bind"]];
 }
 
 - (void)prepareDataSet:(RDLDataSet *)dataSet scope:(RDLEvalScope *)scope {

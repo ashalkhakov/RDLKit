@@ -25,6 +25,7 @@
 #import "RDLNumber.h"
 // The stage before layout that evaluates the data sources for the parameters.
 #import "RDLDataEvaluation.h"
+#import "RDLStringTable.h"
 // Datasets from documents: JSON, XML and CSV, which is what a local report
 // viewer binds to.
 #import "RDLJSONPath.h"

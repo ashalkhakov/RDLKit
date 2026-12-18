@@ -516,8 +516,43 @@ the other cultures MS-RDL lists), 4 ideographic and 6 wide for Chinese,
 Japanese and Korean. Variants 5 and 7, whose digits MS-RDL does not give, are
 kept but written as 1.
 
-Not supported: localized *labels*, which RDL has no native form for -- SSRS reports do it with
-a custom assembly or a lookup table, and so would a report here.
+### Localized text
+
+RDL has no way of its own to write localized *labels*. SSRS reports use a custom
+assembly or a lookup table for them, and RDLKit supports the lookup table, so a
+report here stays standard RDL. The report declares a dataset named `Strings`
+with the fields `Key` and `Value`, and looks its text up there:
+
+```
+=Lookup("Title", Fields!Key.Value, Fields!Value.Value, "Strings")
+```
+
+The text is kept the way an app keeps its own, in
+`<language>.lproj/<Table>.strings` files. `RDLStringTable` reads them from a
+folder or a bundle. Given to a render, it is bound to that dataset for the
+reader's `User!Language`, before anything else is evaluated. Each key is
+looked up in the reader's language (`fr-CA`), then its parent (`fr`), then
+`Base`, then the development language, so a translation that lacks a string
+falls back for that string alone:
+
+```objc
+RDLRenderEnvironment *environment = [[RDLRenderEnvironment alloc] init];
+environment.userLanguage = @"fr-CA";
+environment.stringTable = [RDLStringTable stringTableNamed:@"Localizable"
+                                                  inBundle:[NSBundle mainBundle]
+                                                     error:&error];
+[[[RDLDataEvaluation alloc] initWithReport:report binder:binder]
+    evaluateWithParameters:params environment:environment];
+NSData *pdf = [RDLGenerator renderReport:report parameters:params
+                            usingBackend:backend environment:environment];
+```
+
+```sh
+rdlgen report.rdl -o out.pdf --language fr-CA --strings Resources [--strings-table Localizable]
+```
+
+On a report server, the same report gets its `Strings` dataset from its own
+data source instead.
 
 ## Data sources
 

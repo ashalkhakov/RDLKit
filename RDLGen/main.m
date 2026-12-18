@@ -6,6 +6,9 @@ static void RDLUsage(void) {
           "RDLDesigner generator — RDL + data + parameters → PDF or HTML\n"
           "usage: rdlgen report.rdl [-o out.pdf|out.html|out.rdl] [-f pdf|html|rdl]\n"
           "                [-p Name=Value] [-d DataSet=file.json] [--language en-US]\n"
+          "                [--strings dir [--strings-table Localizable]]\n"
+          "                the report's text: dir/<language>.lproj/<table>.strings,\n"
+          "                bound for --language to the dataset it declares as Strings\n"
           "                -p again with the same Name for a MultiValue parameter's next value;\n"
           "                -p Name:isnull=true for Nothing\n"
           "                [--allow-remote]   fetch http(s) documents a report points at\n"
@@ -27,6 +30,9 @@ int main(int argc, const char *argv[]) {
     // Who the report is being rendered for. A report that names its own
     // Language keeps it; one written as "=User!Language" follows this.
     NSString *userLanguage = nil;
+    // Where the report's localized text is, as an app keeps its own.
+    NSString *stringsPath = nil;
+    NSString *stringsTable = @"Localizable";
     // A report's own data sources name documents. Local ones are read without
     // asking; a remote one is not fetched unless the person running this says
     // so, because the report itself may have come from anywhere.
@@ -64,6 +70,10 @@ int main(int argc, const char *argv[]) {
         [binds addObject:[NSString stringWithUTF8String:argv[++i]]];
       } else if ([a isEqualToString:@"--language"] && i + 1 < argc) {
         userLanguage = [NSString stringWithUTF8String:argv[++i]];
+      } else if ([a isEqualToString:@"--strings"] && i + 1 < argc) {
+        stringsPath = [NSString stringWithUTF8String:argv[++i]];
+      } else if ([a isEqualToString:@"--strings-table"] && i + 1 < argc) {
+        stringsTable = [NSString stringWithUTF8String:argv[++i]];
       } else if ([a isEqualToString:@"--allow-remote"]) {
         allowRemote = YES;
       } else if ([a isEqualToString:@"--check"]) {
@@ -196,6 +206,15 @@ int main(int argc, const char *argv[]) {
     RDLRenderEnvironment *environment = [[RDLRenderEnvironment alloc] init];
     environment.userLanguage = userLanguage;
     environment.documentBinder = binder;
+    if (stringsPath != nil) {
+      environment.stringTable = [RDLStringTable stringTableNamed:stringsTable
+                                                     inDirectory:[NSURL fileURLWithPath:stringsPath]
+                                                           error:&err];
+      if (environment.stringTable == nil) {
+        fprintf(stderr, "strings: %s\n", err.localizedDescription.UTF8String);
+        return 1;
+      }
+    }
     environment.renderFormat = [RDLGenerator renderFormatForBackend:backend];
     // As a report server does, nothing is rendered with a parameter it would
     // refuse: missing, of the wrong type, not a valid value, or not asked for.

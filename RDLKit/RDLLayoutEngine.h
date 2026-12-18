@@ -10,6 +10,7 @@
 @class RDLLaidOutChart;
 @class RDLDataSet;
 @class RDLDataBinder;
+@class RDLStringTable;
 
 // Who a report is rendered for and as what: what User!Language, User!UserID
 // and Globals!RenderFormat answer. Each left unset is this machine's own: its
@@ -21,6 +22,10 @@
 // Where external images are read from -- beside the report, and remote ones
 // only if the binder allows them. nil reads only an absolute path.
 @property (nonatomic, strong) RDLDataBinder *documentBinder;
+// The report's localized text: bound, for the reader's language, to the
+// dataset it declares as RDLStringTableDataSetName before anything else is
+// (RDLDataEvaluation). nil leaves that dataset to its own data source.
+@property (nonatomic, strong) RDLStringTable *stringTable;
 @end
 
 @interface RDLLayoutEngine : NSObject
