@@ -2213,6 +2213,16 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
 
 const CGFloat RDLDefaultColumnSpacing = 0.5;
 
+@implementation RDLPaperSize
++ (instancetype)paperNamed:(NSString *)name width:(CGFloat)width height:(CGFloat)height {
+  RDLPaperSize *paper = [[self alloc] init];
+  paper->_name = [name copy];
+  paper->_width = width;
+  paper->_height = height;
+  return paper;
+}
+@end
+
 @implementation RDLPage
 - (instancetype)init {
   self = [super init];
@@ -2225,18 +2235,19 @@ const CGFloat RDLDefaultColumnSpacing = 0.5;
   }
   return self;
 }
-+ (NSArray<NSDictionary *> *)standardSizes {
++ (NSArray<RDLPaperSize *> *)standardSizes {
   static NSArray *sizes = nil;
-  if (sizes == nil) {
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
     sizes = @[
-      @{ @"name" : @"Letter 8.5 × 11", @"width" : @8.5, @"height" : @11.0 },
-      @{ @"name" : @"A4 210 × 297 mm", @"width" : @8.27, @"height" : @11.69 },
-      @{ @"name" : @"Legal 8.5 × 14", @"width" : @8.5, @"height" : @14.0 },
-      @{ @"name" : @"Tabloid 11 × 17", @"width" : @11.0, @"height" : @17.0 },
-      @{ @"name" : @"A3 297 × 420 mm", @"width" : @11.69, @"height" : @16.54 },
-      @{ @"name" : @"A5 148 × 210 mm", @"width" : @5.83, @"height" : @8.27 },
+      [RDLPaperSize paperNamed:@"Letter 8.5 × 11" width:8.5 height:11.0],
+      [RDLPaperSize paperNamed:@"A4 210 × 297 mm" width:8.27 height:11.69],
+      [RDLPaperSize paperNamed:@"Legal 8.5 × 14" width:8.5 height:14.0],
+      [RDLPaperSize paperNamed:@"Tabloid 11 × 17" width:11.0 height:17.0],
+      [RDLPaperSize paperNamed:@"A3 297 × 420 mm" width:11.69 height:16.54],
+      [RDLPaperSize paperNamed:@"A5 148 × 210 mm" width:5.83 height:8.27],
     ];
-  }
+  });
   return sizes;
 }
 
@@ -2244,13 +2255,12 @@ const CGFloat RDLDefaultColumnSpacing = 0.5;
   return self.pageWidth > self.pageHeight;
 }
 
-- (NSDictionary *)matchingStandardSize {
+- (RDLPaperSize *)matchingStandardSize {
   // The shorter side against the paper's width, so a sheet turned on its side
   // is still that paper. Loose, because A4 in inches is not exact.
   CGFloat shorter = MIN(self.pageWidth, self.pageHeight), longer = MAX(self.pageWidth, self.pageHeight);
-  for (NSDictionary *size in [RDLPage standardSizes]) {
-    if (fabs(shorter - [size[@"width"] doubleValue]) < 0.05 &&
-        fabs(longer - [size[@"height"] doubleValue]) < 0.05)
+  for (RDLPaperSize *size in [RDLPage standardSizes]) {
+    if (fabs(shorter - size.width) < 0.05 && fabs(longer - size.height) < 0.05)
       return size;
   }
   return nil;

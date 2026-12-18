@@ -1497,6 +1497,14 @@ RDLKIT_EXPORT const CGFloat RDLDefaultColumnSpacing;
 @class RDLItem;
 RDLKIT_EXPORT NSArray<RDLItem *> *RDLItemsInPaintOrder(NSArray<RDLItem *> *items);
 
+// A paper the designer offers, portrait, in inches: "A4 210 × 297 mm".
+@interface RDLPaperSize : NSObject
++ (instancetype)paperNamed:(NSString *)name width:(CGFloat)width height:(CGFloat)height;
+@property (nonatomic, readonly, copy) NSString *name;
+@property (nonatomic, readonly) CGFloat width;
+@property (nonatomic, readonly) CGFloat height;
+@end
+
 @interface RDLPage : NSObject
 @property (nonatomic, assign) CGFloat pageWidth, pageHeight;
 @property (nonatomic, assign) CGFloat leftMargin, rightMargin, topMargin, bottomMargin;
@@ -1509,13 +1517,13 @@ RDLKIT_EXPORT NSArray<RDLItem *> *RDLItemsInPaintOrder(NSArray<RDLItem *> *items
 // Page/Style: the page's own, painted inside its margins behind the page
 // header, the body and the page footer. nil when the report gives none.
 @property (nonatomic, strong) RDLStyle *style;
-// The paper sizes the designer offers, as @{name, width, height} in inches.
-// Here rather than in the UI because they are facts about paper, and because
-// the writer and the layout engine care about the same numbers.
-+ (NSArray<NSDictionary *> *)standardSizes;
+// The paper sizes the designer offers. Here rather than in the UI because
+// they are facts about paper, and because the writer and the layout engine
+// care about the same numbers.
++ (NSArray<RDLPaperSize *> *)standardSizes;
 // The entry matching this page's dimensions, either way up, or nil for a
 // custom size. Standard sizes are given portrait.
-- (NSDictionary *)matchingStandardSize;
+- (RDLPaperSize *)matchingStandardSize;
 // Wider than it is tall.
 - (BOOL)isLandscape;
 @end

@@ -300,11 +300,11 @@
   RDLDocument *pdoc = [[RDLDocument alloc] initWithReport:[RDLReport emptyReportNamed:@"Page"]];
   RDLEditor *ped = [[RDLEditor alloc] initWithDocument:pdoc];
   pdoc.report.page.leftMargin = pdoc.report.page.rightMargin = 1.0;
-  NSArray *sizes = [RDLPage standardSizes];
+  NSArray<RDLPaperSize *> *sizes = [RDLPage standardSizes];
   if ([sizes count] < 2)
     XCTFail(@"%@", @"expected at least Letter and A4 among the standard sizes");
-  NSDictionary *a4 = sizes[1];
-  [ped setPageWidth:[a4[@"width"] doubleValue] height:[a4[@"height"] doubleValue]];
+  RDLPaperSize *a4 = sizes[1];
+  [ped setPageWidth:a4.width height:a4.height];
   if (fabs(pdoc.report.page.pageWidth - 8.27) > 0.001)
     XCTFail(@"%@", @"page width should be applied");
   if (fabs(pdoc.report.width - (8.27 - 2.0)) > 0.001)
@@ -328,7 +328,7 @@
 
   // Matching a page back to a preset, which is how the popup shows the
   // current size. A4 in inches is not exact, so the match is loose.
-  if (![[pdoc.report.page matchingStandardSize][@"name"] hasPrefix:@"Letter"])
+  if (![[pdoc.report.page matchingStandardSize].name hasPrefix:@"Letter"])
     XCTFail(@"%@", @"a Letter page should match the Letter preset");
   pdoc.report.page.pageWidth = 20.0;
   if ([pdoc.report.page matchingStandardSize] != nil)

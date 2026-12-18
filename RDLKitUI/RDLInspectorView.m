@@ -254,8 +254,8 @@
   [self addSubview:_kindLabel];
   // The page popup lists the kit's standard paper sizes, which the XIB has no
   // way to know; the dataset popups are filled per report in -reload.
-  for (NSDictionary *size in [RDLPage standardSizes])
-    [_pagePop addItemWithTitle:size[@"name"]];
+  for (RDLPaperSize *size in [RDLPage standardSizes])
+    [_pagePop addItemWithTitle:size.name];
   // Last, for a page that is none of them; choosing it changes nothing.
   [_pagePop addItemWithTitle:@"Custom"];
   [_orientationPop addItemWithTitle:@"Portrait"];
@@ -1492,7 +1492,7 @@ static NSArray<NSNumber *> *RDLFillPopUp(NSPopUpButton *pop, NSInteger first, NS
 #pragma mark - The paper
 
 - (void)fillPaper:(RDLPage *)page {
-  NSDictionary *size = [page matchingStandardSize];
+  RDLPaperSize *size = [page matchingStandardSize];
   NSUInteger sizeIndex = size ? [[RDLPage standardSizes] indexOfObject:size] : NSNotFound;
   [_pagePop selectItemAtIndex:sizeIndex != NSNotFound ? (NSInteger)sizeIndex : [_pagePop numberOfItems] - 1];
   [_orientationPop selectItemAtIndex:[page isLandscape] ? 1 : 0];
@@ -1517,11 +1517,11 @@ static NSArray<NSNumber *> *RDLFillPopUp(NSPopUpButton *pop, NSInteger first, NS
   RDLEditor *editor = _context.editor;
   RDLPage *page = _context.report.page;
   if (sender == _pagePop) {
-    NSArray *sizes = [RDLPage standardSizes];
+    NSArray<RDLPaperSize *> *sizes = [RDLPage standardSizes];
     NSInteger i = [_pagePop indexOfSelectedItem];
     if (i >= 0 && i < (NSInteger)[sizes count]) {
-      CGFloat shorter = [sizes[(NSUInteger)i][@"width"] doubleValue];
-      CGFloat longer = [sizes[(NSUInteger)i][@"height"] doubleValue];
+      CGFloat shorter = sizes[(NSUInteger)i].width;
+      CGFloat longer = sizes[(NSUInteger)i].height;
       BOOL landscape = [page isLandscape];
       [editor setPageWidth:landscape ? longer : shorter height:landscape ? shorter : longer];
     }
