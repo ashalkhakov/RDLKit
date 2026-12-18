@@ -399,6 +399,7 @@
 		DBE7F60CC88A99E3FE980B54 /* RDLStringTable.m in Sources */ = {isa = PBXBuildFile; fileRef = CD84FE6AAA382E6037B80084 /* RDLStringTable.m */; };
 		7D30C9EC82665E407D6388CD /* MainMenu.xib in Resources */ = {isa = PBXBuildFile; fileRef = 9C8A71C79B82884FF928EBE1 /* MainMenu.xib */; };
 		24F5923FC307C9387695C877 /* RDLUnits.h in Headers */ = {isa = PBXBuildFile; fileRef = 26C64DEB2ADF158BD080C2DF /* RDLUnits.h */; settings = {ATTRIBUTES = (Public, ); }; };
+		C7F9317C29B3AF7F2CA21937 /* RDLReportMaking.m in Sources */ = {isa = PBXBuildFile; fileRef = 0EFB0337188FC00B98049492 /* RDLReportMaking.m */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -879,6 +880,7 @@
 		4BBE09155D1EDF6A5F905F62 /* RDLStringTable.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLStringTable.h; sourceTree = "<group>"; };
 		CD84FE6AAA382E6037B80084 /* RDLStringTable.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLStringTable.m; sourceTree = "<group>"; };
 		26C64DEB2ADF158BD080C2DF /* RDLUnits.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLUnits.h; sourceTree = "<group>"; };
+		0EFB0337188FC00B98049492 /* RDLReportMaking.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLReportMaking.m; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1120,6 +1122,7 @@
 				4BBE09155D1EDF6A5F905F62 /* RDLStringTable.h */,
 				CD84FE6AAA382E6037B80084 /* RDLStringTable.m */,
 				26C64DEB2ADF158BD080C2DF /* RDLUnits.h */,
+				0EFB0337188FC00B98049492 /* RDLReportMaking.m */,
 			);
 			path = RDLKit;
 			sourceTree = "<group>";
@@ -2026,6 +2029,7 @@
 				9412C602DD236B7DD82B9366 /* RDLMigration2010.m in Sources */,
 				D6627D0594A725B37226D7FF /* RDLUpgraderRepairs.m in Sources */,
 				DBE7F60CC88A99E3FE980B54 /* RDLStringTable.m in Sources */,
+				C7F9317C29B3AF7F2CA21937 /* RDLReportMaking.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

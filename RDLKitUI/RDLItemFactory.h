@@ -5,9 +5,7 @@
 // RDLController: insertion *policy* (what kinds may go where), insertion
 // *location* (derived from the selection), and
 // new-item *defaults* (a fresh Chart binds the first dataset's first two
-// fields). Naming lives here too, so there is one definition of "a name unused
-// anywhere in this report" — including inside nested Rectangles, which the
-// report's own -nextNameWithPrefix: does not look into.
+// fields). Naming is the report's (RDLReport (RDLNaming)).
 #import <Foundation/Foundation.h>
 #import "RDLKit.h"
 
@@ -88,25 +86,6 @@ RDLKITUI_EXPORT NSString *RDLTitleOfItemKind(RDLItemKind kind);
 // and SSRS reads an absent one as none, so a box made here says what it wants.
 + (void)applyTextboxPaddingTo:(RDLItem *)item;
 
-+ (NSString *)uniqueNameWithPrefix:(NSString *)prefix inReport:(RDLReport *)report;
-// A name RDL accepts for a report item: a letter, then letters, digits and
-// underscores -- what an expression can write after ReportItems!.
-+ (BOOL)isValidName:(NSString *)name;
-// Whether an item in the report, other than `item`, already has `name`.
-+ (BOOL)name:(NSString *)name isTakenInReport:(RDLReport *)report besides:(RDLItem *)item;
-// Why a name cannot be given, in words to show the person who typed it, or nil
-// when it can. An RDL name starts with a letter and holds letters, digits and
-// underscores only -- which is why "Total price" is refused -- and no two items
-// in a report may share one.
-+ (NSString *)whyName:(NSString *)name
-     isRefusedInReport:(RDLReport *)report
-               besides:(RDLItem *)item;
-// The same, kept apart from `item` and everything in it as well: an item being
-// edited away from the report, such as a dialog's working copy of a tablix.
-+ (NSString *)uniqueNameWithPrefix:(NSString *)prefix
-                          inReport:(RDLReport *)report
-                           besides:(RDLItem *)item;
-+ (void)renameTreeUniquely:(RDLItem *)item inReport:(RDLReport *)report;
 
 // Human-readable band name, for insertion descriptions and section headers.
 + (NSString *)titleForBandKey:(NSString *)bandKey;

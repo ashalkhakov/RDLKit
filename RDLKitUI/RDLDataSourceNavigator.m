@@ -58,18 +58,7 @@
 
 - (void)addDataSource:(id)sender {
   (void)sender;
-  RDLDataSource *source = [[RDLDataSource alloc] init];
-  NSUInteger n = 0;
-  NSString *name;
-  do {
-    name = [NSString stringWithFormat:@"DataSource%lu", (unsigned long)++n];
-  } while ([_context.report dataSourceNamed:name]);
-  source.name = name;
-  // JSON, because it is the one a person is most likely to have a file of, and
-  // because every provider here reads a document -- the kind is a choice made
-  // in the pane that opens next, not a decision this has to get right.
-  source.dataProvider = RDLStringFromDataProviderKind(RDLDataProviderKindJSON);
-  source.connectString = @"";
+  RDLDataSource *source = [_context.report newDataSource];
   [_context.editor addDataSource:source];
   [self reload];
   NSUInteger i = [_context.report.dataSources indexOfObject:source];

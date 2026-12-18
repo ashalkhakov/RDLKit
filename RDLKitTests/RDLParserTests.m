@@ -3053,4 +3053,49 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
     XCTFail(@"%@", @"a document that is not a report should be refused with a reason");
 }
 
+#pragma mark - Making and naming
+
+// What a report holds is made by the report, named apart from what it has;
+// an item's name is the report's to give and to refuse.
+- (void)testTheReportMakesAndNamesWhatItHolds {
+  RDLReport *report = [RDLReport emptyReportNamed:@"Made"];
+  RDLDataSource *source = [report newDataSource];
+  [report.dataSources addObject:source];
+  RDLDataSet *dataSet = [report newDataSet];
+  [report.dataSets addObject:dataSet];
+  RDLParameter *parameter = [report newParameter];
+  if (![source.name isEqualToString:@"DataSource1"] || ![[report newDataSource].name isEqualToString:@"DataSource2"])
+    XCTFail(@"%@", [NSString stringWithFormat:@"data sources named apart: %@", source.name]);
+  if (![dataSet.dataSourceName isEqualToString:@"DataSource1"] || ![dataSet.commandText isEqualToString:@"$[*]"])
+    XCTFail(@"%@", @"a new dataset reads the first source, everything in it");
+  if (![parameter.prompt isEqualToString:parameter.name] || parameter.dataType != RDLParameterDataTypeString)
+    XCTFail(@"%@", @"a new parameter is a String asked for by its name");
+  RDLField *column = [dataSet newField];
+  dataSet.fields = @[ column ];
+  RDLField *calculated = [dataSet newCalculatedField];
+  if (![[dataSet newField].name isEqualToString:@"Column2"] || ![calculated isCalculated])
+    XCTFail(@"%@", @"fields named apart; a calculated one has an expression");
+  RDLVariable *first = [RDLVariable newVariableBesides:@[]];
+  first.name = @"variable1";
+  if (![[RDLVariable newVariableBesides:@[ first ]].name isEqualToString:@"Variable2"])
+    XCTFail(@"%@", @"variables are named apart case ignored");
+
+  RDLRectangle *box = [[RDLRectangle alloc] init];
+  box.name = @"Rectangle1";
+  RDLTextbox *inside = [[RDLTextbox alloc] init];
+  inside.name = @"Textbox1";
+  [box.items addObject:inside];
+  [report.body.items addObject:box];
+  if (![[report itemNameWithPrefix:@"Textbox" besides:nil] isEqualToString:@"Textbox2"])
+    XCTFail(@"%@", @"a nested item's name is taken too");
+  if ([report whyItemName:@"Total price" isRefusedFor:nil] == nil || [report whyItemName:@"Textbox1" isRefusedFor:nil] == nil ||
+      [report whyItemName:@"Textbox1" isRefusedFor:inside] != nil)
+    XCTFail(@"%@", @"a name with a space, or another item's, is refused; an item keeps its own");
+  RDLRectangle *pasted = [[RDLRectangle alloc] init];
+  pasted.name = @"Rectangle1";
+  [report renameItemTreeApart:pasted];
+  if ([pasted.name isEqualToString:@"Rectangle1"])
+    XCTFail(@"%@", @"a pasted copy is named apart");
+}
+
 @end

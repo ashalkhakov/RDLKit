@@ -199,18 +199,7 @@
   if (_dataSet == nil)
     return;
   NSMutableArray *fields = [[_dataSet fields] mutableCopy] ?: [NSMutableArray array];
-  NSMutableSet *taken = [NSMutableSet set];
-  for (RDLField *f in fields)
-    [taken addObject:f.name ?: @""];
-  NSUInteger n = [fields count];
-  NSString *name;
-  do {
-    name = [NSString stringWithFormat:@"Column%lu", (unsigned long)++n];
-  } while ([taken containsObject:name]);
-  RDLField *field = [[RDLField alloc] init];
-  field.name = name;
-  field.dataField = name;
-  field.dataType = RDLFieldDataTypeString;
+  RDLField *field = [_dataSet newField];
   [fields addObject:field];
   [_context.editor setFields:fields ofDataSet:_dataSet];
   [self reload];
@@ -227,18 +216,7 @@
   if (_dataSet == nil)
     return;
   NSMutableArray *fields = [[_dataSet fields] mutableCopy] ?: [NSMutableArray array];
-  NSMutableSet *taken = [NSMutableSet set];
-  for (RDLField *f in fields)
-    [taken addObject:f.name ?: @""];
-  NSUInteger n = 0;
-  NSString *name;
-  do {
-    name = [NSString stringWithFormat:@"Calculated%lu", (unsigned long)++n];
-  } while ([taken containsObject:name]);
-  RDLField *field = [[RDLField alloc] init];
-  field.name = name;
-  field.value = [RDLValue valueWithSource:@"=Nothing"];
-  field.dataType = RDLFieldDataTypeString;
+  RDLField *field = [_dataSet newCalculatedField];
   [fields addObject:field];
   [_context.editor setFields:fields ofDataSet:_dataSet];
   [self reload];

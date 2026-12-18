@@ -201,6 +201,17 @@ static NSMutableArray *RDLContainerIn(NSMutableArray *items, RDLItem *target) {
   [self noteChange:[RDLChange bandChange:bandKey keys:@[ keyPath ]]];
 }
 
+- (void)setBackgroundColor:(NSString *)color ofBandWithKey:(NSString *)bandKey {
+  RDLBand *band = [_document.report bandWithKey:bandKey];
+  if (band == nil)
+    return;
+  [self beginGroup:@"Band Background"];
+  if (band.style == nil)
+    [self setValue:[[RDLStyle alloc] init] forKeyPath:@"style" ofBandWithKey:bandKey];
+  [self setValue:[color length] ? color : nil forKeyPath:@"style.backgroundColor" ofBandWithKey:bandKey];
+  [self endGroup];
+}
+
 - (BOOL)removePageSectionWithKey:(NSString *)bandKey {
   RDLBand *band = [_document.report bandWithKey:bandKey];
   if (band == nil || [bandKey isEqualToString:@"body"])
@@ -629,7 +640,7 @@ static void RDLCopyDataSetOptions(RDLDataSet *into, RDLDataSet *from) {
     return NO;
   if ([name isEqualToString:old])
     return YES;
-  if (![RDLItemFactory isValidName:name] || [RDLItemFactory name:name isTakenInReport:report besides:item])
+  if (![RDLReport isValidName:name] || [report itemName:name isTakenBesides:item])
     return NO;
   [self beginGroup:@"Rename"];
   [self setValue:name forKeyPath:@"name" ofItem:item];

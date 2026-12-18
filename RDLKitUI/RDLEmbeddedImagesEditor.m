@@ -127,7 +127,7 @@ static NSString *RDLSizeText(NSUInteger bytes) {
   [_window makeFirstResponder:nil];
   NSMutableSet<NSString *> *names = [NSMutableSet set];
   for (RDLEmbeddedImage *image in _rows) {
-    NSString *problem = ![RDLItemFactory isValidName:image.name]
+    NSString *problem = ![RDLReport isValidName:image.name]
                             ? [NSString stringWithFormat:@"“%@” is not a name a report can use.", image.name ?: @""]
                         : [names containsObject:[image.name lowercaseString]]
                             ? [NSString stringWithFormat:@"Two pictures are called %@.", image.name]

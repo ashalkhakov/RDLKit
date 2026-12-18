@@ -184,8 +184,7 @@ static NSInteger RDLCellTag(NSUInteger row, NSUInteger column) {
   CGFloat top = (p.y - NSMinY(target.frame)) / RDLPointsPerInch;
 
   RDLTextbox *box = [[RDLTextbox alloc] init];
-  box.name = [RDLItemFactory uniqueNameWithPrefix:binding[RDLPaletteLabelKey] ?: @"Field"
-                                         inReport:_context.report];
+  box.name = [_context.report itemNameWithPrefix:binding[RDLPaletteLabelKey] ?: @"Field" besides:nil];
   // The same size and style an inserted textbox gets, so a dropped one is not
   // a differently shaped kind of textbox.
   [RDLItemFactory applyDefaultsTo:box report:_context.report];
@@ -241,7 +240,7 @@ static NSInteger RDLCellTag(NSUInteger row, NSUInteger column) {
   [_context.editor beginGroup:@"Bind Cell"];
   if (held == nil) {
     RDLTextbox *box = [[RDLTextbox alloc] init];
-    box.name = [RDLItemFactory uniqueNameWithPrefix:label inReport:_context.report];
+    box.name = [_context.report itemNameWithPrefix:label besides:nil];
     [RDLItemFactory applyDefaultsTo:box report:_context.report];
     box.value = expression;
     [_context.editor setItem:box inCell:cell ofTablix:tablix];
@@ -261,7 +260,7 @@ static NSInteger RDLCellTag(NSUInteger row, NSUInteger column) {
   NSString *expression = binding[RDLPaletteExpressionKey];
   NSString *label = binding[RDLPaletteLabelKey] ?: @"Field";
   RDLTextbox *made = [[RDLTextbox alloc] init];
-  made.name = [RDLItemFactory uniqueNameWithPrefix:label inReport:_context.report];
+  made.name = [_context.report itemNameWithPrefix:label besides:nil];
   [RDLItemFactory applyDefaultsTo:made report:_context.report];
   made.value = expression;
   made.left = 0;

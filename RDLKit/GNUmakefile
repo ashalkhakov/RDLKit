@@ -97,7 +97,8 @@ RDLKit_OBJC_FILES = \
   RDLParameterValues.m \
   MiniVB/RDLNumber.m \
   RDLDataEvaluation.m \
-  RDLStringTable.m
+  RDLStringTable.m \
+  RDLReportMaking.m
 
 # The app, instrumented. "corrupted double-linked list" is reported by whatever
 # allocation happens to notice, long after the write that did the damage, so it

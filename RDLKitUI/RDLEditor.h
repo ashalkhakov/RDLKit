@@ -84,6 +84,9 @@ typedef NS_ENUM(NSInteger, RDLStackingMove) {
 - (BOOL)moveItem:(RDLItem *)item inStacking:(RDLStackingMove)move;
 - (BOOL)canMoveItem:(RDLItem *)item inStacking:(RDLStackingMove)move;
 - (void)setValue:(id)value forKeyPath:(NSString *)keyPath ofBandWithKey:(NSString *)bandKey;
+// A band's background colour (nil or empty: none), making the band its Style
+// in the same step when it has none, so undoing leaves no empty Style behind.
+- (void)setBackgroundColor:(NSString *)color ofBandWithKey:(NSString *)bandKey;
 // Takes a page header or footer off the report: what is in it goes and its
 // height goes to nothing, which is how a band that is not there is written --
 // an empty PageHeader in the file is half an inch of blank paper on every

@@ -87,17 +87,7 @@
     if (![self canAddDataSet])
       return;
   }
-  RDLDataSource *source = [_context.report.dataSources firstObject];
-  RDLDataSet *ds = [[RDLDataSet alloc] init];
-  NSUInteger n = 1;
-  NSString *name = @"DataSet1";
-  while ([_context.report dataSetNamed:name])
-    name = [NSString stringWithFormat:@"DataSet%lu", (unsigned long)++n];
-  ds.name = name;
-  // The source it reads, and the query that takes everything in it: a starting
-  // point that renders, rather than one that silently reads nothing.
-  ds.dataSourceName = source.name;
-  ds.commandText = @"$[*]";
+  RDLDataSet *ds = [_context.report newDataSet];
   [_context.editor addDataSet:ds];
   [self reload];
   NSUInteger i = [_context.report.dataSets indexOfObject:ds];

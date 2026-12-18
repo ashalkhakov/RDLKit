@@ -612,7 +612,7 @@ static RDLReport *RDLGroupedJobs(void) {
   RDLTextbox *clash = [[RDLTextbox alloc] init];
   clash.name = @"Textbox1";
   [box.items addObject:clash];
-  NSString *name = [RDLItemFactory uniqueNameWithPrefix:@"Textbox" inReport:r];
+  NSString *name = [r itemNameWithPrefix:@"Textbox" besides:nil];
   if ([name isEqualToString:@"Textbox1"])
     XCTFail(@"%@", @"unique naming must consider items nested in Rectangles");
 
@@ -679,7 +679,7 @@ static RDLReport *RDLGroupedJobs(void) {
     XCTFail(@"%@", @"the nested child should be a copy, not a shared reference");
 
   // Renaming the pasted tree makes every name unique, children included.
-  [RDLItemFactory renameTreeUniquely:copy inReport:r];
+  [r renameItemTreeApart:copy];
   if ([copy.name isEqualToString:@"Box"])
     XCTFail(@"%@", @"a pasted item should get a fresh name");
   if ([[[(RDLRectangle *)copy items].firstObject name] isEqualToString:@"Inner"])

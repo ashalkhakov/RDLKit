@@ -1459,7 +1459,7 @@ static NSArray<NSNumber *> *RDLFillPopUp(NSPopUpButton *pop, NSInteger first, NS
     // Refused in words, not in a beep: a name with a space in it is the
     // commonest thing to type, and being handed the old name back with no
     // reason reads as the field having eaten the edit.
-    NSString *why = [RDLItemFactory whyName:name isRefusedInReport:_context.report besides:it];
+    NSString *why = [_context.report whyItemName:name isRefusedFor:it];
     [self sayAboutTheName:why];
     if (why != nil || ![editor renameItem:it to:name]) {
       NSBeep();
@@ -1477,20 +1477,11 @@ static NSArray<NSNumber *> *RDLFillPopUp(NSPopUpButton *pop, NSInteger first, NS
   }
 
   if (sender == _bandBGField && sel.scope == RDLSelectionScopeBand) {
-    RDLBand *band = [_context.report bandWithKey:sel.bandKey];
     // Read before anything changes: making the style is an edit, the inspector
     // reloads on it, and the field then shows the colour the band had -- none.
     NSString *color = [[_bandBGField stringValue]
         stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
-    [editor beginGroup:@"Band Background"];
-    // Creating the style belongs to the same step, so undoing does not leave
-    // an empty Style behind for the writer to emit.
-    if (band.style == nil)
-      [editor setValue:[[RDLStyle alloc] init] forKeyPath:@"style" ofBandWithKey:sel.bandKey];
-    [editor setValue:[color length] ? color : nil
-          forKeyPath:@"style.backgroundColor"
-       ofBandWithKey:sel.bandKey];
-    [editor endGroup];
+    [editor setBackgroundColor:color ofBandWithKey:sel.bandKey];
     return;
   }
 

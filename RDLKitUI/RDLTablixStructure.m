@@ -34,7 +34,7 @@ static NSMutableArray<RDLTablixMember *> *RDLSiblingsOf(RDLTablixMember *member,
 
 static RDLTextbox *RDLNewTextbox(NSString *prefix, NSString *value, RDLTablix *tablix, RDLReport *report) {
   RDLTextbox *box = [[RDLTextbox alloc] init];
-  box.name = [RDLItemFactory uniqueNameWithPrefix:prefix inReport:report besides:tablix];
+  box.name = [report itemNameWithPrefix:prefix besides:tablix];
   box.value = value;
   [RDLItemFactory applyTextboxPaddingTo:box];
   return box;

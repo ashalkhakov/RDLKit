@@ -309,7 +309,7 @@ static const CGFloat kRDLZoomSame = 0.001;
     // in the cell goes to the top of it -- its own position means nothing in a
     // cell, and inside a rectangle it does.
     box = [[RDLRectangle alloc] init];
-    box.name = [RDLItemFactory uniqueNameWithPrefix:@"Rectangle" inReport:self.report];
+    box.name = [self.report itemNameWithPrefix:@"Rectangle" besides:nil];
     box.width = existing.width > 0 ? existing.width : 1.6;
     box.height = existing.height > 0 ? existing.height : 0.28;
     existing.left = 0;
@@ -422,7 +422,7 @@ static NSString * const kRDLItemPboardType = @"com.rdlkit.item-xml";
   // Whatever it is, it goes where the selection says: every kind is allowed
   // everywhere.
   RDLInsertionPoint *point = [self insertionPoint];
-  [RDLItemFactory renameTreeUniquely:item inReport:self.report];
+  [self.report renameItemTreeApart:item];
   // Into the cell, when that is what is selected: a cell holds one item, and
   // where it sits is the cell's business, so there is nothing to offset.
   if (point.cellTablix != nil) {

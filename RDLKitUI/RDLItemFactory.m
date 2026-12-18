@@ -190,79 +190,6 @@ NSString *RDLTitleOfItemKind(RDLItemKind kind) {
 
 // Every name in use, including those of items in tablix cells, corners and
 // group headers, which -childItems does not list: a name taken there is taken.
-static NSMutableSet *RDLUsedNames(RDLReport *report) {
-  NSMutableSet *used = [NSMutableSet set];
-  for (RDLItem *it in [report allItemsIncludingNested])
-    if (it.name)
-      [used addObject:it.name];
-  return used;
-}
-
-+ (NSString *)whyName:(NSString *)name
-     isRefusedInReport:(RDLReport *)report
-               besides:(RDLItem *)item {
-  if ([name length] == 0)
-    return @"Every element needs a name.";
-  if (![[NSCharacterSet letterCharacterSet] characterIsMember:[name characterAtIndex:0]])
-    return @"A name starts with a letter.";
-  if (![self isValidName:name])
-    return @"A name holds letters, digits and underscores only — no spaces.";
-  if ([self name:name isTakenInReport:report besides:item])
-    return [NSString stringWithFormat:@"Something else in this report is already called %@.", name];
-  return nil;
-}
-
-+ (NSString *)uniqueNameWithPrefix:(NSString *)prefix inReport:(RDLReport *)report {
-  return [self uniqueNameWithPrefix:prefix inReport:report besides:nil];
-}
-
-+ (BOOL)isValidName:(NSString *)name {
-  if ([name length] == 0 || ![[NSCharacterSet letterCharacterSet] characterIsMember:[name characterAtIndex:0]])
-    return NO;
-  NSMutableCharacterSet *allowed = [NSMutableCharacterSet alphanumericCharacterSet];
-  [allowed addCharactersInString:@"_"];
-  return [name rangeOfCharacterFromSet:[allowed invertedSet]].location == NSNotFound;
-}
-
-+ (BOOL)name:(NSString *)name isTakenInReport:(RDLReport *)report besides:(RDLItem *)item {
-  for (RDLItem *it in [report allItemsIncludingNested])
-    if (it != item && [it.name isEqualToString:name])
-      return YES;
-  return NO;
-}
-
-+ (NSString *)uniqueNameWithPrefix:(NSString *)prefix
-                          inReport:(RDLReport *)report
-                           besides:(RDLItem *)item {
-  NSMutableSet *used = RDLUsedNames(report);
-  for (RDLItem *it in [item itemsIncludingNested])
-    if (it.name)
-      [used addObject:it.name];
-  NSString *base = [prefix length] ? prefix : @"Item";
-  NSInteger i = 1;
-  while ([used containsObject:[NSString stringWithFormat:@"%@%ld", base, (long)i]])
-    i += 1;
-  return [NSString stringWithFormat:@"%@%ld", base, (long)i];
-}
-
-+ (void)renameTreeUniquely:(RDLItem *)item inReport:(RDLReport *)report {
-  NSMutableSet *used = RDLUsedNames(report);
-  [self renameTree:item usedNames:used];
-}
-
-+ (void)renameTree:(RDLItem *)item usedNames:(NSMutableSet *)used {
-  if (item == nil)
-    return;
-  NSString *prefix = item.rdlElementName ?: @"Item";
-  NSInteger i = 1;
-  while ([used containsObject:[NSString stringWithFormat:@"%@%ld", prefix, (long)i]])
-    i += 1;
-  item.name = [NSString stringWithFormat:@"%@%ld", prefix, (long)i];
-  [used addObject:item.name];
-  for (RDLItem *child in item.childItems)
-    [self renameTree:child usedNames:used];
-}
-
 #pragma mark - Defaults
 
 + (RDLItem *)itemOfKind:(RDLItemKind)kind
@@ -271,7 +198,7 @@ static NSMutableSet *RDLUsedNames(RDLReport *report) {
   RDLItem *it = [self newItemOfKind:kind];
   if (it == nil)
     return nil;
-  it.name = [self uniqueNameWithPrefix:RDLTitleOfItemKind(kind) inReport:report];
+  it.name = [report itemNameWithPrefix:RDLTitleOfItemKind(kind) besides:nil];
   [self applyDefaultsTo:it report:report];
   if (kind == RDLItemKindList)
     [self makeList:(RDLTablix *)it report:report];
@@ -327,7 +254,7 @@ static NSMutableSet *RDLUsedNames(RDLReport *report) {
   row.height = kListHeight;
   RDLTablixCell *cell = [[RDLTablixCell alloc] init];
   RDLRectangle *content = [[RDLRectangle alloc] init];
-  content.name = [self uniqueNameWithPrefix:@"Rectangle" inReport:report besides:list];
+  content.name = [report itemNameWithPrefix:@"Rectangle" besides:list];
   content.width = kListWidth;
   content.height = kListHeight;
   cell.item = content;

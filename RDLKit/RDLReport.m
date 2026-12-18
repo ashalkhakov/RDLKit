@@ -2624,16 +2624,6 @@ static RDLTablixMember *RDLMemberNamedIn(NSArray<RDLTablixMember *> *members, NS
   return nil;
 }
 
-- (NSString *)nextNameWithPrefix:(NSString *)prefix {
-  NSMutableSet *used = [NSMutableSet set];
-  for (RDLItem *it in [self allItems])
-    if (it.name)
-      [used addObject:it.name];
-  NSInteger i = 1;
-  while ([used containsObject:[NSString stringWithFormat:@"%@%ld", prefix, (long)i]])
-    i += 1;
-  return [NSString stringWithFormat:@"%@%ld", prefix, (long)i];
-}
 @end
 
 @implementation RDLLaidOutItem

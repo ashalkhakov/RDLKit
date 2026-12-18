@@ -1618,7 +1618,6 @@ RDLKIT_EXPORT NSArray<RDLItem *> *RDLItemsInPaintOrder(NSArray<RDLItem *> *items
 - (NSArray<RDLBand *> *)allBands;
 - (RDLBand *)bandWithKey:(NSString *)key;
 - (RDLItem *)itemNamed:(NSString *)name inBand:(RDLBand **)outBand;
-- (NSString *)nextNameWithPrefix:(NSString *)prefix;
 - (NSArray<RDLItem *> *)allItems;
 // The same, plus everything nested inside those items: rectangle contents and
 // the items in tablix cells. -allItems is the band-level list, which is what
@@ -1637,6 +1636,49 @@ RDLKIT_EXPORT NSArray<RDLItem *> *RDLItemsInPaintOrder(NSArray<RDLItem *> *items
 // lives in one -- which decides whether it can be moved (it cannot: the cell
 // places it) and what deleting it means (the cell is emptied, not the tablix).
 - (RDLTablixCell *)cellContainingItem:(RDLItem *)item tablix:(RDLTablix **)outTablix;
+@end
+
+// Names, which are the report's to give and to refuse (RDLReportMaking.m).
+// A name is a letter, then letters, digits and underscores -- what an
+// expression can refer to it by -- and an item's is unique in the report,
+// nested items included.
+@interface RDLReport (RDLNaming)
++ (BOOL)isValidName:(NSString *)name;
+// The first of prefix1, prefix2, ... that no item has, nor anything inside
+// `besides` (which is about to be added); "Item" when `prefix` is empty.
+- (NSString *)itemNameWithPrefix:(NSString *)prefix besides:(RDLItem *)besides;
+- (BOOL)itemName:(NSString *)name isTakenBesides:(RDLItem *)item;
+// Why `item` may not be called `name`, said to a person; nil when it may.
+- (NSString *)whyItemName:(NSString *)name isRefusedFor:(RDLItem *)item;
+// Gives `item` and everything in it names no item of the report has, each
+// after its element (Textbox1, Rectangle2): what a pasted copy needs.
+- (void)renameItemTreeApart:(RDLItem *)item;
+@end
+
+// Making what a report holds: each comes back named so it does not clash and
+// set up to render, but not added -- adding is an edit (RDLEditor's), so it
+// can be undone (RDLReportMaking.m).
+@interface RDLReport (RDLMaking)
+// Reading JSON, which a person most likely has a file of; the provider is
+// chosen in the pane that opens next.
+- (RDLDataSource *)newDataSource;
+// Reading the report's first data source, everything in it.
+- (RDLDataSet *)newDataSet;
+// A String asked for by its name, as Report Builder starts one.
+- (RDLParameter *)newParameter;
+@end
+
+@interface RDLDataSet (RDLMaking)
+// A String field reading a column of the same name.
+- (RDLField *)newField;
+// A field the report works out, starting as Nothing: one with no expression
+// is not a calculated field at all.
+- (RDLField *)newCalculatedField;
+@end
+
+@interface RDLVariable (RDLMaking)
+// Named apart from `others`, case ignored, as variables are looked up.
++ (RDLVariable *)newVariableBesides:(NSArray<RDLVariable *> *)others;
 @end
 
 @interface RDLReport (RDLItemLists)

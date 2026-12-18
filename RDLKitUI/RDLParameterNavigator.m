@@ -69,19 +69,7 @@
 
 - (void)addParameter:(id)sender {
   (void)sender;
-  RDLParameter *parameter = [[RDLParameter alloc] init];
-  NSUInteger n = 0;
-  NSString *name;
-  do {
-    name = [NSString stringWithFormat:@"Parameter%lu", (unsigned long)++n];
-  } while ([_context.report parameterNamed:name]);
-  parameter.name = name;
-  // Asked for by its name, as Report Builder starts one: a parameter with no
-  // Prompt is one nobody may give a value.
-  parameter.prompt = name;
-  // String, because that is what a parameter is until someone says otherwise,
-  // and because every other type reads from text anyway.
-  parameter.dataType = RDLParameterDataTypeString;
+  RDLParameter *parameter = [_context.report newParameter];
   [_context.editor addParameter:parameter];
   [self reload];
   NSUInteger i = [_context.report.parameters indexOfObject:parameter];

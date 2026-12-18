@@ -132,15 +132,7 @@ static NSString *RDLTrimmed(NSString *text) {
 - (void)addVariable:(id)sender {
   (void)sender;
   [self commitEditing];
-  NSMutableSet<NSString *> *taken = [NSMutableSet set];
-  for (RDLVariable *variable in _rows)
-    if (variable.name)
-      [taken addObject:[variable.name lowercaseString]];
-  NSString *name = @"Variable1";
-  for (NSUInteger n = 2; [taken containsObject:[name lowercaseString]]; n++)
-    name = [NSString stringWithFormat:@"Variable%lu", (unsigned long)n];
-  RDLVariable *variable = [[RDLVariable alloc] init];
-  variable.name = name;
+  RDLVariable *variable = [RDLVariable newVariableBesides:_rows];
   NSInteger selected = [_table selectedRow];
   NSUInteger at = selected >= 0 && selected < (NSInteger)[_rows count] ? (NSUInteger)selected + 1 : [_rows count];
   [_rows insertObject:variable atIndex:at];
@@ -198,7 +190,7 @@ static NSString *RDLTrimmed(NSString *text) {
   for (RDLVariable *variable in _rows) {
     NSString *name = RDLTrimmed(variable.name);
     NSString *problem = [name length] == 0 ? @"Every variable needs a name."
-                        : ![RDLItemFactory isValidName:name]
+                        : ![RDLReport isValidName:name]
                             ? [NSString stringWithFormat:@"“%@” is not a name a report can use.", name]
                         : [names containsObject:[name lowercaseString]]
                             ? [NSString stringWithFormat:@"Two variables are called %@.", name]

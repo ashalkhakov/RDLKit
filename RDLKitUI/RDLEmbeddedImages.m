@@ -48,7 +48,7 @@ RDLEmbeddedImage *RDLEmbeddedImageFromFile(NSURL *url, NSArray<RDLEmbeddedImage 
   if (data == nil)
     return nil;
   NSString *base = RDLNameFromFileName([[url lastPathComponent] stringByDeletingPathExtension]);
-  if (![RDLItemFactory isValidName:base])
+  if (![RDLReport isValidName:base])
     base = @"Image";
   // Names of embedded images are compared without regard to case, as the
   // report looks them up.
