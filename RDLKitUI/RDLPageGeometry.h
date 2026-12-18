@@ -9,7 +9,7 @@
 // no resize cursor.
 //
 // A geometry is a snapshot in model space: points at 100%, which is inches
-// times RDLPointsPerInch. The zoom is not in it. Everything drawn, measured and
+// times RDLPointsPerInch (RDLUnits.h). The zoom is not in it. Everything drawn, measured and
 // hit-tested is worked out in these coordinates, and the canvas applies the
 // zoom once as a view transform -- the way a scene is drawn in model space and
 // then viewed. It is built for one report at one paper origin and thrown away
@@ -29,8 +29,6 @@
 @class RDLItem;
 @class RDLReport;
 
-// Points per inch. RDL positions are in inches; views work in points.
-RDLKITUI_EXPORT const CGFloat RDLPointsPerInch;
 
 // Drag handle kinds, as returned by -itemAtPoint:.
 RDLKITUI_EXPORT NSString * const RDLHandleMove;

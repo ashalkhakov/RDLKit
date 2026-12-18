@@ -5,7 +5,6 @@
 
 // Points per inch: a line's direction is read from its size in inches, and a
 // size under half a point is no size at all.
-static const CGFloat kRDLLineDPI = 72.0;
 static const CGFloat kRDLLineFlat = 0.5;
 
 static CGFloat RDLLinePt(RDLLength *length, CGFloat fallback) {
@@ -32,9 +31,9 @@ static void RDLLineSetDash(NSBezierPath *p, RDLBorderStyle style) {
   // which is why there is no fabs here -- taking the size's magnitude would
   // turn a negative quarter inch into a real quarter inch and draw the slope
   // the negative was there to rule out.
-  if (height * kRDLLineDPI < kRDLLineFlat)
+  if (height * RDLPointsPerInch < kRDLLineFlat)
     return RDLLineDirectionHorizontal;
-  if (width * kRDLLineDPI < kRDLLineFlat)
+  if (width * RDLPointsPerInch < kRDLLineFlat)
     return RDLLineDirectionVertical;
   return RDLLineDirectionSloped;
 }

@@ -252,7 +252,7 @@ static NSPoint RDLWedgePoint(NSRect r, CGFloat degrees, CGFloat radius) {
 }
 
 static NSString *RDLChartSVG(RDLLaidOutChart *it) {
-  CGFloat W = MAX(it.w, 0.01) * 96.0, H = MAX(it.h, 0.01) * 96.0;
+  CGFloat W = MAX(it.w, 0.01) * RDLPixelsPerInch, H = MAX(it.h, 0.01) * RDLPixelsPerInch;
   NSArray<RDLChartShape *> *shapes =
       [RDLChartRenderer shapesForChart:it inRect:NSMakeRect(0, 0, W, H)];
   NSMutableString *svg = [NSMutableString string];

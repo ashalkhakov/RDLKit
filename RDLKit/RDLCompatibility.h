@@ -4,6 +4,7 @@
 
 #import <Foundation/Foundation.h>
 #import <AppKit/AppKit.h>
+#import "RDLUnits.h"
 
 // RDL's colours are CSS's and .NET's, which is to say sRGB: #006d6d is
 // (0, 109, 109) in sRGB, and SSRS renders it so. Calibrated RGB is Cocoa's
@@ -189,15 +190,15 @@ static inline CGFloat RDLInchesFromString(NSString *raw) {
   double n = [raw doubleValue];
   NSString *lower = [raw lowercaseString];
   if ([lower hasSuffix:@"cm"])
-    return (CGFloat)(n / 2.54);
+    return (CGFloat)(n / RDLCentimetersPerInch);
   if ([lower hasSuffix:@"mm"])
-    return (CGFloat)(n / 25.4);
+    return (CGFloat)(n / RDLMillimetersPerInch);
   if ([lower hasSuffix:@"pt"])
-    return (CGFloat)(n / 72.0);
+    return (CGFloat)(n / RDLPointsPerInch);
   if ([lower hasSuffix:@"pc"])
-    return (CGFloat)((n * 12.0) / 72.0);
+    return (CGFloat)((n * RDLPointsPerPica) / RDLPointsPerInch);
   if ([lower hasSuffix:@"px"])
-    return (CGFloat)(n / 96.0);
+    return (CGFloat)(n / RDLPixelsPerInch);
   return (CGFloat)n;
 }
 

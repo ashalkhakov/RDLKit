@@ -541,10 +541,6 @@ BOOL RDLFilterOperatorTakesMultipleValues(RDLFilterOperator op) {
   return op == RDLFilterOperatorIn || op == RDLFilterOperatorBetween;
 }
 
-// One inch, in the units RDL knows. Written once here rather than as 2.54 in
-// each place that needs it.
-const double RDLCentimetersPerInch = 2.54;
-
 RDLReportUnit RDLReportUnitFromString(NSString *name) {
   NSString *n = [name lowercaseString];
   if ([n isEqualToString:@"cm"] || [n isEqualToString:@"centimeter"] ||
@@ -629,20 +625,20 @@ static const char *RDLLengthUnitSuffix(RDLLengthUnit unit) {
 - (CGFloat)points {
   switch (_unit) {
     case RDLLengthUnitInch:
-      return (CGFloat)(_value * 72.0);
+      return (CGFloat)(_value * RDLPointsPerInch);
     case RDLLengthUnitCentimeter:
-      return (CGFloat)(_value / 2.54 * 72.0);
+      return (CGFloat)(_value / RDLCentimetersPerInch * RDLPointsPerInch);
     case RDLLengthUnitMillimeter:
-      return (CGFloat)(_value / 25.4 * 72.0);
+      return (CGFloat)(_value / RDLMillimetersPerInch * RDLPointsPerInch);
     case RDLLengthUnitRDL:
-      return (CGFloat)(_value * 12.0);
+      return (CGFloat)(_value * RDLPointsPerPica);
     default:
       return (CGFloat)_value;
   }
 }
 
 - (CGFloat)inches {
-  return [self points] / 72.0;
+  return [self points] / RDLPointsPerInch;
 }
 
 - (BOOL)isEqual:(id)other {

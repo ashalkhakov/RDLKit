@@ -21,7 +21,9 @@
 - (RDLPrintView *)printViewWithInfo:(NSPrintInfo **)outInfo fromInfo:(NSPrintInfo *)given;
 @end
 
-static const CGFloat kRDLDPI = 72.0;
+// A report with no pages yet is shown on a US Letter page.
+static const CGFloat kRDLEmptyPageWidth = 8.5;
+static const CGFloat kRDLEmptyPageHeight = 11.0;
 static const CGFloat kPageGap = 18.0;
 
 // A measurement in points, or a fallback when it says nothing. Still here for
@@ -226,15 +228,15 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
 }
 
 - (void)sizeToPages {
-  CGFloat w = 8.5 * kRDLDPI;
+  CGFloat w = kRDLEmptyPageWidth * RDLPointsPerInch;
   CGFloat h = 0;
   for (RDLLaidOutPage *p in self.pages) {
-    w = MAX(w, p.width * kRDLDPI);
-    h += p.height * kRDLDPI + kPageGap;
+    w = MAX(w, p.width * RDLPointsPerInch);
+    h += p.height * RDLPointsPerInch + kPageGap;
   }
-  if (h < 72)
-    h = 792;
-  [self setFrameSize:NSMakeSize(w, MAX(h - kPageGap, 72))];
+  if (h < RDLPointsPerInch)
+    h = kRDLEmptyPageHeight * RDLPointsPerInch;
+  [self setFrameSize:NSMakeSize(w, MAX(h - kPageGap, RDLPointsPerInch))];
 }
 
 - (void)applyPages:(NSArray<RDLLaidOutPage *> *)pages {
@@ -258,7 +260,7 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
 }
 
 - (void)drawPage:(RDLLaidOutPage *)page atY:(CGFloat)originY {
-  NSRect paper = NSMakeRect(0, originY, page.width * kRDLDPI, page.height * kRDLDPI);
+  NSRect paper = NSMakeRect(0, originY, page.width * RDLPointsPerInch, page.height * RDLPointsPerInch);
   [RDLColorFromHex(@"#f6f1e8") set];
   NSRectFill(paper);
   [RDL_COLOR(0.7, 0.7, 0.7, 1) set];
@@ -269,10 +271,10 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
 // The page content alone: no paper tint, no frame. The canvas draws its
 // chrome around this; print and PDF output draw only this.
 - (void)drawItemsOfPage:(RDLLaidOutPage *)page atY:(CGFloat)originY {
-  NSRect band = NSMakeRect(0, originY + page.bodyTop * kRDLDPI, page.width * kRDLDPI,
-                           (page.bodyBottom - page.bodyTop) * kRDLDPI);
+  NSRect band = NSMakeRect(0, originY + page.bodyTop * RDLPointsPerInch, page.width * RDLPointsPerInch,
+                           (page.bodyBottom - page.bodyTop) * RDLPointsPerInch);
   for (RDLLaidOutItem *it in page.items) {
-    NSRect r = NSMakeRect(it.x * kRDLDPI, originY + it.y * kRDLDPI, it.w * kRDLDPI, it.h * kRDLDPI);
+    NSRect r = NSMakeRect(it.x * RDLPointsPerInch, originY + it.y * RDLPointsPerInch, it.w * RDLPointsPerInch, it.h * RDLPointsPerInch);
     // A body item that runs past the body band -- a row taller than what is
     // left of the page -- is cut there rather than drawn over the footer.
     BOOL clip = it.region == RDLLaidOutRegionBody &&
@@ -281,8 +283,8 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
     // Part of a row split across pages is cut to its piece, which is inside
     // the band.
     if (it.inPiece) {
-      clipRect = NSMakeRect(0, originY + it.pieceTop * kRDLDPI, page.width * kRDLDPI,
-                            (it.pieceBottom - it.pieceTop) * kRDLDPI);
+      clipRect = NSMakeRect(0, originY + it.pieceTop * RDLPointsPerInch, page.width * RDLPointsPerInch,
+                            (it.pieceBottom - it.pieceTop) * RDLPointsPerInch);
       clip = it.y < it.pieceTop || it.y + it.h > it.pieceBottom;
     }
     if (clip) {
@@ -334,7 +336,7 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
         CGFloat scale = MIN(NSWidth(r) / sz.width, NSHeight(r) / sz.height);
         dst.size = NSMakeSize(sz.width * scale, sz.height * scale);
       } else if (sizing == RDLImageSizingClip) {
-        dst.size = img0.naturalWidth > 0 ? NSMakeSize(img0.naturalWidth * kRDLDPI, img0.naturalHeight * kRDLDPI) : sz;
+        dst.size = img0.naturalWidth > 0 ? NSMakeSize(img0.naturalWidth * RDLPointsPerInch, img0.naturalHeight * RDLPointsPerInch) : sz;
       }
       [NSGraphicsContext saveGraphicsState];
       NSRectClip(r);
@@ -435,7 +437,7 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
   CGFloat y = 0;
   for (RDLLaidOutPage *page in self.pages) {
     [self drawPage:page atY:y];
-    y += page.height * kRDLDPI + kPageGap;
+    y += page.height * RDLPointsPerInch + kPageGap;
   }
 }
 
@@ -443,10 +445,10 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
   CGFloat y = 0;
   for (NSUInteger i = 0; i < [self.pages count]; i++) {
     RDLLaidOutPage *page = self.pages[i];
-    NSRect r = NSMakeRect(0, y, page.width * kRDLDPI, page.height * kRDLDPI);
+    NSRect r = NSMakeRect(0, y, page.width * RDLPointsPerInch, page.height * RDLPointsPerInch);
     if (i == index)
       return r;
-    y += page.height * kRDLDPI + kPageGap;
+    y += page.height * RDLPointsPerInch + kPageGap;
   }
   return NSZeroRect;
 }
@@ -454,7 +456,7 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
 - (NSUInteger)indexOfPageAtY:(CGFloat)y {
   CGFloat bottom = 0;
   for (NSUInteger i = 0; i < [self.pages count]; i++) {
-    bottom += [self.pages[i] height] * kRDLDPI + kPageGap;
+    bottom += [self.pages[i] height] * RDLPointsPerInch + kPageGap;
     if (y < bottom)
       return i;
   }
@@ -478,7 +480,7 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
       initWithDictionary:given ? [given dictionary] : @{}];
   RDLLaidOutPage *first = [self.pages firstObject];
   if (first)
-    [info setPaperSize:NSMakeSize(first.width * kRDLDPI, first.height * kRDLDPI)];
+    [info setPaperSize:NSMakeSize(first.width * RDLPointsPerInch, first.height * RDLPointsPerInch)];
   // The report has already been laid out to the page: its own margins are
   // part of the item positions, and a second set here would inset them again.
   [info setLeftMargin:0];
@@ -537,13 +539,13 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
 
 // Stacked with no gaps: every point of this view belongs to some page.
 - (void)sizeToPages {
-  CGFloat w = 8.5 * kRDLDPI;
+  CGFloat w = kRDLEmptyPageWidth * RDLPointsPerInch;
   CGFloat h = 0;
   for (RDLLaidOutPage *p in self.pages) {
-    w = MAX(w, p.width * kRDLDPI);
-    h += p.height * kRDLDPI;
+    w = MAX(w, p.width * RDLPointsPerInch);
+    h += p.height * RDLPointsPerInch;
   }
-  [self setFrameSize:NSMakeSize(w, MAX(h, 72))];
+  [self setFrameSize:NSMakeSize(w, MAX(h, RDLPointsPerInch))];
 }
 
 // Telling the print machinery the page range and each page's rect is what
@@ -569,10 +571,10 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
   CGFloat y = 0;
   NSInteger index = 1;
   for (RDLLaidOutPage *p in self.pages) {
-    NSRect r = NSMakeRect(0, y, p.width * kRDLDPI, p.height * kRDLDPI);
+    NSRect r = NSMakeRect(0, y, p.width * RDLPointsPerInch, p.height * RDLPointsPerInch);
     if (index == page)
       return r;
-    y += p.height * kRDLDPI;
+    y += p.height * RDLPointsPerInch;
     index++;
   }
   return self.bounds;
@@ -583,10 +585,10 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
   NSRectFill(dirtyRect);
   CGFloat y = 0;
   for (RDLLaidOutPage *page in self.pages) {
-    NSRect r = NSMakeRect(0, y, page.width * kRDLDPI, page.height * kRDLDPI);
+    NSRect r = NSMakeRect(0, y, page.width * RDLPointsPerInch, page.height * RDLPointsPerInch);
     if (NSIntersectsRect(r, dirtyRect))
       [self drawItemsOfPage:page atY:y];
-    y += page.height * kRDLDPI;
+    y += page.height * RDLPointsPerInch;
   }
 }
 

@@ -398,6 +398,7 @@
 		A9AAA51E333CA2587DE24751 /* RDLStringTable.h in Headers */ = {isa = PBXBuildFile; fileRef = 4BBE09155D1EDF6A5F905F62 /* RDLStringTable.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		DBE7F60CC88A99E3FE980B54 /* RDLStringTable.m in Sources */ = {isa = PBXBuildFile; fileRef = CD84FE6AAA382E6037B80084 /* RDLStringTable.m */; };
 		7D30C9EC82665E407D6388CD /* MainMenu.xib in Resources */ = {isa = PBXBuildFile; fileRef = 9C8A71C79B82884FF928EBE1 /* MainMenu.xib */; };
+		24F5923FC307C9387695C877 /* RDLUnits.h in Headers */ = {isa = PBXBuildFile; fileRef = 26C64DEB2ADF158BD080C2DF /* RDLUnits.h */; settings = {ATTRIBUTES = (Public, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -877,6 +878,7 @@
 		244FE9BAFCEA5D9E2740B446 /* RDLTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RDLTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		4BBE09155D1EDF6A5F905F62 /* RDLStringTable.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLStringTable.h; sourceTree = "<group>"; };
 		CD84FE6AAA382E6037B80084 /* RDLStringTable.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLStringTable.m; sourceTree = "<group>"; };
+		26C64DEB2ADF158BD080C2DF /* RDLUnits.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLUnits.h; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1117,6 +1119,7 @@
 				43CEC6B322C51E22EBE8D05C /* RDLUpgraderRepairs.m */,
 				4BBE09155D1EDF6A5F905F62 /* RDLStringTable.h */,
 				CD84FE6AAA382E6037B80084 /* RDLStringTable.m */,
+				26C64DEB2ADF158BD080C2DF /* RDLUnits.h */,
 			);
 			path = RDLKit;
 			sourceTree = "<group>";
@@ -1479,6 +1482,7 @@
 				0C89ABD04BA653D7357D3688 /* RDLImporter.h in Headers */,
 				2D0E19FD5452CA6C6BDAA397 /* RDLReferenceSites.h in Headers */,
 				A9AAA51E333CA2587DE24751 /* RDLStringTable.h in Headers */,
+				24F5923FC307C9387695C877 /* RDLUnits.h in Headers */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

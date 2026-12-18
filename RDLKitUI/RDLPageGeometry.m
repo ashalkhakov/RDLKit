@@ -1,7 +1,6 @@
 #import "RDLPageGeometry.h"
 #import "RDLKit.h"
 
-const CGFloat RDLPointsPerInch = 72.0;
 
 NSString * const RDLHandleMove = @"move";
 const CGFloat RDLTablixHandleBand = 12.0;

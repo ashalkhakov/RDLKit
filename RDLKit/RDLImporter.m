@@ -14,14 +14,13 @@ static NSString *const kRDLImportDataSetName = @"Data";
 // conversion runs through everything the importer does: a paragraph's spacing,
 // a font's size and every height that comes back from text measurement arrive
 // in points and have to be placed in inches.
-static const CGFloat kRDLPointsPerInch = 72.0;
 
 static inline CGFloat RDLPointsToInches(CGFloat points) {
-  return points / kRDLPointsPerInch;
+  return points / RDLPointsPerInch;
 }
 
 static inline CGFloat RDLInchesToPoints(CGFloat inches) {
-  return inches * kRDLPointsPerInch;
+  return inches * RDLPointsPerInch;
 }
 
 // The narrowest column text will be measured in. Measuring against a width of

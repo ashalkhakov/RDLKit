@@ -628,7 +628,7 @@ static CGFloat RDLPtToIn(RDLLength *length, CGFloat fallbackPt) {
   CGFloat pt = length ? [length points] : 0;
   if (pt <= 0)
     pt = fallbackPt;
-  return pt / 72.0;
+  return pt / RDLPointsPerInch;
 }
 
 // Deterministic, backend-independent text height estimate for CanGrow.
@@ -736,14 +736,14 @@ static CGFloat RDLMeasureTextHeight(NSAttributedString *text, NSString *plain, R
   CGFloat padR = RDLPtToIn(style.paddingRight, 0);
   CGFloat padT = RDLPtToIn(style.paddingTop, 0);
   CGFloat padB = RDLPtToIn(style.paddingBottom, 0);
-  CGFloat usable = MAX(widthIn - padL - padR, 0.01) * 72.0;
+  CGFloat usable = MAX(widthIn - padL - padR, 0.01) * RDLPointsPerInch;
   NSRect used = [text boundingRectWithSize:NSMakeSize(usable, CGFLOAT_MAX)
                                    options:NSStringDrawingUsesLineFragmentOrigin];
   CGFloat points = NSHeight(used);
 #if !defined(__APPLE__)
   points += RDLParagraphSpacingPoints(text);
 #endif
-  return ceil(points) / 72.0 + padT + padB;
+  return ceil(points) / RDLPointsPerInch + padT + padB;
 }
 
 static CGFloat RDLEstimateTextHeight(NSString *text, RDLStyle *style, CGFloat widthIn) {
@@ -823,7 +823,7 @@ static void RDLTextboxLines(RDLTextbox *item, CGFloat width, CGFloat height, RDL
     return;
   CGFloat padL = RDLPtToIn(st.paddingLeft, 0), padR = RDLPtToIn(st.paddingRight, 0);
   CGFloat padT = RDLPtToIn(st.paddingTop, 0), padB = RDLPtToIn(st.paddingBottom, 0);
-  CGFloat usable = MAX(width - padL - padR, 0.01) * 72.0;
+  CGFloat usable = MAX(width - padL - padR, 0.01) * RDLPointsPerInch;
   NSTextStorage *storage = [[NSTextStorage alloc] initWithAttributedString:text];
   NSLayoutManager *layout = [[NSLayoutManager alloc] init];
   NSTextContainer *container =
@@ -836,7 +836,7 @@ static void RDLTextboxLines(RDLTextbox *item, CGFloat width, CGFloat height, RDL
   [layout addTextContainer:container];
   [storage addLayoutManager:layout];
   NSRange glyphs = [layout glyphRangeForTextContainer:container];
-  CGFloat textHeight = ceil(NSHeight([layout usedRectForTextContainer:container])) / 72.0;
+  CGFloat textHeight = ceil(NSHeight([layout usedRectForTextContainer:container])) / RDLPointsPerInch;
   CGFloat inner = height - padT - padB, lower = 0;
   if (textHeight < inner && st.verticalAlign == RDLVerticalAlignMiddle)
     lower = (inner - textHeight) / 2;
@@ -848,8 +848,8 @@ static void RDLTextboxLines(RDLTextbox *item, CGFloat width, CGFloat height, RDL
     NSRect fragment = [layout lineFragmentRectForGlyphAtIndex:index effectiveRange:&lineGlyphs];
     if (lineGlyphs.length == 0)
       break;
-    CGFloat top = padT + lower + NSMinY(fragment) / 72.0;
-    line(top, top + NSHeight(fragment) / 72.0);
+    CGFloat top = padT + lower + NSMinY(fragment) / RDLPointsPerInch;
+    line(top, top + NSHeight(fragment) / RDLPointsPerInch);
     index = NSMaxRange(lineGlyphs);
   }
 }
@@ -869,8 +869,6 @@ static CGFloat RDLRectangleContentHeight(RDLRectangle *rect, CGFloat top, RDLEva
 // answer to.
 // An image that states no resolution is read by AppKit at 72 dpi and by .NET,
 // and so SSRS, at 96.
-static const CGFloat kRDLImagePointsPerInch = 72.0;
-static const CGFloat kRDLImageDefaultDPI = 96.0;
 
 // What an image's bytes are, read off their first bytes, for one whose type is
 // not said: PNG, JPEG, GIF or BMP. nil for anything else.
@@ -896,12 +894,12 @@ static NSSize RDLImageNaturalSize(NSData *data) {
   NSBitmapImageRep *rep = [NSBitmapImageRep imageRepWithData:data];
   if (rep == nil || [rep pixelsWide] <= 0 || [rep pixelsHigh] <= 0 || rep.size.width <= 0 || rep.size.height <= 0)
     return NSZeroSize;
-  CGFloat dpiX = [rep pixelsWide] * kRDLImagePointsPerInch / rep.size.width;
-  CGFloat dpiY = [rep pixelsHigh] * kRDLImagePointsPerInch / rep.size.height;
-  if (fabs(dpiX - kRDLImagePointsPerInch) < 0.5)
-    dpiX = kRDLImageDefaultDPI;
-  if (fabs(dpiY - kRDLImagePointsPerInch) < 0.5)
-    dpiY = kRDLImageDefaultDPI;
+  CGFloat dpiX = [rep pixelsWide] * RDLPointsPerInch / rep.size.width;
+  CGFloat dpiY = [rep pixelsHigh] * RDLPointsPerInch / rep.size.height;
+  if (fabs(dpiX - RDLPointsPerInch) < 0.5)
+    dpiX = RDLPixelsPerInch;
+  if (fabs(dpiY - RDLPointsPerInch) < 0.5)
+    dpiY = RDLPixelsPerInch;
   return NSMakeSize([rep pixelsWide] / dpiX, [rep pixelsHigh] / dpiY);
 }
 

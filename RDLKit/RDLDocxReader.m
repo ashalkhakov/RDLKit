@@ -95,7 +95,7 @@ static NSString *RDLVal(NSXMLElement *el) {
 }
 
 static CGFloat RDLTwipsToInches(NSString *twips) {
-  return twips ? (CGFloat)([twips doubleValue] / 1440.0) : 0;
+  return twips ? (CGFloat)([twips doubleValue] / RDLTwipsPerInch) : 0;
 }
 
 // The same toggle, with the distinction a cascade needs: "absent" and
@@ -572,7 +572,7 @@ static NSArray<RDLImportRun *> *RDLSplitTabs(NSArray<RDLImportRun *> *runs) {
 
 // EMU, the unit DrawingML measures in: 914400 to the inch.
 static CGFloat RDLEMUToInches(NSString *emu) {
-  return emu ? (CGFloat)([emu doubleValue] / 914400.0) : 0;
+  return emu ? (CGFloat)([emu doubleValue] / RDLEMUsPerInch) : 0;
 }
 
 // The first descendant with this local name, skipping the fallback half of an

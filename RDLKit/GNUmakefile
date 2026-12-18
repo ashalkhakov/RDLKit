@@ -43,7 +43,8 @@ RDLKit_HEADER_FILES = \
   RDLLinePainter.h \
   RDLParameterValues.h \
   RDLDataEvaluation.h \
-  RDLStringTable.h
+  RDLStringTable.h \
+  RDLUnits.h
 RDLKit_OBJC_FILES = \
   RDLReport.m \
   RDLParser.m \
