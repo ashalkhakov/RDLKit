@@ -61,13 +61,26 @@
     [shown takeLayoutFrom:para];
     for (RDLTextRun *run in para.runs) {
       RDLLaidOutRun *text = [[RDLLaidOutRun alloc] init];
-      text.text = run.value;
+      text.text = run.value.source;
       text.style = run.style;
       [shown.runs addObject:text];
     }
     [out addObject:shown];
   }
   return out;
+}
+
+- (NSString *)textAsWritten {
+  if (self.paragraphs == nil)
+    return self.value.source ?: @"";
+  NSMutableArray<NSString *> *lines = [NSMutableArray array];
+  for (RDLParagraph *para in self.paragraphs) {
+    NSMutableString *line = [NSMutableString string];
+    for (RDLTextRun *run in para.runs)
+      [line appendString:run.value.source ?: @""];
+    [lines addObject:line];
+  }
+  return [lines componentsJoinedByString:@"\n"];
 }
 
 @end

@@ -1083,6 +1083,21 @@ NSString *RDLPrint(RDLExprNode *a) {
   return [NSString stringWithFormat:@"<RDLValue %@>", [self source]];
 }
 
+// Two values are the same when they say the same thing the same way: both
+// literal or both an expression, with the same text.
+- (BOOL)isEqual:(id)other {
+  if (other == self)
+    return YES;
+  if (![other isKindOfClass:[RDLValue class]])
+    return NO;
+  RDLValue *value = other;
+  return value.isExpression == self.isExpression && [value.source isEqualToString:self.source];
+}
+
+- (NSUInteger)hash {
+  return [[self source] hash];
+}
+
 @end
 
 #pragma mark - RDLExpr

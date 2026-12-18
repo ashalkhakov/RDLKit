@@ -245,7 +245,7 @@ static void RDLAddStyle(NSXMLElement *parent, RDLStyle *s) {
     RDLBackgroundImage *image = s.backgroundImage;
     NSXMLElement *bi = RDLEl(@"BackgroundImage");
     RDLAdd(bi, @"Source", RDLStringFromImageSource(image.source) ?: @"External");
-    RDLAdd(bi, @"Value", image.value ?: @"");
+    RDLAdd(bi, @"Value", image.value.source ?: @"");
     RDLAddIf(bi, @"MIMEType", image.mimeType);
     if (image.repeat != RDLBackgroundRepeatUnspecified)
       RDLAdd(bi, @"BackgroundRepeat", RDLStringFromBackgroundRepeat(image.repeat));
@@ -870,7 +870,7 @@ static void RDLAddChartAxes(NSXMLElement *parent, NSString *collectionName, NSAr
     RDLAddItemPagination(el, it);
     RDLAddHyperlink(el, it);
     RDLAdd(el, @"Source", RDLStringFromImageSource(img.source) ?: @"External");
-    RDLAdd(el, @"Value", img.value);
+    RDLAdd(el, @"Value", img.value.source ?: @"");
     RDLAddIf(el, @"MIMEType", img.mimeType);
     if (img.sizing != RDLImageSizingUnspecified && img.sizing != RDLImageSizingAutoSize)
       RDLAdd(el, @"Sizing", RDLStringFromImageSizing(img.sizing));
@@ -964,7 +964,7 @@ static void RDLAddChartAxes(NSXMLElement *parent, NSString *collectionName, NSAr
       for (RDLTextRun *run in para.runs) {
         NSXMLElement *re = RDLEl(@"TextRun");
         RDLAddValue(re, @"Label", run.label);
-        RDLAdd(re, @"Value", run.value ?: @"");
+        RDLAdd(re, @"Value", run.value.source ?: @"");
         RDLAddActionInfo(re, run.hyperlink);
         RDLAddValue(re, @"ToolTip", run.toolTip);
         if (run.markupType != RDLMarkupTypeUnspecified)
@@ -979,7 +979,7 @@ static void RDLAddChartAxes(NSXMLElement *parent, NSString *collectionName, NSAr
     NSXMLElement *pe = RDLEl(@"Paragraph");
     NSXMLElement *runs = RDLEl(@"TextRuns");
     NSXMLElement *re = RDLEl(@"TextRun");
-    RDLAdd(re, @"Value", tb.value);
+    RDLAdd(re, @"Value", tb.value.source ?: @"");
     RDLAddStyle(re, it.style);
     [runs addChild:re];
     [pe addChild:runs];

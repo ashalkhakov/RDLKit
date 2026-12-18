@@ -233,7 +233,7 @@ static void RDLParseNumeralVariant(RDLStyle *s, NSString *raw) {
     RDLBackgroundImage *image = [[RDLBackgroundImage alloc] init];
     RDL_PARSE_ENUM(image.source, @"BackgroundImage/Source", RDLImageSourceFromString,
                     RDLText(RDLChild(backgroundImage, @"Source")));
-    image.value = RDLText(RDLChild(backgroundImage, @"Value"));
+    image.value = [RDLValue valueWithSource:RDLText(RDLChild(backgroundImage, @"Value"))];
     image.mimeType = RDLText(RDLChild(backgroundImage, @"MIMEType"));
     RDL_PARSE_ENUM(image.repeat, @"BackgroundRepeat", RDLBackgroundRepeatFromString,
                     RDLText(RDLChild(backgroundImage, @"BackgroundRepeat")));
@@ -1033,7 +1033,7 @@ static BOOL RDLSparseStyleAddsNothing(RDLStyle *run, RDLStyle *item) {
       if (tn.kind != NSXMLElementKind || ![tn.localName isEqualToString:@"TextRun"])
         continue;
       RDLTextRun *run = [[RDLTextRun alloc] init];
-      run.value = RDLElementText(RDLChild((NSXMLElement *)tn, @"Value"));
+      run.value = [RDLValue valueWithSource:RDLElementText(RDLChild((NSXMLElement *)tn, @"Value"))];
       run.label = RDLValueFromElement(RDLChild((NSXMLElement *)tn, @"Label"));
       run.toolTip = RDLValueFromElement(RDLChild((NSXMLElement *)tn, @"ToolTip"));
       run.hyperlink = RDLParseHyperlink((NSXMLElement *)tn);
@@ -1050,6 +1050,11 @@ static BOOL RDLSparseStyleAddsNothing(RDLStyle *run, RDLStyle *item) {
     }
     if ([para.runs count] > 1)
       rich = YES;
+    // Lines of which one is an expression are not one value: kept as written.
+    if ([paragraphs.children count] > 1)
+      for (RDLTextRun *run in para.runs)
+        if (run.value.isExpression)
+          rich = YES;
     [paras addObject:para];
   }
   // A single paragraph with a single run flattens losslessly into `value`
@@ -1208,8 +1213,10 @@ static RDLItem *RDLItemForElementName(NSString *name) {
   } else if ([item isKindOfClass:[RDLTextbox class]] &&
              [el.localName isEqualToString:@"Textbox"]) {
     RDLTextbox *tb = (RDLTextbox *)item;
-    tb.value = RDLTextboxValue(el);
+    // Paragraphs when it needs them; otherwise the box is its one value.
     tb.paragraphs = [self parseParagraphs:el itemStyle:item.style];
+    if (tb.paragraphs == nil)
+      tb.value = [RDLValue valueWithSource:RDLTextboxValue(el)];
     tb.hyperlink = RDLParseHyperlink(el);
     NSString *cg = RDLText(RDLChild(el, @"CanGrow"));
     tb.canGrow = [cg isEqualToString:@"true"];
@@ -1222,7 +1229,7 @@ static RDLItem *RDLItemForElementName(NSString *name) {
     RDLImage *img = (RDLImage *)item;
     RDL_PARSE_ENUM(img.source, @"Source", RDLImageSourceFromString,
                     RDLText(RDLChild(el, @"Source")));
-    img.value = RDLText(RDLChild(el, @"Value"));
+    img.value = [RDLValue valueWithSource:RDLText(RDLChild(el, @"Value"))];
     RDL_PARSE_ENUM(img.sizing, @"Sizing", RDLImageSizingFromString,
                     RDLText(RDLChild(el, @"Sizing")));
     img.mimeType = RDLText(RDLChild(el, @"MIMEType"));

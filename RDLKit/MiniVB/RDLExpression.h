@@ -384,6 +384,8 @@ typedef NS_ENUM(NSInteger, RDLExprCompleteness) {
 - (NSString *)evaluateTextInScope:(RDLEvalScope *)scope;
 // "true"/"1" and anything an expression yields that reads as true.
 - (BOOL)evaluateBoolInScope:(RDLEvalScope *)scope;
+// Equal when both are literals or both expressions, with the same source.
+- (BOOL)isEqual:(id)other;
 @end
 
 // A value that reads a field, made and asked about in one place

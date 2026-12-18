@@ -516,7 +516,7 @@ typedef NS_ENUM(NSInteger, RDLLengthUnit) {
 // `=` expression yielding one.
 @interface RDLBackgroundImage : NSObject
 @property (nonatomic, assign) RDLImageSource source;
-@property (nonatomic, copy) NSString *value;
+@property (nonatomic, strong) RDLValue *value;
 @property (nonatomic, copy) NSString *mimeType;
 @property (nonatomic, assign) RDLBackgroundRepeat repeat;
 @property (nonatomic, assign) RDLBackgroundPosition position;
@@ -642,7 +642,7 @@ typedef NS_ENUM(NSInteger, RDLBoxEdge) {
 // Rich text. A Textbox may carry Paragraphs of styled TextRuns; when
 // `paragraphs` on the item is nil the plain `value` string is used instead.
 @interface RDLTextRun : NSObject
-@property (nonatomic, copy) NSString *value;   // literal or `=` expression
+@property (nonatomic, strong) RDLValue *value;  // text or an expression; nil for none
 @property (nonatomic, strong) RDLStyle *style; // sparse; nil = inherit textbox style
 // Label names the run in a document map; ToolTip is shown over it; Hyperlink
 // is its ActionInfo's link. Each a literal or an expression, nil for none. On a
@@ -737,9 +737,11 @@ typedef NS_ENUM(NSInteger, RDLBoxEdge) {
 @end
 
 @interface RDLTextbox : RDLItem
-@property (nonatomic, copy) NSString *value;
-// Rich text paragraphs; nil = plain `value`. Kept in sync: `value` always
-// holds the flattened text (runs joined, paragraphs separated by \n).
+// What the box says: text or an expression, when it is one plain run, and
+// nil for an empty box or one whose `paragraphs` say it.
+@property (nonatomic, strong) RDLValue *value;
+// Rich text: paragraphs of runs, each with its own value and style; nil when
+// the box is one plain `value`.
 @property (nonatomic, strong) NSMutableArray<RDLParagraph *> *paragraphs;
 @property (nonatomic, assign) BOOL canGrow;
 // CanShrink: the box is only as tall as its text when that is less than its
@@ -751,6 +753,9 @@ typedef NS_ENUM(NSInteger, RDLBoxEdge) {
 // The paragraphs as written: each run's value as its text, an expression as
 // its source. What the designer shows and edits; nil when there are none.
 - (NSArray<RDLLaidOutParagraph *> *)paragraphsAsWritten;
+// What the box says as written: its value's source, or its paragraphs' runs'
+// sources joined, a line each. @"" for an empty box.
+- (NSString *)textAsWritten;
 @end
 
 @interface RDLLine : RDLItem
@@ -762,7 +767,7 @@ typedef NS_ENUM(NSInteger, RDLBoxEdge) {
 
 @interface RDLImage : RDLItem
 // The image name, or an `=` expression yielding one.
-@property (nonatomic, copy) NSString *value;
+@property (nonatomic, strong) RDLValue *value;
 @property (nonatomic, assign) RDLImageSource source;
 @property (nonatomic, assign) RDLImageSizing sizing;
 // MIMEType: what a Database image's bytes are -- image/png, image/jpeg,
