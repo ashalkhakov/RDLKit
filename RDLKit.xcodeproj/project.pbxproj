@@ -414,6 +414,8 @@
 		06B6E32E6313249B6200D17A /* RDLTablix.m in Sources */ = {isa = PBXBuildFile; fileRef = 63252CC06B86DF1F360A02C8 /* RDLTablix.m */; };
 		36FCC5E11E2DCE2F3A822B6E /* RDLReportItems.m in Sources */ = {isa = PBXBuildFile; fileRef = DB5600B1A22255826AB1B052 /* RDLReportItems.m */; };
 		46FE292B50D89E73F2E6B515 /* RDLWriter.m in Sources */ = {isa = PBXBuildFile; fileRef = 18D717D278BC2F5328473A96 /* RDLWriter.m */; };
+		CE5360104CCCC681456B1221 /* RDLNumberDecimal.m in Sources */ = {isa = PBXBuildFile; fileRef = 25DFB35F1063AA1E3CE82581 /* RDLNumberDecimal.m */; };
+		C556ECEC2AA30C0FF4F9EC48 /* RDLNumberFormat.m in Sources */ = {isa = PBXBuildFile; fileRef = 691BAC887BF6D5A6FB79A94A /* RDLNumberFormat.m */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -761,6 +763,7 @@
 		C0DE00000000000000000B01 /* RDLParameterValues.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLParameterValues.h; sourceTree = "<group>"; };
 		C0DE00000000000000000B02 /* RDLParameterValues.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLParameterValues.m; sourceTree = "<group>"; };
 		C0DE00000000000000000D01 /* RDLNumber.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLNumber.h; sourceTree = "<group>"; };
+		C9C316DDDDFD538FD6810FC7 /* RDLNumberInternal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLNumberInternal.h; sourceTree = "<group>"; };
 		C0DE00000000000000000D02 /* RDLNumber.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLNumber.m; sourceTree = "<group>"; };
 		C0DE00000000000000000C01 /* RDLDataEvaluation.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLDataEvaluation.h; sourceTree = "<group>"; };
 		C0DE00000000000000000C02 /* RDLDataEvaluation.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLDataEvaluation.m; sourceTree = "<group>"; };
@@ -908,6 +911,8 @@
 		63252CC06B86DF1F360A02C8 /* RDLTablix.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLTablix.m; sourceTree = "<group>"; };
 		DB5600B1A22255826AB1B052 /* RDLReportItems.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLReportItems.m; sourceTree = "<group>"; };
 		18D717D278BC2F5328473A96 /* RDLWriter.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLWriter.m; sourceTree = "<group>"; };
+		25DFB35F1063AA1E3CE82581 /* RDLNumberDecimal.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLNumberDecimal.m; sourceTree = "<group>"; };
+		691BAC887BF6D5A6FB79A94A /* RDLNumberFormat.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLNumberFormat.m; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1066,6 +1071,9 @@
 				C0DE00000000000000000FA0 /* RDLExpressionParser.m */,
 				C0DE00000000000000000D01 /* RDLNumber.h */,
 				C0DE00000000000000000D02 /* RDLNumber.m */,
+				C9C316DDDDFD538FD6810FC7 /* RDLNumberInternal.h */,
+				691BAC887BF6D5A6FB79A94A /* RDLNumberFormat.m */,
+				25DFB35F1063AA1E3CE82581 /* RDLNumberDecimal.m */,
 				717209D1787B9801BDD446D2 /* RDLConversions.m */,
 				63CD69F60D5B84013D25F0D5 /* RDLReferences.m */,
 				E10D64F4FCE631F6254EAB7E /* RDLAggregates.m */,
@@ -2083,6 +2091,8 @@
 				06B6E32E6313249B6200D17A /* RDLTablix.m in Sources */,
 				36FCC5E11E2DCE2F3A822B6E /* RDLReportItems.m in Sources */,
 				46FE292B50D89E73F2E6B515 /* RDLWriter.m in Sources */,
+				CE5360104CCCC681456B1221 /* RDLNumberDecimal.m in Sources */,
+				C556ECEC2AA30C0FF4F9EC48 /* RDLNumberFormat.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
