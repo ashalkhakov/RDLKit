@@ -184,28 +184,6 @@ int main(int argc, const char *argv[]) {
     for (NSString *note in binder.notes)
       fprintf(stderr, "data source: %s\n", note.UTF8String);
 
-    // The reports this one shows inside itself, found beside it, each with its
-    // own data -- under the same policy about what may be fetched.
-    RDLSubreportLoader *subreports = [[RDLSubreportLoader alloc]
-        initWithBaseURL:[[NSURL fileURLWithPath:rdlPath] URLByDeletingLastPathComponent]];
-    subreports.binder = binder;
-    [subreports loadSubreportsInReport:report error:NULL];
-    for (NSString *note in subreports.notes)
-      fprintf(stderr, "subreport: %s\n", note.UTF8String);
-
-    for (NSString *bind in binds) {
-      NSRange eq = [bind rangeOfString:@"="];
-      if (eq.location == NSNotFound)
-        continue;
-      NSString *name = [bind substringToIndex:eq.location];
-      NSString *path = [bind substringFromIndex:eq.location + 1];
-      NSString *json = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:&err];
-      if (json == nil) {
-        fprintf(stderr, "data: %s\n", err.localizedDescription.UTF8String);
-        return 1;
-      }
-      [RDLGenerator bindJSONString:json toDataSet:name inReport:report error:&err];
-    }
     id<RDLBackend> backend = [RDLGenerator backendNamed:format];
     if (backend == nil) {
       fprintf(stderr, "unknown backend: %s (pdf or html)\n", format.UTF8String);
@@ -227,6 +205,30 @@ int main(int argc, const char *argv[]) {
       environment.stringTable = [RDLStringTable stringTableForReportAtURL:[NSURL fileURLWithPath:rdlPath]];
     }
     environment.renderFormat = [RDLGenerator renderFormatForBackend:backend];
+    // The reports this one shows inside itself, found beside it, each with its
+    // own data -- under the same policy about what may be fetched.
+    RDLSubreportLoader *subreports = [[RDLSubreportLoader alloc]
+        initWithBaseURL:[[NSURL fileURLWithPath:rdlPath] URLByDeletingLastPathComponent]];
+    subreports.binder = binder;
+    // Each with its own text, or this render's, for the same reader.
+    subreports.environment = environment;
+    [subreports loadSubreportsInReport:report error:NULL];
+    for (NSString *note in subreports.notes)
+      fprintf(stderr, "subreport: %s\n", note.UTF8String);
+
+    for (NSString *bind in binds) {
+      NSRange eq = [bind rangeOfString:@"="];
+      if (eq.location == NSNotFound)
+        continue;
+      NSString *name = [bind substringToIndex:eq.location];
+      NSString *path = [bind substringFromIndex:eq.location + 1];
+      NSString *json = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:&err];
+      if (json == nil) {
+        fprintf(stderr, "data: %s\n", err.localizedDescription.UTF8String);
+        return 1;
+      }
+      [RDLGenerator bindJSONString:json toDataSet:name inReport:report error:&err];
+    }
     // As a report server does, nothing is rendered with a parameter it would
     // refuse: missing, of the wrong type, not a valid value, or not asked for.
     // The data sources that read the parameters, evaluated with them before

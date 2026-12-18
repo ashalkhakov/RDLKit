@@ -1,5 +1,6 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
 #import <Foundation/Foundation.h>
+@class RDLReport;
 
 /* RDLKit's own: exported where it is built for Windows (its GNUmakefile),
    imported everywhere else, as FOUNDATION_EXPORT. */
@@ -61,4 +62,9 @@ RDLKIT_EXPORT NSString *const RDLStringTableDefaultName;
 // The rows of the dataset: one per key, RDLStringTableKeyField and
 // RDLStringTableValueField, sorted by key.
 - (NSArray<NSDictionary<NSString *, NSString *> *> *)rowsForLanguage:(NSString *)language;
+// Those rows given to the dataset `report` declares as
+// RDLStringTableDataSetName, for a reader in `language` (nil or empty: this
+// machine's). YES when they were, or when the report declares no such
+// dataset; NO, with `error`, when they could not be.
+- (BOOL)bindToReport:(RDLReport *)report language:(NSString *)language error:(NSError **)error;
 @end

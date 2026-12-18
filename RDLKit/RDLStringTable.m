@@ -1,6 +1,9 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
 #import "RDLStringTable.h"
 #import "RDLDataProviderInternal.h"
+#import "RDLExpression.h"
+#import "RDLGenerator.h"
+#import "RDLReport.h"
 
 NSString *const RDLStringTableDataSetName = @"Strings";
 NSString *const RDLStringTableKeyField = @"Key";
@@ -173,6 +176,16 @@ static NSString *RDLLocalizationKey(NSString *name) {
   for (NSString *key in [[strings allKeys] sortedArrayUsingSelector:@selector(compare:)])
     [rows addObject:@{RDLStringTableKeyField : key, RDLStringTableValueField : strings[key]}];
   return rows;
+}
+
+- (BOOL)bindToReport:(RDLReport *)report language:(NSString *)language error:(NSError **)error {
+  if ([report dataSetNamed:RDLStringTableDataSetName] == nil)
+    return YES;
+  NSString *reader = [language length] ? language : RDLHostLanguage();
+  return [RDLGenerator bindRows:[self rowsForLanguage:reader]
+                      toDataSet:RDLStringTableDataSetName
+                       inReport:report
+                          error:error];
 }
 
 @end

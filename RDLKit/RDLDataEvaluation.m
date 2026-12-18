@@ -2,7 +2,6 @@
 #import "RDLDataEvaluation.h"
 #import "RDLDataProvider.h"
 #import "RDLExpression.h"
-#import "RDLGenerator.h"
 #import "RDLLayoutEngine.h"
 #import "RDLParameterValues.h"
 #import "RDLReport.h"
@@ -64,12 +63,8 @@
   RDLDataSet *dataSet = [_report dataSetNamed:RDLStringTableDataSetName];
   if (table == nil || dataSet == nil)
     return;
-  NSString *reader = [language length] ? language : RDLHostLanguage();
   NSError *error = nil;
-  if ([RDLGenerator bindRows:[table rowsForLanguage:reader]
-                   toDataSet:RDLStringTableDataSetName
-                    inReport:_report
-                       error:&error])
+  if ([table bindToReport:_report language:language error:&error])
     [_bound addObject:dataSet];
   else
     [_notes addObject:[NSString stringWithFormat:@"%@: %@", RDLStringTableDataSetName,

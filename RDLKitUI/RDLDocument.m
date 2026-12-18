@@ -411,6 +411,8 @@ static NSDictionary *RDLWithoutKey(NSDictionary *values, NSString *key) {
 - (NSArray<NSString *> *)loadSubreports {
   RDLSubreportLoader *loader = [[RDLSubreportLoader alloc]
       initWithBaseURL:[self baseURL]];
+  // Each with its text for the reader the preview is for.
+  loader.environment = [self renderEnvironment];
   [loader loadSubreportsInReport:_report error:NULL];
   return loader.notes;
 }

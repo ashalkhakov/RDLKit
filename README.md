@@ -570,6 +570,11 @@ In the designer:
   that the text lacks in its development language. `rdlgen --check` gives the
   same warning.
 
+A subreport that declares its own `Strings` dataset reads its text for the
+same reader. That is the text kept beside its own file when it has some, which
+is also what it reads when opened on its own; otherwise it gets the render's
+table (`RDLSubreportLoader.environment`).
+
 On a report server, the same report gets its `Strings` dataset from its own
 data source instead.
 
