@@ -7,6 +7,7 @@
 #import "RDLSelection.h"
 #import "RDLPreviewWindow.h"
 #import "RDLGroupsView.h"
+#import "RDLParameterLayoutPane.h"
 #import "RDLSourceView.h"
 #import "RDLCanvasView.h"
 #import "RDLEditingContext.h"
@@ -42,6 +43,9 @@ static const CGFloat kRDLGroupsPaneHeight = 140.0;
 
 // Less than this and the buttons, the pane's only commands, are cut off.
 static const CGFloat kRDLGroupsPaneMinimum = 96.0;
+
+// Past this the Parameters pane scrolls rather than taking more of the canvas.
+static const CGFloat kRDLParametersPaneMaximum = 150.0;
 
 // The right pane must clear the inspector's 260-point sections plus a scroller.
 static const CGFloat kRDLLeftPaneWidth = 220.0;
@@ -83,6 +87,9 @@ static const CGFloat kRDLRightPaneWidth = 300.0;
 @property (nonatomic, strong) IBOutlet NSView *styleInspectorHost;
 @property (nonatomic, strong) RDLInspectorView *styleInspector;
 @property (nonatomic, strong) RDLGroupsView *groupsView;
+// The centre split's top pane: the Parameters pane over the canvas.
+@property (nonatomic, strong) IBOutlet NSView *canvasArea, *parameterPaneHost;
+@property (nonatomic, strong) RDLParameterLayoutPane *parameterPane;
 @property (nonatomic, strong) RDLProblemsView *problemsView;
 @property (nonatomic, strong) IBOutlet NSView *dataSourceNavigatorHost, *dataSourceHost;
 @property (nonatomic, strong) IBOutlet NSView *parameterNavigatorHost, *parameterInspectorHost;
@@ -103,6 +110,7 @@ static const CGFloat kRDLRightPaneWidth = 300.0;
   BOOL _presentedOpeningNotes;
   RDLExpressionFieldEditor *_fieldEditor;
   BOOL _embedsSidePanes, _embedsGroupsPane;
+  BOOL _hidesParametersPane;
   BOOL _wasDirty;
   BOOL _hosted;
   NSArray<NSViewController *> *_inspectorControllers;
@@ -115,6 +123,8 @@ void RDLFillTabBar(NSView *host, id target, SEL action, NSUInteger selected, NST
 @interface RDLReportDesigner (RDLParts)
 - (void)reloadBuiltInspectors;
 - (void)setGroupsPaneHeight:(CGFloat)wanted;
+// Sized to its rows, or shut; the canvas takes the rest.
+- (void)fitParametersPane;
 - (void)fillZoomControl;
 - (void)updateRulers;
 - (void)buildPanes;

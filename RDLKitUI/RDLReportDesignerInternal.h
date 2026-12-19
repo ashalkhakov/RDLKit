@@ -48,6 +48,7 @@ RDLKITUI_EXPORT NSSize RDLReportDesignerMinimumSize(void);
 // nil when the report has no folder to resolve against yet.
 - (NSURL *)URLForSubreport:(RDLSubreport *)subreport;
 - (BOOL)groupsPaneIsShowing;
+- (BOOL)parametersPaneIsShowing;
 @end
 
 @interface RDLDesignerRootView : NSView

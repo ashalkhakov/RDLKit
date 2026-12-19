@@ -100,6 +100,8 @@
 - (IBAction)zoomOut:(id)sender;
 - (IBAction)toggleGrid:(id)sender;
 - (IBAction)toggleGroupsPane:(id)sender;
+// Report Builder's View > Parameters: the prompt grid over the canvas.
+- (IBAction)toggleParametersPane:(id)sender;
 - (IBAction)editSubreport:(id)sender;
 - (BOOL)validateUserInterfaceItem:(id<NSValidatedUserInterfaceItem>)item;
 @end

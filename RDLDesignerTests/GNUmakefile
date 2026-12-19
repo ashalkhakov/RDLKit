@@ -53,6 +53,8 @@ RDLDesignerTests_OBJC_FILES = \
   ../RDLKitUI/RDLStylePanel.m \
   ../RDLKitUI/RDLPreviewWindow.m \
   ../RDLKitUI/RDLGroupsView.m \
+  ../RDLKitUI/RDLParameterGridView.m \
+  ../RDLKitUI/RDLParameterLayoutPane.m \
   ../RDLKitUI/RDLProblemsView.m \
   ../RDLKitUI/RDLSourceView.m \
   ../RDLKitUI/RDLSnapGuides.m \
@@ -127,6 +129,7 @@ RDLDesignerTests_RESOURCE_FILES = \
   ../RDLKitUI/RDLStylePanel.xib \
   ../RDLKitUI/RDLPreviewWindow.xib \
   ../RDLKitUI/RDLGroupsView.xib \
+  ../RDLKitUI/RDLParameterLayoutPane.xib \
   ../RDLKitUI/RDLReportDesignerCommands.xib \
   ../RDLKitUI/RDLDataView.xib \
   ../RDLKitUI/RDLCanvasMenus.xib \

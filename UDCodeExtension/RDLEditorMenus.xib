@@ -168,6 +168,11 @@
                                     <action selector="toggleGroupsPane:" target="-1" id="canvasRowAndColumnGroupsAction"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Parameters" id="canvasParameters">
+                                <connections>
+                                    <action selector="toggleParametersPane:" target="-1" id="canvasParametersAction"/>
+                                </connections>
+                            </menuItem>
                         </items>
                     </menu>
                 </menuItem>
