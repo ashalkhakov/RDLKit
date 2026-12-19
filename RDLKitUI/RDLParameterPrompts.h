@@ -9,8 +9,8 @@
 @property (nonatomic, strong) RDLDocument *document;
 // Returns the height it sized itself to.
 - (CGFloat)reload;
-// 0 (default) is one column however long.
-@property (nonatomic, assign) CGFloat columnHeight;
+// YES: in the report's parameter layout's cells, as ReportViewer's pane. NO (default): one column in report order.
+@property (nonatomic, assign) BOOL followsLayout;
 // Nothing is built when zero; the owner says so in its own words.
 @property (nonatomic, readonly) NSUInteger askedCount;
 // The owner rebuilds, as it usually has more to redo than this view.

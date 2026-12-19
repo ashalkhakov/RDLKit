@@ -1131,6 +1131,56 @@ static NSTabView *_centerTabViewOf(id wc) {
     XCTFail(@"%@", @"the group the pane has picked out should open in the properties panel");
 }
 
+// The viewer's bar puts each prompt in its cell; a hidden one leaves its cell empty, a row of nothing takes no room.
+- (void)testPromptsSitInTheirParameterLayoutCells {
+  RDLReport *report = [RDLReport emptyReportNamed:@"Asks"];
+  for (NSString *name in @[ @"A", @"B", @"Quiet", @"C" ]) {
+    RDLParameter *p = [report newParameter];
+    p.name = name;
+    p.prompt = name;
+    p.hidden = [name isEqualToString:@"Quiet"];
+    [report.parameters addObject:p];
+  }
+  RDLParameterLayout *layout = [RDLParameterLayout defaultLayout];
+  layout.numberOfRows = 3;
+  layout.cells = @[ [RDLParameterCell cellWithParameterName:@"A" column:2 row:0],
+                    [RDLParameterCell cellWithParameterName:@"B" column:0 row:0],
+                    [RDLParameterCell cellWithParameterName:@"Quiet" column:0 row:1],
+                    [RDLParameterCell cellWithParameterName:@"C" column:1 row:2] ];
+  report.parameterLayout = layout;
+  RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
+  RDLParameterPrompts *prompts = [[RDLParameterPrompts alloc] initWithFrame:NSMakeRect(0, 0, 400, 0) document:ctx.document];
+  prompts.followsLayout = YES;
+  [prompts reload];
+  NSMutableDictionary<NSString *, NSValue *> *fields = [NSMutableDictionary dictionary];
+  for (NSView *v in RDLEveryViewUnder(prompts))
+    if ([v isKindOfClass:[NSTextField class]] && [(NSTextField *)v isEditable])
+      fields[report.parameters[(NSUInteger)[(NSTextField *)v tag]].name] = [NSValue valueWithRect:[v frame]];
+  XCTAssertEqual([fields count], 3u, @"the hidden one is not asked: %@", fields);
+  NSRect a = [fields[@"A"] rectValue], b = [fields[@"B"] rectValue], c = [fields[@"C"] rectValue];
+  XCTAssertEqual(NSMinY(a), NSMinY(b), @"one row");
+  XCTAssertGreaterThan(NSMinX(a), NSMinX(b), @"A is two columns along");
+  XCTAssertGreaterThan(NSMinX(c), NSMinX(b));
+  XCTAssertLessThan(NSMinX(c), NSMinX(a));
+  RDLParameterLayout *without = [layout copy];
+  [without moveParameterNamed:@"Quiet" toColumn:3 row:0];
+  [without moveParameterNamed:@"C" toColumn:1 row:1];
+  report.parameterLayout = without;
+  [prompts reload];
+  for (NSView *v in RDLEveryViewUnder(prompts))
+    if ([v isKindOfClass:[NSTextField class]] && [(NSTextField *)v isEditable] && [(NSTextField *)v tag] == 3)
+      XCTAssertEqual(NSMinY([v frame]), NSMinY(c), @"the hidden prompt's row takes no room");
+
+  prompts.followsLayout = NO;
+  [prompts reload];
+  NSMutableArray<NSValue *> *column = [NSMutableArray array];
+  for (NSView *v in RDLEveryViewUnder(prompts))
+    if ([v isKindOfClass:[NSTextField class]] && [(NSTextField *)v isEditable])
+      [column addObject:[NSValue valueWithRect:[v frame]]];
+  for (NSValue *frame in column)
+    XCTAssertEqual(NSMinX([frame rectValue]), NSMinX([column[0] rectValue]), @"the data pane's prompts are one column");
+}
+
 - (void)testADateIsAskedForWithADatePicker {
   RDLReport *report = [RDLReport emptyReportNamed:@"Dated"];
   RDLParameter *from = [[RDLParameter alloc] init];

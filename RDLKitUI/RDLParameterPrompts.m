@@ -105,18 +105,6 @@ static BOOL RDLLaterParameterReadsADataSet(NSArray<RDLParameter *> *parameters, 
   return [[self asked] count];
 }
 
-// Must match the layout below.
-- (CGFloat)heightOfPrompt:(RDLParameter *)p state:(RDLParameterValue *)state {
-  CGFloat height = 16;
-  if (p.multiValue)
-    height += state.validValues ? (CGFloat)(20 * [state.validValues count] + 8) : 66;
-  else
-    height += 28;
-  if (state.problem != RDLParameterProblemUnspecified)
-    height += 26;
-  return height;
-}
-
 - (CGFloat)reload {
   // Not a notification guard: tearing down subviews can end a field edit, which calls -paramChanged: mid-rebuild.
   if (_reloading)
@@ -133,15 +121,36 @@ static BOOL RDLLaterParameterReadsADataSet(NSArray<RDLParameter *> *parameters, 
   RDLReport *report = doc.report;
   NSArray<RDLParameter *> *asked = [self asked];
   RDLParameterValues *resolved = [doc parameterValues];
-  CGFloat x = kPromptLeft, y = 0, deepest = 0;
-  for (RDLParameter *p in asked) {
-    NSInteger tag = (NSInteger)[report.parameters indexOfObjectIdenticalTo:p];
-    RDLParameterValue *state = [resolved valueNamed:p.name];
-    // Overflow starts a new column rather than running off the bottom.
-    if (_columnHeight > 0 && y > 0 && y + [self heightOfPrompt:p state:state] > _columnHeight) {
-      x += kPromptWidth + kPromptGap;
-      y = 0;
+  CGFloat right = 0, deepest = 0;
+  if (_followsLayout) {
+    // Rows with nothing to ask take no room; columns keep their places, as in ReportViewer's pane.
+    RDLParameterLayout *layout = [report placedParameterLayout];
+    for (NSUInteger row = 0; row < layout.numberOfRows; row++) {
+      CGFloat top = deepest, bottom = deepest;
+      for (NSUInteger column = 0; column < layout.numberOfColumns; column++) {
+        RDLParameter *p = [report parameterNamed:[layout parameterNameAtColumn:column row:row]];
+        if (p == nil || [asked indexOfObjectIdenticalTo:p] == NSNotFound)
+          continue;
+        CGFloat x = kPromptLeft + (CGFloat)column * (kPromptWidth + kPromptGap);
+        bottom = MAX(bottom, [self addPromptOf:p state:[resolved valueNamed:p.name] atX:x atY:top]);
+        right = MAX(right, x + kPromptWidth + kPromptLeft);
+      }
+      deepest = bottom;
     }
+  } else {
+    for (RDLParameter *p in asked)
+      deepest = [self addPromptOf:p state:[resolved valueNamed:p.name] atX:kPromptLeft atY:deepest];
+    right = [asked count] ? kPromptLeft + kPromptWidth + kPromptLeft : 0;
+  }
+  [self setFrameSize:NSMakeSize(MAX(right, NSWidth(self.frame)), deepest)];
+  _reloading = NO;
+  return deepest;
+}
+
+// Its label, its control and any problem below; returns the next prompt's y.
+- (CGFloat)addPromptOf:(RDLParameter *)p state:(RDLParameterValue *)state atX:(CGFloat)x atY:(CGFloat)y {
+  RDLDocument *doc = _document;
+  NSInteger tag = (NSInteger)[doc.report.parameters indexOfObjectIdenticalTo:p];
     NSString *prompt = [p.prompt length] ? p.prompt : (p.name ?: @"");
     NSTextField *l = [self label:prompt frame:NSMakeRect(x, y, kPromptWidth, 14)];
     [l setFont:[NSFont userFontOfSize:10]];
@@ -192,12 +201,7 @@ static BOOL RDLLaterParameterReadsADataSet(NSArray<RDLParameter *> *parameters, 
       [self addSubview:problem];
       y += 26;
     }
-    deepest = MAX(deepest, y);
-  }
-  CGFloat width = [asked count] ? x + kPromptWidth + kPromptLeft : 0;
-  [self setFrameSize:NSMakeSize(MAX(width, NSWidth(self.frame)), deepest)];
-  _reloading = NO;
-  return deepest;
+  return y;
 }
 
 // A nullable date has a checkbox; unticked, the parameter has no value. Returns the next control's y.
