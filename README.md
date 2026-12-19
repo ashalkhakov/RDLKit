@@ -152,7 +152,7 @@ Not supported yet:
 
 Skipped elements are reported in `report.warnings` instead of dropped silently.
 What the reader does not read is kept and written back where it was on save --
-authoring metadata, `rd:` designer state, `ReportParametersLayout`, custom
+authoring metadata, `rd:` designer state, custom
 properties and the rest -- following the report as it is edited: a deleted item
 takes its pieces with it, and a setting the kit writes itself replaces the kept
 one.

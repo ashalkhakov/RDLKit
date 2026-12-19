@@ -51,14 +51,23 @@ out again.
 ## Cards
 
 ### Report (`RDLReport`)
-- **Knows:** its bands, items, datasets, data sources, parameters,
-  variables, code, embedded images, page, language.
+- **Knows:** its bands, items, datasets, data sources, parameters and their
+  layout, variables, code, embedded images, page, language.
 - **Finds:** a dataset, data source, parameter or item by name; its items
-  however deeply nested.
+  however deeply nested; where each parameter's prompt is placed.
 - **Decides:** a name not yet taken for something new.
 - **Does:** makes a new data source, dataset or parameter within itself.
 - **Collaborates with:** `RDLParser` and `RDLWriter` (its file),
   `RDLUpgrader` (older schemas).
+
+### Parameter layout (`RDLParameterLayout`)
+- **Knows:** the prompt grid's columns and rows, and the cell each
+  parameter was given (RDL 2016's `ReportParametersLayout`).
+- **Answers:** the parameter in a cell; whether a row or column may go
+  (only an empty one, never the last).
+- **Does:** places every parameter it is given, those without a cell in the
+  next free one; moves, renames and drops a parameter's cell; inserts and
+  removes rows and columns.
 
 ### Dataset (`RDLDataSet`)
 - **Knows:** its data source, its query, its fields, filters, its rows once
@@ -144,6 +153,11 @@ out again.
 ### Editing context (`RDLEditingContext`)
 - **Keeps:** one open report's editing session: its document, selection,
   zoom and editor, shared by the windows on it.
+
+### Parameters pane (`RDLParameterLayoutPane`, `RDLParameterGridView`)
+- **Interfacer:** the grid view draws a layout and turns a click, a drag or
+  a menu into a cell and a request; the pane hands each request to the
+  layout's own methods and sets the result through `RDLEditor`.
 
 ### Designer and viewer (`RDLReportDesigner`, `RDLReportViewController`)
 - **Controllers:** lay out the panes and route commands; ask the document

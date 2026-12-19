@@ -257,7 +257,6 @@ each here, one row per context in Appendix A.
 | Custom properties | `CustomProperties/CustomProperty/{Name,Value}` on every item | Only the designer's own `RDLDesigner.ChartType` on a Rectangle is read (a legacy chart encoding, never written). Chart custom properties are a common Report Builder idiom. |
 | Data element / XML rendering | `DataElementName`, `DataElementOutput`, `DataElementStyle`, `DataSchema`, `DataTransform` | Matter only for the XML renderer (§12). |
 | Report-level | `AutoRefresh` | `ConsumeContainerWhitespace` is read and honoured since P1 (§4). `Language` *is* read now (§4). |
-| Parameter pane | `ReportParametersLayout/GridLayoutDefinition/...` | Layout of the prompt pane; ReportViewer draws it. |
 | Document map / bookmarks / tooltips | `DocumentMapLabel`, `Bookmark`, `BookmarkLink`, `ToolTip`, `RepeatWith` | Interactive navigation (§8.3). `RepeatWith` is a layout feature: an item repeated on every page a data region spans. A text run's `Label` and `ToolTip` are read (§7.2); an item's are not. |
 | Interactive size | `InteractiveHeight`, `InteractiveWidth` | Page size for the interactive renderer; the kit uses the print size everywhere. |
 
@@ -275,7 +274,7 @@ looked at is kept whole, with the path to the element it belongs under
 (`RDLReport.preservedNodes`). `RDLWriter` puts each back under that element
 when it writes the report, with the namespaces the kept pieces use declared on
 the root: authoring metadata, `rd:` designer state, `AutoRefresh`,
-`ReportParametersLayout`, `DocumentMapLabel`, `InteractiveHeight`, an item's
+`DocumentMapLabel`, `InteractiveHeight`, an item's
 `CustomProperties`, a chart's `ChartThreeDProperties`, the root's
 `MustUnderstand`, and so on. Opening a report says what was kept, in
 `report.warnings`.
@@ -384,6 +383,7 @@ instance; its `Filters` do see them.
 | `ValidValues/ParameterValues/ParameterValue/Value` | FULL | A value given that is not one of them is refused. |
 | `ParameterValue/Label` | FULL | `Parameters!P.Label` returns the selected value's label (P0.5, §10.3). |
 | `ValidValues/DataSetReference/{DataSetName,ValueField,LabelField}` | FULL | Read from the dataset's rows through its filters, which may read earlier parameters -- so one list cascades from another -- with `LabelField` as the labels (P1). A dataset never given rows (one whose provider this kit lacks) restricts nothing. The checker reports an unknown dataset or field (rsInvalidDataSetReferenceField). |
+| `ReportParametersLayout/GridLayoutDefinition/{NumberOfColumns,NumberOfRows,CellDefinitions}` | FULL | Read and written. A file without one gets Report Builder's grid, four across, in parameter order; a parameter without a cell, or whose cell is outside the grid or taken, goes in the next free cell, rows added as needed, so what is written names every parameter. The viewer's prompt bar places its prompts by it; a row with nothing to ask takes no room. The writer declares the 2016 schema. |
 
 Parameters are worked out once per render by `RDLParameterValues` (P1): each
 value in its type, then checked against `Nullable`, `AllowBlank`,
@@ -395,7 +395,6 @@ corpus reports are now refused by `rdlgen`: six ask for a value with no default,
 and one (`barcode.rdl`) has a default that is not among its valid values.
 `rdlgen -p` takes a name again for a `MultiValue` parameter's next value, and
 `Name:isnull=true` for Nothing. `Parameters!P.IsMultiValue` is read.
-| `ReportParametersLayout/...` | NONE | |
 
 ## 7. Report items
 
@@ -1232,7 +1231,7 @@ RDLKit replaces, and the document providers are its equivalent of
 | Shared datasets (`SharedDataSet`, `SharedDataSetReference`) | Server catalog | Out of scope. |
 | Query parameters (`QueryParameters`) and `UsedInQuery` | Host/server | Not read; a dataset filter on `Parameters!P.Value` is the workaround. |
 | Query-driven parameter defaults and valid values (`DataSetReference`) | Executes a dataset before prompting | Not read. Matters in local mode too. |
-| Parameter prompt pane (`ReportParametersLayout`, `Prompt`, `Hidden`, `AllowBlank`, `Nullable`, `MultiValue`, cascading) | ReportViewer control | Model only; `Hidden`/`AllowBlank` not read. |
+| Parameter prompt pane (`ReportParametersLayout`, `Prompt`, `Hidden`, `AllowBlank`, `Nullable`, `MultiValue`, cascading) | ReportViewer control | `RDLReportViewController`'s prompt bar, its prompts in their `ReportParametersLayout` cells. |
 | Subreports | Resolved by the host (`SubreportProcessing` event) | Implemented, file-relative (§7.6). |
 | Interactive rendering: toggle, sort, fixed headers, document map, bookmarks, drillthrough, tooltips, `AutoRefresh` | ReportViewer renderer | None. |
 | Export formats: Excel, Word, CSV, XML, MHTML, TIFF | Rendering extensions | PDF and static HTML only. |
@@ -1432,7 +1431,7 @@ Source: Microsoft's `ReportDefinition.xsd` (target namespace `…/reporting/2016
 | DataSources `[0..1]` | MODEL |  |
 | DataSets `[0..1]` | FULL |  |
 | ReportParameters `[0..1]` | PART |  |
-| ReportParametersLayout `[0..1]` | NONE |  |
+| ReportParametersLayout `[0..1]` | FULL | 2016 |
 | Code `[0..1]` | PART | read, written, and run in a small subset of Visual Basic (§10.5) |
 | EmbeddedImages `[0..1]` | FULL |  |
 | Language `[0..1]` | FULL | literal or expression; drives formatting culture |
@@ -1669,29 +1668,29 @@ Source: Microsoft's `ReportDefinition.xsd` (target namespace `…/reporting/2016
 
 | Element | Status | Note |
 |---|---|---|
-| GridLayoutDefinition | NONE |  |
+| GridLayoutDefinition | FULL | 2016 |
 
 ### GridLayoutDefinitionType
 
 | Element | Status | Note |
 |---|---|---|
-| NumberOfColumns | NONE |  |
-| NumberOfRows | NONE |  |
-| CellDefinitions `[0..1]` | NONE |  |
+| NumberOfColumns | FULL | 2016 |
+| NumberOfRows | FULL | 2016 |
+| CellDefinitions `[0..1]` | FULL | 2016 |
 
 ### CellDefinitionsType
 
 | Element | Status | Note |
 |---|---|---|
-| CellDefinition `[1..unbounded]` | NONE |  |
+| CellDefinition `[1..unbounded]` | FULL | 2016 |
 
 ### CellDefinitionType
 
 | Element | Status | Note |
 |---|---|---|
-| ColumnIndex | NONE |  |
-| RowIndex | NONE |  |
-| ParameterName | NONE |  |
+| ColumnIndex | FULL | 2016 |
+| RowIndex | FULL | 2016 |
+| ParameterName | FULL | 2016 |
 
 ### CodeModulesType
 
