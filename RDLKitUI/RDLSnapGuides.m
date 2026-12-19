@@ -11,7 +11,6 @@
 @implementation RDLSnapResult
 @end
 
-// One candidate line: where it is, and how far the box would move to meet it.
 typedef struct {
   CGFloat at;       // the coordinate lined up with
   CGFloat distance; // how far away the box's own line is
@@ -34,8 +33,6 @@ static RDLNearest RDLNearestTo(CGFloat mine, NSArray<NSNumber *> *theirs, CGFloa
   return best;
 }
 
-// The lines other boxes offer along each axis: their two edges and their
-// middle, which is what things are usually lined up on.
 static void RDLLinesOf(NSArray<NSValue *> *others, NSMutableArray<NSNumber *> *vertical,
                        NSMutableArray<NSNumber *> *horizontal, NSMutableArray<NSNumber *> *widths,
                        NSMutableArray<NSNumber *> *heights) {
@@ -48,8 +45,7 @@ static void RDLLinesOf(NSArray<NSValue *> *others, NSMutableArray<NSNumber *> *v
   }
 }
 
-// A guide line across everything it lines up: from the furthest box that
-// shares it to the box being dragged, so the line says what it is about.
+// Spans from the furthest box sharing the line to the dragged box.
 static NSValue *RDLGuideAlong(BOOL vertical, CGFloat at, NSRect rect, NSArray<NSValue *> *others) {
   CGFloat low = vertical ? NSMinY(rect) : NSMinX(rect);
   CGFloat high = vertical ? NSMaxY(rect) : NSMaxX(rect);
@@ -75,8 +71,7 @@ RDLSnapResult *RDLSnapMovedRect(NSRect rect, NSArray<NSValue *> *others, CGFloat
   NSMutableArray<NSValue *> *guides = [NSMutableArray array];
   RDLSnapResult *out = [[RDLSnapResult alloc] init];
 
-  // Each of the box's three lines on an axis is a candidate; the nearest of
-  // them all is the one that takes, so the box moves as little as it can.
+  // The nearest of all candidates wins, so the box moves least.
   CGFloat mine[3] = {NSMinX(rect), NSMidX(rect), NSMaxX(rect)};
   RDLNearest bestX = {0, 0, NO};
   for (int i = 0; i < 3; i++) {
@@ -124,8 +119,6 @@ RDLSnapResult *RDLSnapSizedRect(NSRect rect, NSString *kind, NSArray<NSValue *> 
                [kind isEqualToString:RDLHandleSouthEast];
   BOOL snapped = NO;
 
-  // The edge being dragged lines up with another edge, or the size it makes
-  // matches another box's -- whichever is nearer.
   if (west || east) {
     CGFloat edge = west ? NSMinX(rect) : NSMaxX(rect);
     RDLNearest toEdge = RDLNearestTo(edge, vertical, tolerance);

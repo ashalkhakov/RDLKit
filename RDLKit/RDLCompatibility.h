@@ -1,30 +1,19 @@
-// RDLCompatibility.h — Cocoa / GNUstep shims. Pure ObjC, ARC.
+// Cocoa / GNUstep shims.
 #ifndef RDL_COMPATIBILITY_H
 #define RDL_COMPATIBILITY_H
 
 #import <Foundation/Foundation.h>
 #import <AppKit/AppKit.h>
+#import "RDLUnits.h"
 
-// RDL's colours are CSS's and .NET's, which is to say sRGB: #006d6d is
-// (0, 109, 109) in sRGB, and SSRS renders it so. Calibrated RGB is Cocoa's
-// Generic RGB, a different space, and a PDF drawn in it came out with every
-// colour shifted (#006d6d as 0,127,128, LightGrey 211 as 219) once converted
-// for the screen. GNUstep has no colour management and treats both alike.
+// RDL's colours are sRGB, as SSRS renders them; Calibrated RGB is Cocoa's Generic RGB and shifted every PDF colour. GNUstep has no colour management.
 #ifndef RDL_COLOR
 #define RDL_COLOR(r, g, b, a) \
   [NSColor colorWithSRGBRed:(r) green:(g) blue:(b) alpha:(a)]
 #endif
 
-// GNUstep sets its graphics backend up -- the fonts, and with them every
-// measurement of text -- when the shared application is made, and asserts if
-// a font is asked for before that ("Called with fontInfoClass unset ... The
-// shared NSApplication instance must be created"). A program that only
-// generates reports, rdlgen or a server, never makes one, and should not have
-// to know that it must: CanGrow text is measured during layout, long before
-// anything is drawn, so this is called wherever the kit first reaches for a
-// font, and making the application is idempotent. Cocoa's text system needs no
-// application object, and making one in a tool would connect it to the window
-// server for nothing, so there is nothing to do there.
+// GNUstep asserts if a font is requested before NSApp exists, and layout measures text long before drawing; tools never make one.
+// Cocoa's text system needs no application object.
 static inline void RDLPrepareTextSystem(void) {
 #if defined(GNUSTEP)
   if (NSApp == nil)
@@ -36,10 +25,7 @@ static inline void RDLPrepareTextSystem(void) {
 #define RDL_UNUSED(x) (void)(x)
 #endif
 
-// RDL colours may be written as "#rrggbb" or as one of the .NET colour names,
-// and real reports use both -- a sample asking for LightGrey should not come
-// out black. Returns nil for a name we do not know, so the caller can fall
-// back rather than paint something wrong.
+// nil for an unknown name, so the caller can fall back rather than paint something wrong.
 static inline NSString *RDLHexForColorName(NSString *name) {
   static NSDictionary *names = nil;
   static dispatch_once_t once;
@@ -102,23 +88,13 @@ static inline NSString *RDLHexForColorName(NSString *name) {
   return names[[name lowercaseString]];
 }
 
-// "Transparent" is a colour in RDL's grammar, and it means no fill at all. It
-// has to be recognised before RDLColorFromHex sees it: that scans "Transp" as
-// hex and yields black, which is how the rich-text editor came up with a black
-// page under the report's own dark ink.
+// Must be checked before RDLColorFromHex, which scans "Transp" as hex and yields black.
 static inline BOOL RDLColorIsTransparent(NSString *color) {
   return color == nil || [color length] == 0 ||
          [color caseInsensitiveCompare:@"Transparent"] == NSOrderedSame;
 }
 
-// The red, green, blue and alpha of an RDL colour, each 0...1. RDL writes a
-// colour as a name ("LightGrey"), as #rrggbb, as #rgb, or as #aarrggbb -- with
-// the alpha first, the .NET way round, not last as CSS has it. NO for anything
-// else, and for Transparent, which is no colour at all.
-//
-// Only #rrggbb used to be understood: #aarrggbb read its first six digits as
-// the colour, so #80ff0000 came out green, and #rgb fell back to the default
-// ink.
+// Each 0...1. #aarrggbb puts alpha first, the .NET way. NO for anything else, and for Transparent.
 static inline BOOL RDLColorComponents(NSString *color, CGFloat *r, CGFloat *g, CGFloat *b, CGFloat *a) {
   if (RDLColorIsTransparent(color))
     return NO;
@@ -158,22 +134,14 @@ static inline NSColor *RDLColorFromHex(NSString *hex) {
   return RDL_COLOR(r, g, b, a);
 }
 
-// The inverse of RDLColorFromHex, for controls that hand back a colour. RDL
-// writes colours as #rrggbb, so the colour has to be resolved to RGB first: a
-// well can return one in any space, and a catalog colour has no components at
-// all until it is.
-//
-// In sRGB, the space RDL_COLOR makes them in, so that a colour read and
-// written back is the colour it was.
+// Resolved to sRGB first: a colour well may return any space, and a catalog colour has no components until resolved.
 static inline NSString *RDLHexFromColor(NSColor *color) {
   NSColor *rgb = [color colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
   if (rgb == nil)
     return nil;
   CGFloat r = 0, g = 0, b = 0, a = 0;
   [rgb getRed:&r green:&g blue:&b alpha:&a];
-  // Lower case, which is what the rich-text codec wrote when this lived there
-  // as a file-static; RDL does not care, but the fixtures do. A colour that is
-  // not opaque keeps its alpha, first, as RDL writes it.
+  // Lower case because the fixtures expect it; alpha goes first, as RDL writes it.
   if (a < 0.999)
     return [NSString stringWithFormat:@"#%02x%02x%02x%02x", (unsigned)round(a * 255),
                                       (unsigned)round(r * 255), (unsigned)round(g * 255),
@@ -189,15 +157,15 @@ static inline CGFloat RDLInchesFromString(NSString *raw) {
   double n = [raw doubleValue];
   NSString *lower = [raw lowercaseString];
   if ([lower hasSuffix:@"cm"])
-    return (CGFloat)(n / 2.54);
+    return (CGFloat)(n / RDLCentimetersPerInch);
   if ([lower hasSuffix:@"mm"])
-    return (CGFloat)(n / 25.4);
+    return (CGFloat)(n / RDLMillimetersPerInch);
   if ([lower hasSuffix:@"pt"])
-    return (CGFloat)(n / 72.0);
+    return (CGFloat)(n / RDLPointsPerInch);
   if ([lower hasSuffix:@"pc"])
-    return (CGFloat)((n * 12.0) / 72.0);
+    return (CGFloat)((n * RDLPointsPerPica) / RDLPointsPerInch);
   if ([lower hasSuffix:@"px"])
-    return (CGFloat)(n / 96.0);
+    return (CGFloat)(n / RDLPixelsPerInch);
   return (CGFloat)n;
 }
 

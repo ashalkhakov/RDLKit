@@ -4,18 +4,13 @@
 @class RDLEditingContext;
 
 @interface RDLCanvasView : NSView
-// The canvas is placed by RDLReportDesigner.xib, so it is built by
-// -initWithCoder: and the editing session is set afterwards. Setting it is what
-// wires up the renderer, the gesture machine and the change notifications.
+// Set after -initWithCoder: (the XIB builds the canvas); setting it wires up rendering, gestures and notifications.
 @property (nonatomic, strong) RDLEditingContext *context;
 - (instancetype)initWithFrame:(NSRect)frame context:(RDLEditingContext *)context;
 - (void)sizeToPage;
-// A binding dropped from the palette, as a textbox at that point. Separated
-// from the drag so it can be driven directly.
+// Separate from the drag so it can be driven directly.
 - (BOOL)dropBinding:(NSDictionary *)binding atPoint:(NSPoint)point;
-// Arranging what is selected, from the Edit menu: lined up on the first of
-// them, given its size, or spread evenly between the two furthest apart.
-// Declared because the menu names them and a check drives them.
+// Lined up on the first selected, sized to it, or spread between the two furthest apart.
 - (void)alignLeftEdges:(id)sender;
 - (void)alignHorizontalCenters:(id)sender;
 - (void)alignRightEdges:(id)sender;

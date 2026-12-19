@@ -11,17 +11,14 @@ static NSError *RDLJSONPathError(NSInteger code, NSString *message) {
 
 @implementation RDLJSONFilter
 
-// The value `@.a.b` names, or nil when the candidate has no such member. nil is
-// also the answer for a path through a scalar, which is what makes an existence
-// test on the wrong shape simply false rather than an error.
+// nil when the candidate has no such member, including a path through a scalar, so an existence test on the wrong shape is false.
 static id RDLJSONFilterValue(NSArray<NSString *> *path, id node) {
   id current = node;
   for (NSString *segment in path) {
     if ([current isKindOfClass:[NSDictionary class]]) {
       current = [(NSDictionary *)current objectForKey:segment];
     } else if ([current isKindOfClass:[NSArray class]]) {
-      // "@[0]" is written as a segment too; anything else through an array is
-      // not a member of it.
+      // "@[0]" is written as a segment too.
       NSInteger index = [segment integerValue];
       NSArray *array = current;
       if (index < 0)
@@ -36,10 +33,7 @@ static id RDLJSONFilterValue(NSArray<NSString *> *path, id node) {
   return current;
 }
 
-// Two JSON values, compared the way the implementations agree on: numbers
-// numerically, strings as strings, and anything across those two kinds not at
-// all -- "10" is not 10 here, and a report that relied on it would be relying
-// on one implementation's accident.
+// As the implementations agree: numbers numerically, strings as strings, never across kinds ("10" is not 10).
 static BOOL RDLJSONCompare(id value, RDLJSONFilterOperator op, id literal) {
   if (value == nil)
     return op == RDLJSONFilterOperatorNotEqual && literal != nil;
@@ -53,8 +47,7 @@ static BOOL RDLJSONCompare(id value, RDLJSONFilterOperator op, id literal) {
   } else if (bothStrings) {
     order = [(NSString *)value compare:(NSString *)literal];
   } else {
-    // Different kinds: equal only if they are the same object (null == null),
-    // and never ordered.
+    // Different kinds: equal only if the same object (null == null), never ordered.
     BOOL same = [value isEqual:literal];
     if (op == RDLJSONFilterOperatorEqual)
       return same;
@@ -105,9 +98,7 @@ static BOOL RDLJSONCompare(id value, RDLJSONFilterOperator op, id literal) {
 
 #pragma mark - Parsing a filter
 
-// A filter expression is a small grammar of its own -- or / and / not /
-// comparison -- so it is parsed as one, by descent, rather than by looking for
-// operators in the text. `text` is what was between "[?(" and ")]".
+// `text` is what was between "[?(" and ")]".
 @interface RDLJSONFilterParser : NSObject {
 @public
   NSString *_text;
@@ -133,7 +124,6 @@ static BOOL RDLJSONCompare(id value, RDLJSONFilterOperator op, id literal) {
   return YES;
 }
 
-// @.a.b or @['a']['b'] or @ -- the left side of a test, as segments.
 - (NSArray<NSString *> *)parseRelativePath:(NSError **)error {
   [self skipSpace];
   if (![self take:@"@"]) {
@@ -180,7 +170,6 @@ static BOOL RDLJSONCompare(id value, RDLJSONFilterOperator op, id literal) {
   return segments;
 }
 
-// A number, a quoted string, true/false/null.
 - (id)parseLiteral:(NSError **)error {
   [self skipSpace];
   if (_at >= [_text length]) {
@@ -355,8 +344,7 @@ static RDLJSONFilter *RDLParseFilterExpression(NSString *text, NSError **error) 
   return _source;
 }
 
-// A bracket's contents, split on commas that are not inside quotes -- so
-// "['a','b']" is two members and "['a,b']" is one.
+// Commas inside quotes do not split: "['a,b']" is one member.
 static NSArray<NSString *> *RDLSplitUnion(NSString *inside) {
   NSMutableArray<NSString *> *parts = [NSMutableArray array];
   NSMutableString *piece = [NSMutableString string];
@@ -385,8 +373,7 @@ static NSArray<NSString *> *RDLSplitUnion(NSString *inside) {
   return parts;
 }
 
-// A quoted member name keeps its quotes until here, because "['a.b']" is one
-// name with a dot in it and "$.a.b" is two names.
+// Quotes are kept until here: "['a.b']" is one name with a dot, "$.a.b" two names.
 static BOOL RDLIsQuoted(NSString *text) {
   return ([text hasPrefix:@"'"] && [text hasSuffix:@"'"] && [text length] >= 2) ||
          ([text hasPrefix:@"\""] && [text hasSuffix:@"\""] && [text length] >= 2);
@@ -404,9 +391,7 @@ static NSString *RDLUnquote(NSString *text) {
       *error = RDLJSONPathError(20, @"an empty string is not a JSONPath");
     return nil;
   }
-  // A path that does not start at the root still starts at the root: a JSON
-  // provider takes "Movie[*]" to mean "$.Movie[*]". Normalised once here, so
-  // the loop below has one shape to read rather than two.
+  // A JSON provider takes "Movie[*]" to mean "$.Movie[*]".
   if ([text characterAtIndex:0] != '$')
     text = [text hasPrefix:@"["] ? [@"$" stringByAppendingString:text]
                                  : [@"$." stringByAppendingString:text];
@@ -433,8 +418,6 @@ static NSString *RDLUnquote(NSString *text) {
         i += 1;
         continue;
       }
-      // "..[0]" and "..['a']" are the bracket forms of a descendant step; the
-      // bracket itself is read below, with the descent recorded first.
       if (descendant && i < n && [text characterAtIndex:i] == '[') {
         add(RDLJSONPathStepKindDescendantWildcard);
         continue;
@@ -455,8 +438,7 @@ static NSString *RDLUnquote(NSString *text) {
     }
 
     if (c == '[') {
-      // A filter carries its own brackets and parentheses, so it is taken whole
-      // rather than by looking for the next "]".
+      // A filter carries its own brackets, so it is taken whole rather than up to the next "]".
       if (i + 2 < n && [text characterAtIndex:i + 1] == '?') {
         NSRange end = [text rangeOfString:@")]" options:0 range:NSMakeRange(i, n - i)];
         if (end.location == NSNotFound) {
@@ -499,7 +481,6 @@ static NSString *RDLUnquote(NSString *text) {
           *error = RDLJSONPathError(50, @"[] selects nothing; write [*] for everything");
         return nil;
       }
-      // A slice: any colon outside quotes makes it one.
       if ([inside rangeOfString:@":"].location != NSNotFound && !RDLIsQuoted(inside)) {
         NSArray<NSString *> *parts = [inside componentsSeparatedByString:@":"];
         if ([parts count] > 3) {
@@ -573,8 +554,7 @@ static NSString *RDLUnquote(NSString *text) {
 
 #pragma mark - Selecting
 
-// Every member and element under `node`, itself included or not, in the order
-// arrays give and whatever order Foundation gives for objects.
+// In array order, and Foundation's order for objects.
 static void RDLJSONCollectAll(id node, NSMutableArray *into) {
   if ([node isKindOfClass:[NSDictionary class]]) {
     for (id value in [(NSDictionary *)node allValues]) {
@@ -589,7 +569,6 @@ static void RDLJSONCollectAll(id node, NSMutableArray *into) {
   }
 }
 
-// Everything under `node` whose key is `name`, at any depth.
 static void RDLJSONDescend(id node, NSString *name, NSMutableArray *into) {
   if ([node isKindOfClass:[NSDictionary class]]) {
     NSDictionary *object = node;
@@ -604,9 +583,7 @@ static void RDLJSONDescend(id node, NSString *name, NSMutableArray *into) {
   }
 }
 
-// The elements a slice names, the way every implementation reads one: negative
-// indices count from the end, a step of -1 walks backwards, and a range that
-// makes no sense selects nothing rather than failing.
+// Negative indices count from the end, a step of -1 walks backwards, and a nonsensical range selects nothing.
 static NSArray *RDLJSONSlice(NSArray *array, RDLJSONPathStep *step) {
   NSInteger count = (NSInteger)[array count];
   NSInteger by = step.sliceStep;
@@ -647,8 +624,7 @@ static NSArray *RDLJSONSlice(NSArray *array, RDLJSONPathStep *step) {
           break;
 
         case RDLJSONPathStepKindChild: {
-          // A name applied to an array applies to its elements, so "$.a.b"
-          // reads b out of every a rather than giving up on the array.
+          // A name applied to an array applies to its elements: "$.a.b" reads b out of every a.
           if ([node isKindOfClass:[NSDictionary class]]) {
             id value = [(NSDictionary *)node objectForKey:step.name];
             if (value)
@@ -717,8 +693,6 @@ static NSArray *RDLJSONSlice(NSArray *array, RDLJSONPathStep *step) {
           break;
 
         case RDLJSONPathStepKindFilter: {
-          // A filter applies to the elements of an array or the members of an
-          // object, which is what "the ones that have an isbn" means.
           NSArray *candidates = nil;
           if ([node isKindOfClass:[NSArray class]])
             candidates = node;

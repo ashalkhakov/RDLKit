@@ -1,16 +1,5 @@
 #!/bin/sh
-# render.sh RDLGEN SRCROOT OUTDIR [TIMEOUT]
-#
-# Renders every report of the corpus -- the Majorsilence examples and the
-# designer's samples -- to PDF and to HTML with RDLGEN, each from its own
-# folder as a person would run it (documents beside it are found), and
-# records how each run ended in OUTDIR/results.tsv: id, path, format, status
-# (an exit code, "timeout" or "signalN") and seconds. The same on macOS and
-# on GNUstep: TZ=UTC, --language en-US, and the parameters params.txt gives
-# the reports that declare one with no usable default.
-#
-# The fonts are the caller's to set up (see xp.sh and the CI job): the same
-# families on both sides, and the same fallback.
+# render.sh RDLGEN SRCROOT OUTDIR [TIMEOUT]: renders the corpus to PDF and HTML, results in OUTDIR/results.tsv.
 gen=$1; src=$2; out=$3; limit=${4:-120}
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$out"; out=$(cd "$out" && pwd)

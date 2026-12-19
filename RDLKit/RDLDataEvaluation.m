@@ -13,7 +13,6 @@
 @implementation RDLDataEvaluation {
   RDLReport *_report;
   RDLDataBinder *_binder;
-  // The datasets bound by this evaluation, so each is bound once.
   NSMutableSet<RDLDataSet *> *_bound;
   NSMutableArray<NSString *> *_notes;
 }
@@ -37,13 +36,12 @@
                                    environment:(RDLRenderEnvironment *)environment {
   [_bound removeAllObjects];
   [_notes removeAllObjects];
-  // The report's text first: a parameter's prompt or default may read it.
+  // Text first: a parameter's prompt or default may read it.
   [self bindStringTable:environment.stringTable language:environment.userLanguage];
   RDLParameterValues *values = [[RDLParameterValues alloc] initWithReport:_report
                                                                   supplied:supplied
                                                                environment:environment
                                                                   preparer:self];
-  // The rest, now that every parameter has its value.
   RDLEvalScope *scope = [[RDLEvalScope alloc] init];
   scope.report = _report;
   scope.executionTime = [NSDate date];
@@ -57,8 +55,6 @@
   return values;
 }
 
-// The strings dataset, when the report declares one, given the text that
-// serves a reader in `language` -- the culture User!Language answers with.
 - (void)bindStringTable:(RDLStringTable *)table language:(NSString *)language {
   RDLDataSet *dataSet = [_report dataSetNamed:RDLStringTableDataSetName];
   if (table == nil || dataSet == nil)

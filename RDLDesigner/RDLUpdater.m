@@ -1,6 +1,4 @@
-// RDLUpdater in the test bundles: nothing, so that a test reaches no network
-// (RDLUpdater.h). The applications have RDLUpdater-Apple.m (Sparkle) and
-// RDLUpdater-GNUstep.m (the stack's GSUpdater).
+// RDLUpdater for the test bundles: does nothing, so tests reach no network.
 #import "RDLUpdater.h"
 
 @implementation RDLUpdater

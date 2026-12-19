@@ -1,5 +1,4 @@
-// RDLUpdater on GNUstep: the stack's GSUpdater (RDLUpdater.h) -- WinSparkle on
-// Windows; on Linux nothing, the AppImage being updated from outside it.
+// RDLUpdater on GNUstep: GSUpdater (WinSparkle on Windows, nothing on Linux).
 #import "RDLUpdater.h"
 #import <GSUpdater/GSUpdater.h>
 

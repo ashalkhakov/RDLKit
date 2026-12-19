@@ -10,16 +10,12 @@
 @interface RDLParameterInspectorView () <NSTextFieldDelegate, NSTextViewDelegate>
 @property (nonatomic, strong) IBOutlet NSView *content;
 @property (nonatomic, strong) IBOutlet NSTextField *nameField, *promptField;
-// Whether the report asks for this parameter at all: MS-RDL says so by having
-// a Prompt or not, and an empty prompt is still a prompt.
+// MS-RDL: having a Prompt at all, even empty, means it is asked for.
 @property (nonatomic, strong) IBOutlet NSButton *promptCheck;
-// What a DefaultValue/ValidValues DataSetReference reads, for a parameter
-// whose values come from a dataset rather than from the file.
+// For a DefaultValue/ValidValues DataSetReference.
 @property (nonatomic, strong) IBOutlet NSTextField *referenceLabel;
 @property (nonatomic, strong) IBOutlet NSPopUpButton *typePop;
 @property (nonatomic, strong) IBOutlet NSButton *nullableCheck, *multiCheck, *allowBlankCheck, *hiddenCheck;
-// The defaults of a parameter of several values, and the values any parameter
-// accepts with their labels, each a list edited in a panel.
 @property (nonatomic, strong) IBOutlet NSButton *defaultsButton, *validValuesButton;
 @property (nonatomic, strong) IBOutlet RDLExpressionField *defaultField;
 @property (nonatomic, strong) IBOutlet NSScrollView *validScroll;
@@ -27,8 +23,6 @@
 @property (nonatomic, strong) IBOutlet NSTextField *empty;
 @end
 
-// A reference as the pane names it: the dataset, the field the value comes
-// from, and the field its label comes from.
 static NSString *RDLReferenceSummary(RDLDataSetReference *reference) {
   NSMutableString *out = [NSMutableString stringWithFormat:@"%@", reference.dataSetName ?: @""];
   if ([reference.valueField length])
@@ -53,8 +47,7 @@ static NSString *RDLReferenceSummary(RDLDataSetReference *reference) {
   if (!RDLLoadPaneNib(self, @"RDLParameterInspectorView"))
     return nil;
   RDLFillHost(self, _content);
-  // The types are the enumeration's, which the XIB has no way to know -- the
-  // same reason the page sizes and the field types are filled in code.
+  // Filled from the enumeration, which the XIB can't know.
   for (RDLParameterDataType t = RDLParameterDataTypeBoolean; t <= RDLParameterDataTypeString; t++)
     [_typePop addItemWithTitle:RDLStringFromParameterDataType(t)];
   _defaultField.expressionContext = RDLExpressionContextText;
@@ -75,9 +68,7 @@ static NSString *RDLReferenceSummary(RDLDataSetReference *reference) {
   [_referenceLabel setHidden:!any];
   if (any) {
     [_nameField setStringValue:parameter.name ?: @""];
-    // An empty prompt is still a prompt: the parameter is asked for with no
-    // words. No prompt at all means it is never asked, and the report can only
-    // run on its default.
+    // An empty prompt still asks; no prompt means it runs on its default.
     [_promptCheck setState:parameter.prompt != nil ? NSOnState : NSOffState];
     [_promptField setEnabled:parameter.prompt != nil];
     [_promptField setStringValue:parameter.prompt ?: @""];
@@ -86,24 +77,18 @@ static NSString *RDLReferenceSummary(RDLDataSetReference *reference) {
       [_typePop selectItemWithTitle:type];
     [_nullableCheck setState:parameter.nullable ? NSOnState : NSOffState];
     [_multiCheck setState:parameter.multiValue ? NSOnState : NSOffState];
-    // A blank is text, so only a String parameter can allow one.
+    // Only a String parameter can allow a blank.
     [_allowBlankCheck setState:parameter.allowBlank ? NSOnState : NSOffState];
     [_allowBlankCheck setEnabled:parameter.dataType == RDLParameterDataTypeString ||
                                  parameter.dataType == RDLParameterDataTypeUnspecified];
     [_hiddenCheck setState:parameter.hidden ? NSOnState : NSOffState];
-    // A parameter whose defaults or values come from a dataset is shown as it
-    // is and not edited: what was typed here could not be written, because the
-    // file holds the reference instead.
+    // Read-only: the file holds the reference, so typed values couldn't be written.
     RDLDataSetReference *defaults = parameter.defaultValuesReference;
     RDLDataSetReference *valid = parameter.validValuesReference;
-    // A parameter of several values starts with a list of them, which the
-    // field only sums up; the list is edited in a panel.
     BOOL several = parameter.multiValue;
     [_defaultField setEnabled:defaults == nil && !several];
     [_defaultsButton setEnabled:defaults == nil && several];
     [_validValuesButton setEnabled:valid == nil];
-    // What it accepts is a list of values and their labels, edited in a panel
-    // and shown here one a line.
     [_validText setEditable:NO];
     NSMutableArray<NSString *> *lines = [NSMutableArray array];
     if (defaults != nil) {
@@ -135,15 +120,12 @@ static NSString *RDLReferenceSummary(RDLDataSetReference *reference) {
   _filling = NO;
 }
 
-// Every setting writes through the editor, so each is undoable on its own and
-// the panes that show parameters follow.
 - (void)changed:(id)sender {
   (void)sender;
   if (_filling || _parameter == nil)
     return;
   RDLEditor *editor = _context.editor;
-  // Asked for with no words, or not asked for at all -- which are different
-  // reports, and used to be the same the moment the field was cleared.
+  // Empty prompt and no prompt are different reports.
   BOOL asked = [_promptCheck state] == NSOnState;
   [_promptField setEnabled:asked];
   [editor setValue:asked ? [_promptField stringValue] : nil forKeyPath:@"prompt" ofParameter:_parameter];
@@ -152,9 +134,7 @@ static NSString *RDLReferenceSummary(RDLDataSetReference *reference) {
     [editor setValue:@(type) forKeyPath:@"dataType" ofParameter:_parameter];
   [editor setValue:@([_nullableCheck state] == NSOnState) forKeyPath:@"nullable"
        ofParameter:_parameter];
-  // The field is read before the checkbox is written: a parameter that has
-  // just become one of several values shows its defaults summed up, and that
-  // summary is not a value.
+  // Read before the checkbox is written: a new multi-value parameter shows a summary, which is not a value.
   BOOL wasSeveral = _parameter.multiValue;
   NSString *written = [_defaultField stringValue];
   [editor setValue:@([_multiCheck state] == NSOnState) forKeyPath:@"multiValue"

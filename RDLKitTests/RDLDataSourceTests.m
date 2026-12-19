@@ -2,11 +2,7 @@
 #import <XCTest/XCTest.h>
 #import "RDLKit.h"
 
-// Datasets read out of documents: JSON with a JSONPath, XML with an XPath, and
-// delimited or fixed-width text. The JSONPath language itself is its own
-// module and has its own tests; what is checked here is that a document
-// becomes rows. This is what a local report viewer binds to --
-// files the host already has, or content carried in the report itself.
+// Documents becoming rows: JSON with a JSONPath, XML with an XPath, delimited or fixed-width text.
 @interface RDLDataSourceTests : XCTestCase
 @end
 
@@ -42,13 +38,11 @@
   }
   if (![rows[0][@"No"] isEqualToString:@"A-1"])
     XCTFail(@"%@", @"the order's own fields should be fields of the row");
-  // Nested structure stays in the row: that is what a nested region reads, and
-  // what an aggregate over Fields!Lines.Value counts.
+  // Nested regions and aggregates over Fields!Lines.Value read the nested structure.
   NSArray *lines = rows[0][@"Lines"];
   if ([lines count] != 2 || ![lines[0][@"Item"] isEqualToString:@"Bowl"])
     XCTFail(@"%@", @"the nested lines should have survived");
 
-  // A document that is already an array of objects needs no query at all.
   NSArray *plain = [provider rowsFromData:[self data:@"[{\"A\":1},{\"A\":2}]"]
                                   query:@""
                                   dataSet:[self dataSetNamed:@"Plain" query:@"" source:@"S"]
@@ -57,7 +51,6 @@
   if ([plain count] != 2)
     XCTFail(@"%@", @"an array of objects is the rows");
 
-  // Bad JSON is an error, not an empty report.
   if ([provider rowsFromData:[self data:@"{oops"]
                      query:@"$"
                      dataSet:[self dataSetNamed:@"Bad" query:@"$" source:@"S"]
@@ -66,10 +59,6 @@
     XCTFail(@"%@", @"unparseable JSON should fail rather than yield no rows");
 }
 
-// A data source may hold both: the rows the report keeps for checking a
-// layout, and the file the real thing lives in. Which it reads is what the
-// connect string says, so a report can carry its test data and still be run
-// against the real document without losing either.
 - (void)testASourceHoldingBothReadsTheOneItNames {
   RDLReport *report = [RDLReport emptyReportNamed:@"Both"];
   RDLDataSource *source = [[RDLDataSource alloc] init];
@@ -94,8 +83,7 @@
     [binder bindReport:report error:NULL];
     return [[rows.rows firstObject][@"Name"] description];
   };
-  // Saying nothing reads the kept data, which is what every connect string
-  // written before this meant.
+  // What every older connect string meant.
   if (![bind(RDLDocumentSourceUnspecified) isEqualToString:@"Kept"])
     XCTFail(@"%@", @"with nothing said, the data kept in the report is what is read");
   if (![bind(RDLDocumentSourceEmbedded) isEqualToString:@"Kept"])
@@ -103,15 +91,12 @@
   if (![bind(RDLDocumentSourceFile) isEqualToString:@"Read"] || [rows.rows count] != 2)
     XCTFail(@"%@", [NSString stringWithFormat:@"asked for the file, it should read the file: %@",
                                               rows.rows]);
-  // And the other is still there to go back to.
   NSDictionary *back = RDLConnectionProperties(source.connectString);
   if (![back[@"jsondata"] isEqualToString:kept])
     XCTFail(@"%@", @"the kept data should survive reading the file");
   if (RDLDocumentSourceOfProperties(back, RDLDataProviderKindJSON) != RDLDocumentSourceFile)
     XCTFail(@"%@", @"and the string should still say which it reads");
-  // A source that holds only one has nothing to choose between: it reads that
-  // one, and says nothing about it -- a connect string written before any of
-  // this keeps the spelling it had.
+  // A connect string written before the choice existed keeps its spelling.
   NSDictionary *fileOnly = RDLPropertiesReading(@{ @"jsondoc" : file }, RDLDataProviderKindJSON,
                                                 RDLDocumentSourceEmbedded);
   if (RDLDocumentSourceOfProperties(fileOnly, RDLDataProviderKindJSON) != RDLDocumentSourceFile)
@@ -141,20 +126,14 @@
     XCTFail(@"%@", [NSString stringWithFormat:@"rows: %@ (%@)", rows, err]);
     return;
   }
-  // An attribute and a leaf child are both fields, which is how these files
-  // are written and not something a report should have to care about.
   if (![rows[0][@"No"] isEqualToString:@"A-1"] ||
       ![rows[0][@"Customer"] isEqualToString:@"Vale"])
     XCTFail(@"%@", [NSString stringWithFormat:@"first row: %@", rows[0]]);
-  // The repeated child is a list, ready for a nested region.
   NSArray *lines = rows[0][@"Line"];
   if (![lines isKindOfClass:[NSArray class]] || [lines count] != 2 ||
       ![lines[0][@"Item"] isEqualToString:@"Bowl"])
     XCTFail(@"%@", [NSString stringWithFormat:@"nested lines: %@", rows[0][@"Line"]]);
 
-  // A column is an XPath from the row's own element: an attribute, a path
-  // through children, or one of a repeated child. This is how a dataset over
-  // XML says which part of the element each field reads.
   RDLDataSet *pathed = [self dataSetNamed:@"Orders" query:@"//Order" source:@"S"];
   NSMutableArray<RDLField *> *fields = [NSMutableArray array];
   for (NSString *path in @[ @"@No", @"Line[1]/@Item", @"Customer/text()" ]) {
@@ -173,11 +152,9 @@
       ![byPath[0][@"Line[1]/@Item"] isEqualToString:@"Bowl"] ||
       ![byPath[0][@"Customer/text()"] isEqualToString:@"Vale"])
     XCTFail(@"%@", [NSString stringWithFormat:@"columns read by XPath: %@", byPath[0]]);
-  // What the element answers to by name is still read by name.
   if (![byPath[1][@"Customer"] isEqualToString:@"Reed"])
     XCTFail(@"%@", [NSString stringWithFormat:@"named columns as well: %@", byPath[1]]);
 
-  // With no XPath, the root's children are the rows.
   NSArray *implied = [provider rowsFromData:[self data:xml]
                                     query:@""
                                     dataSet:[self dataSetNamed:@"Orders" query:@"" source:@"S"]
@@ -191,14 +168,13 @@
   RDLCSVDataProvider *provider = [[RDLCSVDataProvider alloc] init];
   RDLDataSet *ds = [self dataSetNamed:@"Rows" query:@"" source:@"S"];
 
-  // Headers, quoted fields, and a comma inside one.
   NSString *csv = @"Item,Qty,Note\nBowl,2,\"Blue, glazed\"\nCup,1,Plain\n";
   NSArray *rows = [provider rowsFromData:[self data:csv] query:ds.commandText dataSet:ds properties:@{} error:NULL];
   if ([rows count] != 2 || ![rows[0][@"Note"] isEqualToString:@"Blue, glazed"] ||
       ![rows[1][@"Item"] isEqualToString:@"Cup"])
     XCTFail(@"%@", [NSString stringWithFormat:@"csv rows: %@", rows]);
 
-  // Tabs, named because nobody can type one into a connect string.
+  // Named, because nobody can type a tab into a connect string.
   NSString *tsv = @"Item\tQty\nBowl\t2\n";
   NSArray *tabbed = [provider rowsFromData:[self data:tsv]
                                    query:ds.commandText
@@ -208,8 +184,7 @@
   if ([tabbed count] != 1 || ![tabbed[0][@"Qty"] isEqualToString:@"2"])
     XCTFail(@"%@", [NSString stringWithFormat:@"tab-separated: %@", tabbed]);
 
-  // No headers: the columns are named for their position, which is what the
-  // designer will show as field names.
+  // Columns named for their position, which the designer shows as field names.
   NSArray *headerless = [provider rowsFromData:[self data:@"Bowl,2\nCup,1\n"]
                                        query:ds.commandText
                                        dataSet:ds
@@ -218,7 +193,6 @@
   if ([headerless count] != 2 || ![headerless[0][@"Column1"] isEqualToString:@"Bowl"])
     XCTFail(@"%@", [NSString stringWithFormat:@"headerless: %@", headerless]);
 
-  // Fixed width, trimmed.
   NSArray *fixed = [provider rowsFromData:[self data:@"Item      Qty\nBowl      2  \n"]
                                   query:ds.commandText
                                   dataSet:ds
@@ -245,7 +219,6 @@
 }
 
 - (void)testBinderFillsDatasetsFromTheReportsOwnSources {
-  // Content carried in the report, which is what jsondata= is for.
   RDLReport *inlineJSON = [self reportWithProvider:@"JSON"
                                            connect:@"jsondata={\"Row\":[{\"A\":1},{\"A\":2}]}"
                                              query:@"$.Row[*]"];
@@ -256,11 +229,9 @@
   RDLDataSet *ds = [inlineJSON dataSetNamed:@"Rows"];
   if ([ds.rows count] != 2)
     XCTFail(@"%@", [NSString stringWithFormat:@"rows: %@", ds.rows]);
-  // Fields are inferred only because the dataset declared none.
   if ([[ds fieldNames] count] != 1 || ![[ds fieldNames][0] isEqualToString:@"A"])
     XCTFail(@"%@", [NSString stringWithFormat:@"fields: %@", [ds fieldNames]]);
 
-  // A file beside the report, named relatively -- the ordinary case.
   NSString *dir = NSTemporaryDirectory();
   NSString *file = [dir stringByAppendingPathComponent:@"rdlkit-rows.csv"];
   [@"Qty,Item,Colour\n2,Bowl,Blue\n1,Cup,Green\n" writeToFile:file atomically:YES encoding:NSUTF8StringEncoding
@@ -272,14 +243,11 @@
     XCTFail(@"%@", [NSString stringWithFormat:@"csv did not bind: %@", err]);
   if ([[csv dataSetNamed:@"Rows"].rows count] != 2)
     XCTFail(@"%@", @"the csv file should have supplied two rows");
-  // Its fields in the file's order, the header row's, on every platform: a
-  // row is a dictionary, and a table made from fields in its key order put
-  // the columns in different places on macOS and on GNUstep.
+  // A row is a dictionary: its key order differs between macOS and GNUstep.
   XCTAssertEqualObjects([[csv dataSetNamed:@"Rows"] fieldNames], (@[ @"Qty", @"Item", @"Colour" ]));
   [[NSFileManager defaultManager] removeItemAtPath:file error:NULL];
 
-  // A remote document is not fetched unless the host says so: a report is a
-  // document that may have come from anywhere.
+  // A report may have come from anywhere.
   RDLReport *remote = [self reportWithProvider:@"JSON"
                                        connect:@"jsondoc=https://example.com/rows.json"
                                          query:@"$[*]"];
@@ -289,8 +257,7 @@
   if ([careful.notes count] != 1)
     XCTFail(@"%@", [NSString stringWithFormat:@"notes: %@", careful.notes]);
 
-  // A provider nobody implements is left alone rather than failing the report:
-  // its rows may be supplied in code, which is how a host binds its own data.
+  // Its rows may be supplied in code, as a host binds its own data.
   RDLReport *unknown = [self reportWithProvider:@"SQL" connect:@"server=..." query:@"SELECT 1"];
   RDLDataSet *supplied = [unknown dataSetNamed:@"Rows"];
   supplied.rows = @[ @{@"A" : @1} ];
@@ -315,11 +282,7 @@
     XCTFail(@"%@", @"provider names are matched whatever their case, and only ours are known");
 }
 
-// A dataset points at its source by name, the way the file does. The link is
-// checked rather than made into a pointer: a name survives a copied item, an
-// undone removal and a file that names a source it does not have -- and this
-// is what catches the last of those instead of the report quietly rendering
-// empty.
+// A name survives a copied item, an undone removal and a missing source; this catches the last.
 - (void)testADatasetNamingAMissingSourceIsReported {
   RDLReport *r = [self reportWithProvider:@"JSON" connect:@"jsondata=[]" query:@"$[*]"];
   if ([[RDLChecker checkReport:r] count] != 0)
@@ -333,15 +296,12 @@
   if (!reported)
     XCTFail(@"%@", @"a dangling data source name should be reported");
 
-  // Naming none is not an error: that is a dataset whose rows are supplied in
-  // code, which is how a host binds its own data.
+  // A dataset whose rows are supplied in code.
   [r dataSetNamed:@"Rows"].dataSourceName = @"";
   for (RDLDiagnostic *d in [RDLChecker checkReport:r])
     if ([d.rule isEqualToString:@"unknown-data-source"])
       XCTFail(@"%@", @"a dataset with no source named is not a broken link");
 
-  // And the name is what survives: a dataset carried into another document
-  // keeps it, where a pointer into the first report's objects could not.
   RDLReport *elsewhere = [RDLParser reportFromXMLString:[RDLWriter XMLStringFromReport:r]
                                                   error:NULL];
   [r dataSetNamed:@"Rows"].dataSourceName = @"Docs";
@@ -353,23 +313,18 @@
     XCTFail(@"%@", @"the dataset should have survived the round trip either way");
 }
 
-// The link is a name in the file and a pointer in memory, and the two are kept
-// honest about each other: whichever is set, the other follows or is dropped.
-// Nothing is allowed to hold a pointer that disagrees with the name, because
-// the name is what gets written.
+// The name is what gets written, so no pointer may disagree with it.
 - (void)testTheResolvedDataSourcePointerAgreesWithTheName {
   RDLReport *r = [self reportWithProvider:@"JSON" connect:@"jsondata=[]" query:@"$[*]"];
   RDLDataSet *ds = [r dataSetNamed:@"Rows"];
   RDLDataSource *docs = [r dataSourceNamed:@"Docs"];
 
-  // Nothing has resolved it yet: a report built in code is just names.
   if (ds.dataSource != nil)
     XCTFail(@"%@", @"the pointer is filled in by resolving, not by wishing");
   [r resolveDataSources];
   if (ds.dataSource != docs)
     XCTFail(@"%@", @"resolving should point the dataset at the source it names");
 
-  // Setting the pointer sets the name.
   RDLDataSource *other = [[RDLDataSource alloc] init];
   other.name = @"Other";
   other.dataProvider = @"CSV";
@@ -379,21 +334,17 @@
     XCTFail(@"%@", [NSString stringWithFormat:@"name after pointing elsewhere: %@",
                                               ds.dataSourceName]);
 
-  // Setting the name to something else drops the pointer rather than leaving
-  // it pointing at the old source.
   ds.dataSourceName = @"Docs";
   if (ds.dataSource != nil)
     XCTFail(@"%@", @"a pointer that disagrees with the name is a lie");
   [r resolveDataSources];
   if (ds.dataSource != docs)
     XCTFail(@"%@", @"and resolving puts it back");
-  // Setting the name it already has leaves the pointer alone.
   ds.dataSourceName = @"Docs";
   if (ds.dataSource != docs)
     XCTFail(@"%@", @"the same name is not a change");
 
-  // A source that is no longer in the report resolves to nothing, and the name
-  // stays -- which is what gets written, and what an undone removal restores.
+  // The name stays: it is what gets written and what an undone removal restores.
   [r.dataSources removeObject:docs];
   [r resolveDataSources];
   if (ds.dataSource != nil || ![ds.dataSourceName isEqualToString:@"Docs"])
@@ -403,14 +354,11 @@
   if (ds.dataSource != docs)
     XCTFail(@"%@", @"putting the source back reconnects the dataset");
 
-  // Reading a file resolves it, so a parsed report arrives connected.
   RDLReport *parsed = [RDLParser reportFromXMLString:[RDLWriter XMLStringFromReport:r] error:NULL];
   RDLDataSet *parsedSet = [parsed dataSetNamed:@"Rows"];
   if (parsedSet.dataSource == nil ||
       ![parsedSet.dataSource.name isEqualToString:parsedSet.dataSourceName])
     XCTFail(@"%@", @"a report read from a file arrives with its links resolved");
-  // And binding works through the pointer, resolving first for a report that
-  // was built in code.
   RDLReport *fresh = [self reportWithProvider:@"JSON"
                                       connect:@"jsondata=[{\"A\":1}]"
                                         query:@"$[*]"];
@@ -421,9 +369,6 @@
     XCTFail(@"%@", @"and leave it resolved");
 }
 
-// A JSON document says what its values are, so a dataset read from one knows
-// its columns' types rather than calling everything a string. Text formats say
-// nothing about type, and nothing is guessed for them.
 - (void)testFieldTypesAreReadOffTheValues {
   NSString *json = @"{\"Row\":["
                     "{\"Name\":\"Bowl\",\"Qty\":12,\"Kg\":38.5,\"Fragile\":true,"
@@ -435,8 +380,6 @@
   RDLReport *r = [self reportWithProvider:@"JSON"
                                   connect:[NSString stringWithFormat:@"jsondata=%@", json]
                                     query:@"$.Row[*]"];
-  // The dataset declares no fields, so binding discovers them -- names and
-  // types together.
   [r dataSetNamed:@"Rows"].fields = @[];
   if (![[[RDLDataBinder alloc] init] bindReport:r error:NULL]) {
     XCTFail(@"%@", @"the document should have bound");
@@ -449,30 +392,24 @@
   NSDictionary *expected = @{
     @"Name" : @"String",
     @"Qty" : @"Integer",
-    // A whole number among fractional ones is still a number.
     @"Kg" : @"Float",
     @"Fragile" : @"Boolean",
-    // Written the way a date is written, in every row.
     @"Fired" : @"DateTime",
-    // A null says nothing about its column, so the other row decides.
     @"Note" : @"String",
-    // Digits in a string are a string: "007" is a code, not seven.
+    // "007" is a code, not seven.
     @"Code" : @"String",
-    // Two kinds of thing in one column is a string.
     @"Mixed" : @"String"
   };
   for (NSString *name in expected)
     if (![types[name] isEqualToString:expected[name]])
       XCTFail(@"%@", [NSString stringWithFormat:@"%@ came out as '%@', expected %@", name,
                                                 types[name], expected[name]]);
-  // A column of nothing but nulls, and one holding rows of its own, have no
-  // type name in RDL -- which is what Unknown already means.
+  // Unknown in RDL.
   if ([types[@"Empty"] length] != 0 || [types[@"Lines"] length] != 0)
     XCTFail(@"%@", [NSString stringWithFormat:@"Empty: '%@', Lines: '%@'", types[@"Empty"],
                                               types[@"Lines"]]);
 
-  // Text formats carry no types, so their columns are strings -- a CSV of
-  // digits is not silently made numeric, which is where these guesses go wrong.
+  // A CSV of digits is not silently made numeric.
   NSString *dir = NSTemporaryDirectory();
   NSString *file = [dir stringByAppendingPathComponent:@"rdlkit-types.csv"];
   [@"Item,Qty\nBowl,12\nCup,7\n" writeToFile:file atomically:YES encoding:NSUTF8StringEncoding
@@ -489,10 +426,6 @@
   [[NSFileManager defaultManager] removeItemAtPath:file error:NULL];
 }
 
-// A dataset may name its fields without saying what they hold -- most do, and
-// every sample built in code does. Reading the document fills in the types it
-// did not state, and leaves alone the ones it did: a report that says a column
-// is a String means it.
 - (void)testReadingFillsInTypesThatWereNotDeclared {
   RDLReport *r = [self reportWithProvider:@"JSON"
                                   connect:@"jsondata={\"Row\":[{\"Qty\":12,\"Note\":\"a\"},"
@@ -500,7 +433,6 @@
                                     query:@"$.Row[*]"];
   RDLDataSet *ds = [r dataSetNamed:@"Rows"];
   [ds setFieldNames:@[ @"Qty", @"Note" ]];
-  // One of them is declared as text on purpose.
   [[ds fields] lastObject].dataType = RDLFieldDataTypeString;
 
   if (![[[RDLDataBinder alloc] init] bindReport:r error:NULL]) {
@@ -514,17 +446,11 @@
                                               RDLStringFromFieldDataType(qty.dataType)]);
   if (note.dataType != RDLFieldDataTypeString)
     XCTFail(@"%@", @"a declared type is the report's own and stays");
-  // The names and their order are the report's either way.
   if (![[ds fieldNames] isEqualToArray:@[ @"Qty", @"Note" ]])
     XCTFail(@"%@", [NSString stringWithFormat:@"fields: %@", [ds fieldNames]]);
 }
 
-// A connect string read and written as .NET's DbConnectionStringBuilder does: a
-// value holding ";" -- inline data, say -- is quoted, in ' when it holds a " and
-// no ', otherwise in " with each " doubled; "==" in a key is an "="; a quoted
-// bare token is the document; and a value that merely contains a quote is read
-// as it is written. Every ";" used to end a value, quoted or not, so inline data
-// holding one was cut short.
+// As .NET's DbConnectionStringBuilder reads and writes them.
 - (void)testConnectStringsAreQuotedAsDotNetQuotesThem {
   NSDictionary *read =
       RDLConnectionProperties(@"jsondata='{\"Note\":\"one; two\"}'; Delimiter = \"a \"\"b\"\";c\" ;Odd==Key=1;data.csv");
@@ -548,8 +474,7 @@
     XCTFail(@"%@", @"a value is quoted when it needs to be, in ' when it holds a \", and otherwise left alone");
 }
 
-// Report Builder writes a delimited-text source's provider as Text, and it binds
-// as CSV. It found no provider.
+// Report Builder writes a delimited-text source's provider as Text.
 - (void)testATextSourceBindsAsCSV {
   RDLReport *report = [RDLReport emptyReportNamed:@"Flat"];
   RDLDataSource *source = [[RDLDataSource alloc] init];
@@ -564,14 +489,7 @@
     XCTFail(@"%@", [NSString stringWithFormat:@"a Text source should bind as CSV: %@ %@", ds.rows, binder.notes]);
 }
 
-// The data sources evaluated before layout, as a stage of their own: a
-// CommandText or ConnectString written as an expression reads the parameters,
-// and a dataset a parameter's valid values come from is bound just before that
-// parameter, so the list cascades through a query from the choice before it;
-// the static bind leaves such datasets to that stage. A web document is given
-// the query parameters as its query string, as SSRS's XML data extension gives
-// them. Such datasets were bound once, as the report was read, with their
-// expressions as text.
+// Web documents get the query parameters as their query string, as SSRS's XML data extension does.
 - (void)testDataSourcesAreEvaluatedWithTheParameters {
   RDLReport *report = [RDLReport emptyReportNamed:@"Evaluated"];
   RDLDataSource *people = [[RDLDataSource alloc] init];
@@ -636,7 +554,6 @@
 
 #pragma mark - Localized text
 
-// A folder laid out as an app's Resources: <language>.lproj/<table>.strings.
 - (NSURL *)stringsFolder:(NSDictionary<NSString *, NSString *> *)filesByLocalization table:(NSString *)table {
   NSString *folder = [NSTemporaryDirectory() stringByAppendingPathComponent:[[NSUUID UUID] UUIDString]];
   for (NSString *localization in filesByLocalization) {
@@ -683,9 +600,6 @@
     XCTFail(@"%@", @"a table no localization has should be an error");
 }
 
-// The files as Xcode and editors write them: UTF-8 with and without a byte
-// order mark, and UTF-16 with one -- read alike on every platform, not in the
-// machine's code page.
 - (void)testAStringsFileIsReadInItsOwnEncoding {
   NSString *folder = [NSTemporaryDirectory() stringByAppendingPathComponent:[[NSUUID UUID] UUIDString]];
   NSString *text = @"\"Title\" = \"Notes à part\";\n";
@@ -724,7 +638,7 @@
   [report.dataSets addObject:strings];
   RDLTextbox *title = [[RDLTextbox alloc] init];
   title.name = @"Title";
-  title.value = @"=Lookup(\"Title\", Fields!Key.Value, Fields!Value.Value, \"Strings\")";
+  title.value = [RDLValue valueWithSource:@"=Lookup(\"Title\", Fields!Key.Value, Fields!Value.Value, \"Strings\")"];
   title.width = 3;
   title.height = 0.3;
   [report.body.items addObject:title];
@@ -744,6 +658,31 @@
   NSString *french = titleFor(@"fr-FR"), *english = titleFor(@"en-US");
   if (![french isEqualToString:@"Facture"] || ![english isEqualToString:@"Invoice"])
     XCTFail(@"%@", [NSString stringWithFormat:@"the title should follow the reader: fr-FR %@, en-US %@", french, english]);
+}
+
+- (void)testADataSourceSaysWhatItReads {
+  RDLDataSource *source = [[RDLDataSource alloc] init];
+  source.dataProvider = @"CSV";
+  source.connectString = @"data=a,b;hasheaders=false;use=embedded";
+  XCTAssertEqual(source.providerKind, RDLDataProviderKindCSV);
+  XCTAssertEqualObjects(source.keptData, @"a,b");
+  XCTAssertNil(source.documentPath);
+  XCTAssertEqual(source.documentSource, RDLDocumentSourceEmbedded);
+  XCTAssertEqualObjects([source connectionOption:@"HasHeaders"], @"false");
+
+  source.connectString = [source connectStringNamingDocument:@"live.csv" reading:RDLDocumentSourceFile];
+  XCTAssertEqualObjects(source.documentPath, @"live.csv");
+  XCTAssertEqualObjects(source.keptData, @"a,b");
+  XCTAssertEqual(source.documentSource, RDLDocumentSourceFile);
+  XCTAssertEqualObjects([source connectionOption:@"hasheaders"], @"false");
+
+  source.connectString = [source connectStringMovedToDocument:@"moved.csv"];
+  XCTAssertEqualObjects(source.documentPath, @"moved.csv");
+  XCTAssertNil(source.keptData);
+  XCTAssertEqualObjects([source connectionOption:@"hasheaders"], @"false");
+
+  source.dataProvider = @"SQL";
+  XCTAssertNil([source connectStringNamingDocument:@"x" reading:RDLDocumentSourceFile]);
 }
 
 @end

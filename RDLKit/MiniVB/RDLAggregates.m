@@ -1,12 +1,8 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// The forms that work out their arguments themselves, over other rows: the
-// aggregates, RunningValue, the lookups and Previous.
+// The forms that evaluate their own arguments over other rows: aggregates, RunningValue, lookups, Previous.
 #import "RDLRuntimeLibrary.h"
 
-// One more value into a total, in VB's types. A whole-number total that
-// outgrows its type goes on as a Decimal rather than failing: each figure in
-// the column fits, and the report's total should not be what breaks.
+// A whole-number total that outgrows its type goes on as a Decimal rather than failing.
 static id RDLAggregateAdd(id total, id value) {
   if (total == nil)
     return RDLNumericOperand(value);
@@ -27,8 +23,7 @@ static NSString *RDLDsName(RDLExprNode *arg, RDLEvalScope *scope) {
   return [s length] ? s : nil;
 }
 
-// Sum(expr, "Scope", Recursive): RDL spells the flag as a bare word, not a
-// string, so it arrives as an identifier node rather than as a value.
+// RDL spells Recursive as a bare word, so it arrives as an identifier node.
 static BOOL RDLIsRecursiveFlag(RDLExprNode *arg) {
   return arg != nil && arg.kind == RDLExprNodeKindIdentifier &&
          [arg.name caseInsensitiveCompare:@"Recursive"] == NSOrderedSame;
@@ -45,7 +40,6 @@ static BOOL RDLIsAggregateName(NSString *n) {
   return [names containsObject:[n lowercaseString]];
 }
 
-// The group an inner aggregate names, when it names one the report has.
 static NSString *RDLInnerAggregateGroup(RDLExprNode *expr, RDLEvalScope *scope) {
   if (expr.kind != RDLExprNodeKindCall || !RDLIsAggregateName(expr.name) ||
       [expr.args count] < 2 || RDLIsRecursiveFlag(expr.args[1]))
@@ -56,15 +50,7 @@ static NSString *RDLInnerAggregateGroup(RDLExprNode *expr, RDLEvalScope *scope) 
   return [scope.report tablixMemberNamed:name] != nil ? name : nil;
 }
 
-// The instances an outer aggregate walks when its argument is itself an
-// aggregate -- Sum(Max(x, "Group")): one per instance of the inner scope, which
-// is what SSRS means by a nested aggregate. The inner Max is taken over each
-// group's rows and the outer Sum adds the results. With no inner scope, every
-// row is its own instance. nil when the argument is not an aggregate, which
-// keeps the ordinary one-value-per-row path.
-//
-// Taking the inner aggregate once per row over the whole outer scope -- what
-// this did -- made Sum(Max(B)) over 1, 2, 3 come out as 9.
+// Sum(Max(x, "Group")): one instance per inner group, as SSRS nests aggregates. nil when the argument is not an aggregate.
 static NSArray<NSArray *> *RDLNestedAggregateUnits(RDLExprNode *expr, NSArray *rows,
                                                     RDLEvalScope *scope) {
   if (expr.kind != RDLExprNodeKindCall || !RDLIsAggregateName(expr.name))
@@ -79,7 +65,6 @@ static NSArray<NSArray *> *RDLNestedAggregateUnits(RDLExprNode *expr, NSArray *r
   }
   NSMutableArray<NSString *> *order = [NSMutableArray array];
   NSMutableDictionary<NSString *, NSMutableArray *> *byKey = [NSMutableDictionary dictionary];
-  // One scope for the walk, so the caller's own row is never disturbed.
   RDLEvalScope *each = [scope scopeBy:nil];
   for (id row in rows) {
     each.row = row;
@@ -99,11 +84,7 @@ static NSArray<NSArray *> *RDLNestedAggregateUnits(RDLExprNode *expr, NSArray *r
   return units;
 }
 
-// Run `body` with the scope's dataset switched to the one `name` names, when
-// it names one. Something that reads another dataset's rows -- Sum(x,
-// "Other"), RunningValue over "Other" -- has to map field names through that
-// dataset's fields: with DataField honoured, the current dataset's
-// Region->TERRITORY would otherwise be looked for in rows whose column is RGN.
+// Another dataset's rows must map field names through its own fields (DataField may differ).
 static id RDLInDataSetNamed(RDLEvalScope *scope, NSString *name, id (^body)(RDLEvalScope *)) {
   RDLDataSet *other = [name length] ? [scope.report dataSetNamed:name] : nil;
   if (other == nil || other == scope.dataSet)
@@ -127,9 +108,7 @@ static id RDLExecAggInScope(NSString *n, NSArray *args, RDLEvalScope *scope) {
                      ? RDLDsName(args[1], scope)
                      : nil;
   NSArray *rows = RDLRows(scope, ds);
-  // Recursive widens the aggregate from this node's own rows to its whole
-  // subtree, which is what makes a recursive hierarchy worth having: the
-  // manager's total is the manager's team, not the manager's own row.
+  // Recursive covers the node's whole subtree: the manager's total is the team's.
   BOOL recursive = ([args count] > 1 && RDLIsRecursiveFlag(args[1])) ||
                    ([args count] > 2 && RDLIsRecursiveFlag(args[2]));
   if (recursive && [scope.recursiveRows count])
@@ -137,11 +116,7 @@ static id RDLExecAggInScope(NSString *n, NSArray *args, RDLEvalScope *scope) {
   RDLExprNode *expr = [args count] ? args[0] : nil;
   if ([n isEqualToString:@"countrows"])
     return RDLInt((int)[rows count]);
-  // Which row this is, counting from 1, as the layout engine numbers rows while
-  // it expands a data region: within the innermost scope for RowNumber(Nothing);
-  // within its instance, in the order its rows are shown, for a group's name;
-  // across the whole region for its dataset's. Outside a region there is no
-  // row, and 0 says so.
+  // 1-based, as layout numbers rows; 0 outside a region.
   if ([n isEqualToString:@"rownumber"]) {
     NSString *named = expr ? RDLDsName(expr, scope) : nil;
     if (named == nil)
@@ -199,13 +174,11 @@ static id RDLExecAggInScope(NSString *n, NSArray *args, RDLEvalScope *scope) {
   BOOL any = NO;
   id mn = nil, mx = nil;
   id error = nil;
-  // Sum and Avg total in VB's types, and like the others skip Nothing.
+  // Totals in VB's types; Nothing is skipped.
   BOOL adds = [n isEqualToString:@"sum"] || [n isEqualToString:@"aggregate"] || [n isEqualToString:@"avg"];
   id total = nil;
   NSUInteger present = 0;
   NSDictionary *savedNamedRows = scope.groupRowsByName;
-  // One scope for the whole walk: what it is set to as each row is summarised
-  // is nobody else's business, so there is nothing to put back afterwards.
   RDLEvalScope *each = [scope scopeBy:nil];
   NSArray<NSArray *> *units = RDLNestedAggregateUnits(expr, rows, scope);
   NSString *innerGroup = units ? RDLInnerAggregateGroup(expr, scope) : nil;
@@ -253,7 +226,7 @@ static id RDLExecAggInScope(NSString *n, NSArray *args, RDLEvalScope *scope) {
     return error;
   if ([n isEqualToString:@"sum"] || [n isEqualToString:@"aggregate"])
     return total;
-  // Over no values at all, Nothing, as in SSRS; the counts are 0.
+  // Over no values, Nothing, as in SSRS; the counts are 0.
   if ([n isEqualToString:@"avg"])
     return present ? RDLArithmetic(RDLExprOperatorDivide, total, RDLInt((int)present)) : nil;
   if ([n isEqualToString:@"min"])
@@ -280,8 +253,7 @@ static id RDLExecAggInScope(NSString *n, NSArray *args, RDLEvalScope *scope) {
   return RDLInt(0);
 }
 
-// RunningValue(expr, "Function", ["Scope"]) — aggregate over rows up to and
-// including the current row.
+// RunningValue(expr, "Function", ["Scope"]): over rows up to and including the current one.
 static id RDLExecRunningValueInScope(NSArray *args, RDLEvalScope *scope);
 
 static id RDLExecRunningValue(NSArray *args, RDLEvalScope *scope) {
@@ -297,8 +269,7 @@ static id RDLExecRunningValueInScope(NSArray *args, RDLEvalScope *scope) {
   if (RDLIsError(function))
     return function;
   NSString *fn = [RDLStr(function) lowercaseString];
-  // The aggregates that summarise; First, Last and the rest are not running
-  // values, and SSRS refuses them.
+  // SSRS refuses First, Last and the rest as running values.
   NSSet<NSString *> *running = [NSSet setWithArray:@[
     @"sum", @"avg", @"count", @"countdistinct", @"min", @"max", @"stdev", @"stdevp", @"var", @"varp"
   ]];
@@ -307,15 +278,13 @@ static id RDLExecRunningValueInScope(NSArray *args, RDLEvalScope *scope) {
                                                                      RDLStr(function)]];
   NSString *ds = [args count] > 2 ? RDLDsName(args[2], scope) : nil;
   NSArray *rows = RDLRows(scope, ds);
-  // The current row by identity first, then by equality, so the running value
-  // stops in the right place even if the rows were copied.
+  // By identity first, then equality, in case the rows were copied.
   NSUInteger stop = NSNotFound;
   if (scope.row != nil) {
     stop = [rows indexOfObjectIdenticalTo:scope.row];
     if (stop == NSNotFound)
       stop = [rows indexOfObject:scope.row];
   }
-  // The aggregate itself, over the rows from the first to this one.
   NSArray *upToHere = stop == NSNotFound ? rows : [rows subarrayWithRange:NSMakeRange(0, stop + 1)];
   RDLEvalScope *sofar = [scope scopeBy:^(RDLEvalScope *s) { s.groupRows = upToHere; }];
   return RDLExecAggInScope(fn, expr ? @[ expr ] : @[], sofar);
@@ -342,10 +311,7 @@ static id RDLExecLookup(NSString *kind, NSArray *args, RDLEvalScope *scope) {
     [keys addObject:source];
   }
   NSMutableArray *hits = [NSMutableArray array];
-  // The source was evaluated above, in the current dataset. What is matched
-  // and returned belongs to the dataset being searched, and reads its columns
-  // through that dataset's fields -- so the matching is done in a scope of its
-  // own, and the caller's stays as it was.
+  // Matching reads the searched dataset's columns through its fields, in a scope of its own.
   RDLDataSet *searched = ds ? [scope.report dataSetNamed:ds] : nil;
   RDLEvalScope *in = [scope scopeBy:^(RDLEvalScope *s) {
     if (searched)
@@ -380,7 +346,6 @@ id RDLCallLazyForm(RDLForm form, NSString *lowercaseName, NSArray<RDLExprNode *>
     return RDLExecRunningValue(args, scope);
   case RDLFormLookup:
     return RDLExecLookup(lowercaseName, args, scope);
-  // Previous(expr): the expression on the row before.
   case RDLFormPrevious: {
     if (scope.previousRow == nil || [args count] == 0)
       return nil;

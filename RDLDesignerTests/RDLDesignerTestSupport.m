@@ -37,20 +37,14 @@ NSBitmapImageRep *RDLRenderViewRegion(NSView *view, NSRect rect) {
   [NSGraphicsContext saveGraphicsState];
   [NSGraphicsContext setCurrentContext:gc];
   NSAffineTransform *t = [NSAffineTransform transform];
-  // -colorAtX:y: counts rows from the top; a raw bitmap context draws from the
-  // bottom. Calling -drawRect: directly does not install the view's own flip, so
-  // a flipped view (whose drawing code counts down from the top) has to be
-  // turned over here for its top-down coordinates to land on top-down rows. A
-  // non-flipped view already counts up and needs no turn.
+  // Calling -drawRect: directly skips the view's own flip, so a flipped view is turned over here.
   if ([view isFlipped]) {
     [t translateXBy:0 yBy:h];
     [t scaleXBy:1 yBy:-1];
   }
-  // The requested region's own origin becomes the bitmap's (0, 0).
   [t translateXBy:-NSMinX(rect) yBy:-NSMinY(rect)];
   [t concat];
-  // -drawRect: rather than -displayRectIgnoringOpacity:inContext:, which comes
-  // back blank on GNUstep; the canvas paints all of itself in -drawRect:.
+  // -displayRectIgnoringOpacity:inContext: comes back blank on GNUstep.
   [view drawRect:rect];
   [gc flushGraphics];
   [NSGraphicsContext restoreGraphicsState];
@@ -70,13 +64,7 @@ NSButton *RDLFindButtonTitled(NSView *view, NSString *title) {
   return nil;
 }
 
-// The directory this source file lives in.
-//
-// __FILE__ is absolute under Xcode and relative under gnustep-make, which
-// compiles as "RDLKitTests.m" with no directory to walk up from. Both make
-// runs start in the source directory, so anchoring a relative path to the
-// working directory gives the same answer either way. The checks therefore run
-// from a source tree, not from an installed bundle.
+// __FILE__ is relative under gnustep-make; make runs start in the source directory, so the cwd anchors it.
 NSString *RDLSourceDirectory(void) {
   NSString *file = @(__FILE__);
   if (![file isAbsolutePath])
@@ -85,7 +73,6 @@ NSString *RDLSourceDirectory(void) {
   return [file stringByDeletingLastPathComponent];
 }
 
-// ../RDLKitTests/Fixtures, the synthetic Word documents the kit checks use.
 NSString *RDLDesignerFixture(NSString *name) {
   NSString *tests = [RDLSourceDirectory() stringByDeletingLastPathComponent];
   return [[[tests stringByAppendingPathComponent:@"RDLKitTests"]
@@ -94,10 +81,7 @@ NSString *RDLDesignerFixture(NSString *name) {
 
 @implementation RDLDesignerTestCase
 
-// Per test rather than per class: +setUp is a later addition to XCTest and
-// GNUstep's implementation does not call it, which the font assertion proved by
-// surviving one. -setUp every implementation has, and -sharedApplication is
-// idempotent.
+// Per test, not +setUp: GNUstep's XCTest does not call +setUp.
 - (void)setUp {
   [super setUp];
   [NSApplication sharedApplication];

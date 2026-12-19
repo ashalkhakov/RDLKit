@@ -1,13 +1,7 @@
 #import "RDLRichTextFormatter.h"
 #import "RDLCompatibility.h"
 
-// Walking the runs of an attributed string, portably.
-//
-// -enumerateAttributesInRange:options:usingBlock: and its single-attribute
-// sibling are Cocoa additions that GNUstep's NSAttributedString does not
-// declare. -attributesAtIndex:longestEffectiveRange:inRange: and
-// -attribute:atIndex:longestEffectiveRange:inRange: do exist on both, and are
-// what the block forms are built on, so these do the same walk by hand.
+// The block-based enumerators are not declared in GNUstep's NSAttributedString.
 static void RDLEnumerateAttributes(NSAttributedString *text, NSRange range,
                                     void (^block)(NSDictionary *attrs, NSRange r, BOOL *stop)) {
   NSUInteger at = range.location;
@@ -17,7 +11,7 @@ static void RDLEnumerateAttributes(NSAttributedString *text, NSRange range,
     NSDictionary *attrs =
         [text attributesAtIndex:at longestEffectiveRange:&effective inRange:range];
     block(attrs ?: @{}, effective, &stop);
-    // A zero-length run would not advance, and the loop would not end.
+    // A zero-length run would never advance.
     at = effective.length ? NSMaxRange(effective) : at + 1;
   }
 }
@@ -70,7 +64,6 @@ static BOOL RDLTraitIsOn(RDLRichTextTrait trait, NSDictionary *attrs) {
   return NO;
 }
 
-// Fold one run's answer into the running tri-state.
 static RDLTriState RDLFold(RDLTriState soFar, BOOL on, BOOL first) {
   if (first)
     return on ? RDLTriStateOn : RDLTriStateOff;
@@ -85,7 +78,7 @@ static RDLTriState RDLFold(RDLTriState soFar, BOOL on, BOOL first) {
                              range:(NSRange)range
                   typingAttributes:(NSDictionary *)typing {
   RDLRichTextState *state = [[RDLRichTextState alloc] init];
-  // A caret rather than a selection: what would be typed next is the answer.
+  // A caret: what would be typed next is the answer.
   if (range.length == 0 || [text length] == 0) {
     NSDictionary *attrs = typing ?: @{};
     state.bold = RDLTraitIsOn(RDLRichTextTraitBold, attrs) ? RDLTriStateOn : RDLTriStateOff;
@@ -145,7 +138,6 @@ static RDLTriState RDLFold(RDLTriState soFar, BOOL on, BOOL first) {
   state.fontSize = sizeMixed ? 0 : size;
   state.color = colorMixed ? nil : color;
 
-  // Alignment reads across whole paragraphs, since that is what carries it.
   NSRange paraRange = [self paragraphRangeIn:text forRange:clipped];
   __block BOOL alignFirst = YES;
   __block NSTextAlignment align = NSLeftTextAlignment;
@@ -176,9 +168,7 @@ static RDLTriState RDLFold(RDLTriState soFar, BOOL on, BOOL first) {
   return [[text string] paragraphRangeForRange:clipped];
 }
 
-// Rewrite the font of every run in the range, leaving each run's other
-// differences alone -- a selection of mixed sizes stays mixed when it is
-// made bold.
+// Each run's other differences stay: mixed sizes stay mixed when made bold.
 static void RDLMapFonts(NSMutableAttributedString *text, NSRange range,
                          NSFont * (^transform)(NSFont *)) {
   if (range.length == 0 || [text length] == 0)
@@ -208,9 +198,7 @@ static void RDLMapFonts(NSMutableAttributedString *text, NSRange range,
     NSFontTraitMask unmask =
         trait == RDLRichTextTraitBold ? NSUnboldFontMask : NSUnitalicFontMask;
     RDLMapFonts(text, range, ^NSFont *(NSFont *font) {
-      // convertFont:toHaveTrait: returns the original when the family has no
-      // such face, which is the right answer -- better an unbolded run than
-      // a substituted family.
+      // The original when the family has no such face: better unbolded than a substituted family.
       return [fm convertFont:font toHaveTrait:on ? mask : unmask] ?: font;
     });
     NSFont *typingFont = RDLFontIn(nextTyping);
@@ -240,7 +228,6 @@ static void RDLMapFonts(NSMutableAttributedString *text, NSRange range,
     return typing ?: @{};
   NSFontManager *fm = [NSFontManager sharedFontManager];
   RDLMapFonts(text, range, ^NSFont *(NSFont *font) {
-    // Keep the size and the bold/italic of each run; only the family moves.
     return [fm convertFont:font toFamily:family] ?: font;
   });
   NSMutableDictionary *nextTyping = [(typing ?: @{}) mutableCopy];
@@ -295,8 +282,7 @@ static void RDLMapFonts(NSMutableAttributedString *text, NSRange range,
   if ([text length] == 0)
     return nextTyping;
 
-  // Whole paragraphs, because that is the unit alignment lives on: aligning
-  // half a line would otherwise split the paragraph style in two.
+  // Whole paragraphs, or the paragraph style would be split.
   NSRange paraRange = [self paragraphRangeIn:text forRange:range];
   if (paraRange.length == 0)
     return nextTyping;

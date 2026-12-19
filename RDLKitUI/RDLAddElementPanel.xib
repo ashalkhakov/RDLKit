@@ -10,6 +10,7 @@
             <connections>
                 <outlet property="paletteCancelButton" destination="paletteCancelButton" id="paletteCancelButtonOutlet"/>
                 <outlet property="paletteInfoLabel" destination="paletteInfoLabel" id="paletteInfoLabelOutlet"/>
+                <outlet property="paletteKindButtonPrototype" destination="paletteKindButtonPrototype" id="paletteKindButtonPrototypeOutlet"/>
                 <outlet property="palettePanel" destination="palettePanel" id="palettePanelOutlet"/>
             </connections>
         </customObject>
@@ -31,6 +32,17 @@
                             <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
                         </textFieldCell>
                     </textField>
+                    <button hidden="YES" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="paletteKindButtonPrototype">
+                        <rect key="frame" x="14" y="88" width="232" height="26"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" flexibleMinY="YES"/>
+                        <buttonCell key="cell" type="square" title="Kind" bezelStyle="shadowlessSquare" alignment="center" borderStyle="border" imageScaling="proportionallyDown" inset="2" id="paletteKindButtonPrototypeCell">
+                            <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
+                            <font key="font" metaFont="system"/>
+                        </buttonCell>
+                        <connections>
+                            <action selector="paletteChoose:" target="-2" id="paletteKindAction"/>
+                        </connections>
+                    </button>
                     <button fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="paletteCancelButton">
                         <rect key="frame" x="14" y="10" width="232" height="26"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" flexibleMaxY="YES"/>

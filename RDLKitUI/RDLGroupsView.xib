@@ -15,6 +15,7 @@
                 <outlet property="addAdjacentButton" destination="addAdjacentButton" id="addAdjacentButtonOutlet"/>
                 <outlet property="deleteGroupButton" destination="deleteGroupButton" id="deleteGroupButtonOutlet"/>
                 <outlet property="editGroupButton" destination="editGroupButton" id="editGroupButtonOutlet"/>
+                <outlet property="groupMenuTemplate" destination="groupMenuTemplate" id="groupMenuTemplateOutlet"/>
             </connections>
         </customObject>
         <customObject id="-1" userLabel="First Responder" customClass="FirstResponder"/>
@@ -72,6 +73,7 @@
                                 <connections>
                                     <outlet property="dataSource" destination="-2" id="groupsDS"/>
                                     <outlet property="delegate" destination="-2" id="groupsDL"/>
+                                    <outlet property="menu" destination="groupsMenu" id="groupsMenuOutlet"/>
                                 </connections>
                             </outlineView>
                         </subviews>
@@ -131,5 +133,135 @@
                 </button>
             </subviews>
         </customView>
+        <menu title="Group" id="groupsMenu">
+            <connections>
+                <outlet property="delegate" destination="-2" id="groupsMenuDelegate"/>
+            </connections>
+        </menu>
+        <menu title="Group" id="groupMenuTemplate">
+            <items>
+                <menuItem title="Add Group" tag="1" id="gm1">
+                    <menu key="submenu" title="Add Group" id="gm1Menu">
+                        <items>
+                            <menuItem title="Group" tag="100" id="gm2">
+                                <menu key="submenu" title="Group" id="gm2Menu">
+                                    <items>
+                                        <menuItem title="Expression…" id="gm3">
+                                            <connections>
+                                                <action selector="addGroupFromMenu:" target="-2" id="gm3Action"/>
+                                            </connections>
+                                        </menuItem>
+                                    </items>
+                                </menu>
+                            </menuItem>
+                            <menuItem title="Parent Group" tag="101" id="gm4">
+                                <menu key="submenu" title="Parent Group" id="gm4Menu">
+                                    <items>
+                                        <menuItem title="Expression…" id="gm5">
+                                            <connections>
+                                                <action selector="addGroupFromMenu:" target="-2" id="gm5Action"/>
+                                            </connections>
+                                        </menuItem>
+                                    </items>
+                                </menu>
+                            </menuItem>
+                            <menuItem title="Child Group" tag="102" id="gm6">
+                                <menu key="submenu" title="Child Group" id="gm6Menu">
+                                    <items>
+                                        <menuItem title="Expression…" id="gm7">
+                                            <connections>
+                                                <action selector="addGroupFromMenu:" target="-2" id="gm7Action"/>
+                                            </connections>
+                                        </menuItem>
+                                    </items>
+                                </menu>
+                            </menuItem>
+                            <menuItem title="Adjacent Above" tag="103" id="gm8">
+                                <menu key="submenu" title="Adjacent Above" id="gm8Menu">
+                                    <items>
+                                        <menuItem title="Expression…" id="gm9">
+                                            <connections>
+                                                <action selector="addGroupFromMenu:" target="-2" id="gm9Action"/>
+                                            </connections>
+                                        </menuItem>
+                                    </items>
+                                </menu>
+                            </menuItem>
+                            <menuItem title="Adjacent Below" tag="104" id="gm10">
+                                <menu key="submenu" title="Adjacent Below" id="gm10Menu">
+                                    <items>
+                                        <menuItem title="Expression…" id="gm11">
+                                            <connections>
+                                                <action selector="addGroupFromMenu:" target="-2" id="gm11Action"/>
+                                            </connections>
+                                        </menuItem>
+                                    </items>
+                                </menu>
+                            </menuItem>
+                            <menuItem title="Adjacent Left" tag="105" id="gm12">
+                                <menu key="submenu" title="Adjacent Left" id="gm12Menu">
+                                    <items>
+                                        <menuItem title="Expression…" id="gm13">
+                                            <connections>
+                                                <action selector="addGroupFromMenu:" target="-2" id="gm13Action"/>
+                                            </connections>
+                                        </menuItem>
+                                    </items>
+                                </menu>
+                            </menuItem>
+                            <menuItem title="Adjacent Right" tag="106" id="gm14">
+                                <menu key="submenu" title="Adjacent Right" id="gm14Menu">
+                                    <items>
+                                        <menuItem title="Expression…" id="gm15">
+                                            <connections>
+                                                <action selector="addGroupFromMenu:" target="-2" id="gm15Action"/>
+                                            </connections>
+                                        </menuItem>
+                                    </items>
+                                </menu>
+                            </menuItem>
+                        </items>
+                    </menu>
+                </menuItem>
+                <menuItem title="Add Total" tag="2" id="gm16">
+                    <menu key="submenu" title="Add Total" id="gm16Menu">
+                        <items>
+                            <menuItem title="Before" tag="110" id="gm17">
+                                <connections>
+                                    <action selector="addTotalFromMenu:" target="-2" id="gm17Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="After" tag="111" id="gm18">
+                                <connections>
+                                    <action selector="addTotalFromMenu:" target="-2" id="gm18Action"/>
+                                </connections>
+                            </menuItem>
+                        </items>
+                    </menu>
+                </menuItem>
+                <menuItem isSeparatorItem="YES" id="groupMenuTemplateSep19"/>
+                <menuItem title="Delete Group" tag="120" id="gm20">
+                    <connections>
+                        <action selector="deleteGroup:" target="-2" id="gm20Action"/>
+                    </connections>
+                </menuItem>
+                <menuItem title="Delete Group and Rows" tag="121" id="gm21">
+                    <connections>
+                        <action selector="deleteGroupAndLines:" target="-2" id="gm21Action"/>
+                    </connections>
+                </menuItem>
+                <menuItem title="Delete Group and Columns" tag="122" id="gm22">
+                    <connections>
+                        <action selector="deleteGroupAndLines:" target="-2" id="gm22Action"/>
+                    </connections>
+                </menuItem>
+                <menuItem isSeparatorItem="YES" id="groupMenuTemplateSep23"/>
+                <menuItem title="Group Properties…" tag="130" id="gm24">
+                    <connections>
+                        <action selector="editGroup:" target="-2" id="gm24Action"/>
+                    </connections>
+                </menuItem>
+            </items>
+        </menu>
     </objects>
 </document>

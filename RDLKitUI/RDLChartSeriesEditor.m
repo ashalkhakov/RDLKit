@@ -15,8 +15,7 @@
 @property (nonatomic, strong) IBOutlet NSTableView *table;
 @property (nonatomic, strong) IBOutlet NSPopUpButton *typePop, *subtypePop, *axisPop, *markerPop, *labelPositionPop;
 @property (nonatomic, strong) IBOutlet NSTextField *colorField, *xField, *sizeField, *highField, *lowField;
-// A colour is chosen in a well here as it is everywhere else; the field beside
-// it still holds the colour, or the expression the model lets it be.
+// The field still holds the colour, or an expression.
 @property (nonatomic, strong) IBOutlet NSColorWell *colorWell;
 @property (nonatomic, strong) IBOutlet NSTextField *startField, *endField, *markerSizeField, *labelTextField;
 @property (nonatomic, strong) IBOutlet NSTextField *messageLabel;
@@ -24,8 +23,7 @@
 @property (nonatomic, strong) IBOutlet NSButton *addButton, *removeButton, *upButton, *downButton;
 @end
 
-// What each popup lists after its first item, in order. The first item of the
-// type popup is the chart's own type; of the marker popup, no marker set.
+// The type popup's first item is the chart's own type; the marker popup's, no marker.
 static const RDLChartType kRDLFirstSeriesType = RDLChartTypeColumn;
 static const RDLChartType kRDLLastSeriesType = RDLChartTypeRadar;
 static const RDLChartSubtype kRDLFirstSubtype = RDLChartSubtypePlain;
@@ -39,7 +37,7 @@ static NSString *RDLTrimmed(NSString *text) {
   return [text ?: @"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
 }
 
-// A size as RDL writes one -- a number and one of its units -- or an expression.
+// A number with an RDL unit, or an expression.
 static BOOL RDLIsSizeOrExpression(NSString *text) {
   if ([RDLExpr isExpressionSource:text])
     return YES;
@@ -53,9 +51,7 @@ static BOOL RDLIsSizeOrExpression(NSString *text) {
   return [scanner isAtEnd] && [@[ @"pt", @"in", @"cm", @"mm", @"pc" ] containsObject:[unit lowercaseString] ?: @""];
 }
 
-// A string property of a sparse style that may be an expression instead, set
-// from what was typed: the literal or the expression, the other cleared, and a
-// style made only when there is something to put in it.
+// Sets the literal or the expression, clearing the other; makes a style only when needed.
 static RDLStyle *RDLStyleSettingText(RDLStyle *style, NSString *key, NSString *text) {
   BOOL isExpression = [RDLExpr isExpressionSource:text];
   if (style == nil && [text length] == 0)
@@ -134,7 +130,6 @@ static NSString *RDLStyleText(RDLStyle *style, NSString *key) {
     [[_subtypePop menu] addItemWithTitle:RDLWordsOfName(RDLStringFromChartSubtype((RDLChartSubtype)subtype))
                                   action:NULL
                            keyEquivalent:@""];
-  // The first value axis, then those a series can name.
   [_axisPop removeAllItems];
   [_axisPop addItemWithTitle:@"Primary"];
   for (RDLChartAxis *axis in _chart.secondaryValueAxes)
@@ -160,8 +155,7 @@ static NSString *RDLStyleText(RDLStyle *style, NSString *key) {
 
 #pragma mark - Showing and keeping a series
 
-// Selects a row, and shows it, without keeping what was shown: for a row that
-// was just added, moved or removed.
+// Without keeping the shown values: for a row just added, moved or removed.
 - (void)select:(NSInteger)row {
   _shown = row >= 0 && row < (NSInteger)[_chart.series count] ? row : -1;
   _reselecting = YES;
@@ -190,7 +184,6 @@ static NSString *RDLStyleText(RDLStyle *style, NSString *key) {
   return at > 0 ? (RDLChartType)(kRDLFirstSeriesType + at - 1) : RDLChartTypeUnspecified;
 }
 
-// Which values the type plots, and whether the variant is the series' own.
 - (void)enableForType {
   RDLChartType own = [self shownType];
   RDLChartType type = own != RDLChartTypeUnspecified ? own : _chart.chartType;
@@ -212,7 +205,6 @@ static NSString *RDLStyleText(RDLStyle *style, NSString *key) {
   [_downButton setEnabled:any && _shown + 1 < (NSInteger)[_chart.series count]];
 }
 
-// The shown series' values into the controls.
 - (void)show {
   RDLChartSeries *series = [self shownSeries];
   RDLChartType own = series.type;
@@ -249,14 +241,11 @@ static NSString *RDLStyleText(RDLStyle *style, NSString *key) {
   [self enableForType];
 }
 
-// A colour chosen goes into the field beside it, which is what the panel reads
-// when it applies: a colour picked and a colour typed in are the same thing.
 - (void)colorWellPicked:(id)sender {
   [_colorField setStringValue:RDLColorChosenInWell(sender)];
 }
 
-// The controls into the shown series. NO, keeping nothing, when the marker
-// size is not a size, and the panel says so.
+// NO, keeping nothing, when the marker size isn't a size.
 - (BOOL)store {
   [_window makeFirstResponder:nil];
   RDLChartSeries *series = [self shownSeries];
@@ -273,12 +262,11 @@ static NSString *RDLStyleText(RDLStyle *style, NSString *key) {
   series.subtype = own == RDLChartTypeUnspecified
                        ? RDLChartSubtypeUnspecified
                        : (RDLChartSubtype)(kRDLFirstSubtype + MAX([_subtypePop indexOfSelectedItem], 0));
-  // Plain is what a series of its own type is without saying.
   if (series.subtype == RDLChartSubtypePlain)
     series.subtype = RDLChartSubtypeUnspecified;
   series.valueAxisName = [_axisPop indexOfSelectedItem] > 0 ? [_axisPop titleOfSelectedItem] : nil;
   series.pointStyle = RDLStyleSettingText(series.pointStyle, @"color", RDLTrimmed([_colorField stringValue]));
-  // What only some types plot is kept for the others, as the file had it.
+  // Values the type doesn't plot are kept as the file had them.
   if ([_xField isEnabled])
     series.x = [RDLValue valueWithSource:RDLTrimmed([_xField stringValue])];
   if ([_sizeField isEnabled])
@@ -299,7 +287,6 @@ static NSString *RDLStyleText(RDLStyle *style, NSString *key) {
 - (void)storeMarkerSized:(NSString *)size into:(RDLChartSeries *)series {
   NSInteger chosen = [_markerPop indexOfSelectedItem];
   if (chosen <= 0 && [size length] == 0) {
-    // Nothing set here, and the marker is only what a style of its own gave it.
     if (series.marker.style == nil)
       series.marker = nil;
     else
@@ -318,7 +305,6 @@ static NSString *RDLStyleText(RDLStyle *style, NSString *key) {
   RDLChartDataLabelPosition position =
       (RDLChartDataLabelPosition)(kRDLFirstLabelPosition + MAX([_labelPositionPop indexOfSelectedItem], 0));
   RDLChartDataLabel *label = series.dataLabel;
-  // Auto is where a label goes without saying.
   if (position == RDLChartDataLabelPositionAuto && label.position == RDLChartDataLabelPositionUnspecified)
     position = RDLChartDataLabelPositionUnspecified;
   if (label == nil && !visible && [text length] == 0 && position == RDLChartDataLabelPositionUnspecified)
@@ -353,10 +339,9 @@ static NSString *RDLStyleText(RDLStyle *style, NSString *key) {
     name = [NSString stringWithFormat:@"%@%lu", base, (unsigned long)n];
   RDLChartSeries *series = [[RDLChartSeries alloc] init];
   series.name = name;
-  // The dataset's first field, summed over each category, as a start.
   NSString *field = [[[_context.report dataSetNamed:_chart.dataSetName] fieldNames] firstObject];
   if (field != nil)
-    series.value = [RDLValue valueWithSource:[NSString stringWithFormat:@"=Sum(Fields!%@.Value)", field]];
+    series.value = [RDLValue valueAggregating:@"Sum" field:field];
   [_chart.series addObject:series];
   [self select:(NSInteger)[_chart.series count] - 1];
 }
@@ -489,7 +474,6 @@ static NSString *RDLStyleText(RDLStyle *style, NSString *key) {
   if (row < 0 || row == _shown)
     return;
   if (![self showSeriesAtIndex:(NSUInteger)row]) {
-    // Back to the series whose values need putting right.
     _reselecting = YES;
     [_table selectRowIndexes:[NSIndexSet indexSetWithIndex:(NSUInteger)_shown] byExtendingSelection:NO];
     _reselecting = NO;

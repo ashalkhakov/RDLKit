@@ -8,13 +8,9 @@
 #import "RDLPane.h"
 #import "RDLParameterPrompts.h"
 
-// The panel's one column, and the space around it.
-static const CGFloat kRowWidth = 420;
-static const CGFloat kRowLeft = 14;
 static const CGFloat kRowGap = 8;
 
-// A stack that lays out downwards, as the panes do: without it the first thing
-// added ends up at the bottom with the rest above it in reverse.
+// Flipped, laying out top-down.
 @interface RDLInputsStack : NSView
 @end
 @implementation RDLInputsStack
@@ -29,21 +25,31 @@ static const CGFloat kRowGap = 8;
 @property (nonatomic, strong) IBOutlet NSTextField *headingLabel;
 @property (nonatomic, strong) IBOutlet NSButton *okButton;
 @property (nonatomic, strong) IBOutlet NSButton *cancelButton;
+@property (nonatomic, strong) IBOutlet RDLInputsStack *stack;
+@property (nonatomic, strong) IBOutlet NSTextField *parametersHeading;
+@property (nonatomic, strong) IBOutlet NSButton *defaultsButton;
+@property (nonatomic, strong) IBOutlet NSTextField *noParametersLabel;
+@property (nonatomic, strong) IBOutlet NSTextField *readerHeading;
+@property (nonatomic, strong) IBOutlet NSTextField *languageLabel;
+@property (nonatomic, strong) IBOutlet NSComboBox *languageBox;
+@property (nonatomic, strong) IBOutlet NSTextField *readerWhereLabel;
+@property (nonatomic, strong) IBOutlet NSTextField *dataHeading;
+@property (nonatomic, strong) IBOutlet NSTextField *dataExplanation;
+@property (nonatomic, strong) IBOutlet NSTextField *noDataLabel;
+@property (nonatomic, strong) IBOutlet NSTextField *sourceTitlePrototype;
+@property (nonatomic, strong) IBOutlet NSPopUpButton *readsPopPrototype;
+@property (nonatomic, strong) IBOutlet NSTextField *documentFieldPrototype;
+@property (nonatomic, strong) IBOutlet NSButton *chooseButtonPrototype;
 @end
 
 @implementation RDLRenderInputsEditor {
   RDLEditingContext *_context;
-  RDLInputsStack *_stack;
-  // The sources in the order their rows were built, and the file each one read
-  // when the panel opened -- so OK writes only what was changed.
+  // So OK writes only what changed.
   NSArray<RDLDataSource *> *_sources;
   NSMutableArray<NSTextField *> *_documentFields;
   NSMutableArray<NSString *> *_documentsAsFound;
   NSMutableArray<NSPopUpButton *> *_readsPops;
-  NSButton *_defaultsButton;
-  // The values as they were when the panel opened. The prompts write straight
-  // through to the document as they are used, which is what makes the preview
-  // answer at once; Cancel is this going back.
+  // Prompts write through to the document for a live preview; Cancel restores these.
   NSDictionary *_paramsAsFound;
   NSDictionary *_multiParamsAsFound;
 }
@@ -86,82 +92,57 @@ static const CGFloat kRowGap = 8;
 
 #pragma mark - What it asks for
 
-- (NSTextField *)label:(NSString *)text at:(NSRect)frame bold:(BOOL)bold {
-  NSTextField *l = [[NSTextField alloc] initWithFrame:frame];
-  [l setBezeled:NO];
-  [l setDrawsBackground:NO];
-  [l setEditable:NO];
-  [l setSelectable:NO];
-  [l setStringValue:text ?: @""];
-  [l setFont:bold ? [NSFont boldSystemFontOfSize:11] : [NSFont systemFontOfSize:10]];
-  [[l cell] setLineBreakMode:NSLineBreakByTruncatingMiddle];
-  return l;
+static CGFloat RDLPlaceRow(NSView *view, CGFloat y, CGFloat advance) {
+  [view setFrameOrigin:NSMakePoint(NSMinX([view frame]), y)];
+  return y + advance;
+}
+
+- (id)rowFrom:(NSView *)prototype atY:(CGFloat)y {
+  NSView *row = RDLCopyOfPrototype(prototype);
+  [row setFrameOrigin:NSMakePoint(NSMinX([prototype frame]), y)];
+  [_stack addSubview:row];
+  return row;
 }
 
 - (void)build {
   RDLReport *report = _context.report;
-  _stack = [[RDLInputsStack alloc] initWithFrame:NSMakeRect(0, 0, kRowWidth + 2 * kRowLeft, 10)];
   _documentFields = [NSMutableArray array];
   _documentsAsFound = [NSMutableArray array];
   _readsPops = [NSMutableArray array];
   CGFloat y = kRowGap;
 
-  [_stack addSubview:[self label:@"Parameters"
-                              at:NSMakeRect(kRowLeft, y, 180, 16)
-                            bold:YES]];
-  // Back to what the report itself says: handy when a value was typed to try
-  // something and the question is now what the report does on its own.
-  _defaultsButton = [[NSButton alloc] initWithFrame:NSMakeRect(kRowLeft + kRowWidth - 190, y - 4,
-                                                               190, 22)];
-  [_defaultsButton setTitle:@"Use the report's defaults"];
-  [_defaultsButton setBezelStyle:NSRoundedBezelStyle];
-  [_defaultsButton setFont:[NSFont systemFontOfSize:11]];
-  [_defaultsButton setTarget:self];
-  [_defaultsButton setAction:@selector(useReportDefaults:)];
-  [_stack addSubview:_defaultsButton];
-  y += 22;
-  _prompts = [[RDLParameterPrompts alloc] initWithFrame:NSMakeRect(kRowLeft, y, kRowWidth, 0)
+  RDLPlaceRow(_defaultsButton, y - 4, 0);
+  y = RDLPlaceRow(_parametersHeading, y, 22);
+  CGFloat left = NSMinX([_parametersHeading frame]);
+  _prompts = [[RDLParameterPrompts alloc] initWithFrame:NSMakeRect(left, y, NSWidth([_noParametersLabel frame]), 0)
                                                document:_context.document];
-  // One column however long it grows: the panel scrolls, so a report that asks
-  // for eight parameters is eight rows rather than three columns of stubs.
+  // One column: the panel scrolls.
   _prompts.columnHeight = 0;
   __weak RDLRenderInputsEditor *weakSelf = self;
   _prompts.whenValueGiven = ^{
     [weakSelf rebuildPrompts];
   };
   CGFloat asked = [_prompts reload];
-  if ([_prompts askedCount] == 0) {
-    [_stack addSubview:[self label:[report.parameters count]
-                                       ? @"This report asks for no parameters."
-                                       : @"This report has no parameters."
-                                at:NSMakeRect(kRowLeft, y, kRowWidth, 16)
-                              bold:NO]];
-    y += 22;
+  BOOL noneAsked = [_prompts askedCount] == 0;
+  [_noParametersLabel setHidden:!noneAsked];
+  if (noneAsked) {
+    [_noParametersLabel setStringValue:[report.parameters count] ? @"This report asks for no parameters."
+                                                                 : @"This report has no parameters."];
+    y = RDLPlaceRow(_noParametersLabel, y, 22);
   } else {
-    [_prompts setFrameOrigin:NSMakePoint(kRowLeft, y)];
+    [_prompts setFrameOrigin:NSMakePoint(left, y)];
     [_stack addSubview:_prompts];
     y += asked + kRowGap;
   }
 
-  y = [self addReaderRowsAtY:y + kRowGap];
+  y = [self placeReaderRowsAtY:y + kRowGap];
 
   y += kRowGap;
-  [_stack addSubview:[self label:@"Data" at:NSMakeRect(kRowLeft, y, kRowWidth, 16) bold:YES]];
-  y += 18;
-  // Why the data is here at all: this kit reads documents on this machine, so
-  // where a dataset reads from is as much the reader's to give as a parameter
-  // value is. A report that arrives naming `invoices.json` is asking for a
-  // file, and this is where it is handed over.
-  [_stack addSubview:[self label:@"Each dataset reads a document on this machine."
-                              at:NSMakeRect(kRowLeft, y, kRowWidth, 14)
-                            bold:NO]];
-  y += 20;
-  if ([report.dataSources count] == 0) {
-    [_stack addSubview:[self label:@"This report reads no data."
-                                at:NSMakeRect(kRowLeft, y, kRowWidth, 16)
-                              bold:NO]];
-    y += 22;
-  }
+  y = RDLPlaceRow(_dataHeading, y, 18);
+  y = RDLPlaceRow(_dataExplanation, y, 20);
+  [_noDataLabel setHidden:[report.dataSources count] > 0];
+  if ([report.dataSources count] == 0)
+    y = RDLPlaceRow(_noDataLabel, y, 22);
   NSMutableArray<RDLDataSource *> *sources = [NSMutableArray array];
   for (RDLDataSource *source in report.dataSources) {
     [sources addObject:source];
@@ -169,103 +150,66 @@ static const CGFloat kRowGap = 8;
   }
   _sources = sources;
 
-  [_stack setFrameSize:NSMakeSize(kRowWidth + 2 * kRowLeft, y + kRowGap)];
+  [_stack setFrameSize:NSMakeSize(NSWidth([_stack frame]), y + kRowGap)];
   [_scroll setDocumentView:_stack];
-  [_headingLabel setStringValue:@"What this report needs before it can be rendered."];
 }
 
-// Who the report is for: the language User!Language answers, and the one its
-// text is read in -- offered the languages that text is kept in, and saying
-// where it was found, so a report that reads no text of its own says so.
-- (CGFloat)addReaderRowsAtY:(CGFloat)y {
+- (CGFloat)placeReaderRowsAtY:(CGFloat)y {
   RDLDocument *document = _context.document;
   RDLStringTable *text = [document stringTable];
-  [_stack addSubview:[self label:@"Reader" at:NSMakeRect(kRowLeft, y, kRowWidth, 16) bold:YES]];
-  y += 20;
-  [_stack addSubview:[self label:@"Language" at:NSMakeRect(kRowLeft, y + 4, 80, 14) bold:NO]];
-  _languageBox = [[NSComboBox alloc] initWithFrame:NSMakeRect(kRowLeft + 84, y, 160, 24)];
-  [_languageBox setCompletes:YES];
+  y = RDLPlaceRow(_readerHeading, y, 20);
+  RDLPlaceRow(_languageLabel, y + 4, 0);
+  y = RDLPlaceRow(_languageBox, y, 28);
   [_languageBox addItemsWithObjectValues:text.localizations ?: @[]];
   [_languageBox setStringValue:document.previewLanguage ?: @""];
   [[_languageBox cell] setPlaceholderString:[NSString stringWithFormat:@"this Mac's (%@)", RDLHostLanguage()]];
-  [_stack addSubview:_languageBox];
-  y += 28;
-  NSString *where = text == nil
-                        ? @"No localized text: no Strings beside the report."
-                        : [NSString stringWithFormat:@"Text in %@ (the report's Strings dataset).",
-                                                     [text.localizations componentsJoinedByString:@", "]];
-  [_stack addSubview:[self label:where at:NSMakeRect(kRowLeft, y, kRowWidth, 14) bold:NO]];
-  return y + 20;
+  [_readerWhereLabel setStringValue:text == nil
+                                        ? @"No localized text: no Strings beside the report."
+                                        : [NSString stringWithFormat:@"Text in %@ (the report's Strings dataset).",
+                                                                     [text.localizations componentsJoinedByString:@", "]]];
+  return RDLPlaceRow(_readerWhereLabel, y, 20);
 }
 
-// One data source: what it is called and reads with, the file it reads, and a
-// button to pick one. A provider this kit cannot read is shown as the file has
-// it and left alone -- there is no document to choose for a SQL connection.
+// A provider this kit can't read (e.g. SQL) is shown as written and left alone.
 - (CGFloat)addRowForSource:(RDLDataSource *)source atY:(CGFloat)y {
-  RDLDataProviderKind kind = RDLDataProviderKindFromString(source.dataProvider);
-  NSDictionary *properties = RDLConnectionProperties(source.connectString);
-  NSString *inlineText = kind == RDLDataProviderKindUnspecified
-                             ? nil
-                             : properties[RDLInlineKeyForProviderKind(kind)];
-  NSString *document = kind == RDLDataProviderKindUnspecified
-                           ? nil
-                           : properties[RDLDocumentKeyForProviderKind(kind)];
-  NSString *what = [NSString stringWithFormat:@"%@  ·  %@", source.name ?: @"",
-                                              source.dataProvider ?: @"Unknown"];
-  [_stack addSubview:[self label:what at:NSMakeRect(kRowLeft, y, kRowWidth, 14) bold:NO]];
+  RDLDataProviderKind kind = source.providerKind;
+  NSString *inlineText = source.keptData;
+  NSString *document = source.documentPath;
+  NSTextField *what = [self rowFrom:_sourceTitlePrototype atY:y];
+  [what setStringValue:[NSString stringWithFormat:@"%@  ·  %@", source.name ?: @"", source.dataProvider ?: @"Unknown"]];
   y += 16;
 
-  // Which of the two it reads. A report worth testing keeps a few
-  // representative rows for checking the layout and names the real document as
-  // well; this is the say in which of them a render uses, and neither is lost
-  // by choosing the other.
-  NSPopUpButton *which = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(kRowLeft, y, 220, 22)
-                                                    pullsDown:NO];
-  if ([inlineText length]) {
-    [which addItemWithTitle:@"The data kept in the report"];
-    [[which lastItem] setTag:RDLDocumentSourceEmbedded];
-  }
-  [which addItemWithTitle:@"A file"];
-  [[which lastItem] setTag:RDLDocumentSourceFile];
-  RDLDocumentSource reads = RDLDocumentSourceOfProperties(properties, kind);
+  // A report may keep sample rows and name the real document; this picks which one renders.
+  NSInteger index = (NSInteger)[_documentFields count];
+  NSPopUpButton *which = [self rowFrom:_readsPopPrototype atY:y];
+  if ([inlineText length] == 0 && [which indexOfItemWithTag:RDLDocumentSourceEmbedded] >= 0)
+    [which removeItemAtIndex:[which indexOfItemWithTag:RDLDocumentSourceEmbedded]];
+  RDLDocumentSource reads = source.documentSource;
   if ([which indexOfItemWithTag:reads] >= 0)
     [which selectItemAtIndex:[which indexOfItemWithTag:reads]];
   [which setEnabled:kind != RDLDataProviderKindUnspecified && [which numberOfItems] > 1];
-  [which setTag:(NSInteger)[_documentFields count]];
-  [_stack addSubview:which];
+  [which setTag:index];
   [_readsPops addObject:which];
   y += 26;
 
-  NSTextField *field = [[NSTextField alloc] initWithFrame:NSMakeRect(kRowLeft, y, kRowWidth - 96, 22)];
+  NSTextField *field = [self rowFrom:_documentFieldPrototype atY:y];
   [field setStringValue:document ?: @""];
-  [field setDelegate:self];
-  [field setTag:(NSInteger)[_documentFields count]];
-  [[field cell] setPlaceholderString:[inlineText length] ? @"kept in the report"
-                                                         : @"no document yet"];
+  [field setTag:index];
+  if ([inlineText length])
+    [[field cell] setPlaceholderString:@"kept in the report"];
   [field setToolTip:source.connectString ?: @""];
-  NSButton *choose = [[NSButton alloc] initWithFrame:NSMakeRect(kRowLeft + kRowWidth - 88, y, 88, 22)];
-  [choose setTitle:@"Choose…"];
-  [choose setBezelStyle:NSRoundedBezelStyle];
-  [choose setFont:[NSFont systemFontOfSize:11]];
-  [choose setTarget:self];
-  [choose setAction:@selector(chooseDocument:)];
-  [choose setTag:(NSInteger)[_documentFields count]];
+  NSButton *choose = [self rowFrom:_chooseButtonPrototype atY:y];
+  [choose setTag:index];
   if (kind == RDLDataProviderKindUnspecified) {
-    // Nothing here can be given a file: it is a connection this kit does not
-    // read, kept as the file has it.
     [field setEditable:NO];
     [field setStringValue:source.connectString ?: @""];
     [choose setEnabled:NO];
   }
-  [_stack addSubview:field];
-  [_stack addSubview:choose];
   [_documentFields addObject:field];
   [_documentsAsFound addObject:document ?: @""];
   return y + 28;
 }
 
-// Which of the two the row says it reads: what was chosen, or the file when a
-// row offers no choice.
 - (RDLDocumentSource)sourceReadsAtIndex:(NSUInteger)index {
   if (index >= [_readsPops count])
     return RDLDocumentSourceUnspecified;
@@ -281,9 +225,6 @@ static const CGFloat kRowGap = 8;
   return [_documentFields copy] ?: @[];
 }
 
-// A value given may change what a later parameter accepts, and what is wrong
-// with one: the prompts are built again, and the rows below them move with
-// whatever height they come out.
 - (void)rebuildPrompts {
   CGFloat was = NSHeight([_prompts frame]);
   CGFloat now = [_prompts reload];
@@ -315,26 +256,12 @@ static const CGFloat kRowGap = 8;
   NSString *path = [[panel URL] path];
   if ([path length] == 0)
     return;
-  [_documentFields[(NSUInteger)which] setStringValue:[self pathForField:path]];
-  // A file chosen is a file to read: choosing one and then finding the render
-  // still on the data kept in the report is the kind of thing nobody reports
-  // as a bug, they just stop trusting the panel.
+  [_documentFields[(NSUInteger)which] setStringValue:[_context.document pathNamingDocument:path]];
   NSPopUpButton *reads = which < (NSInteger)[_readsPops count] ? _readsPops[(NSUInteger)which] : nil;
   if ([reads indexOfItemWithTag:RDLDocumentSourceFile] >= 0)
     [reads selectItemAtIndex:[reads indexOfItemWithTag:RDLDocumentSourceFile]];
 }
 
-// A document beside the report is named as it is, so a report and its data
-// move together; anything else keeps its full path.
-- (NSString *)pathForField:(NSString *)path {
-  NSString *beside = [[_context.document.fileURL path] stringByDeletingLastPathComponent];
-  if ([beside length] && [path hasPrefix:[beside stringByAppendingString:@"/"]])
-    return [path substringFromIndex:[beside length] + 1];
-  return path;
-}
-
-// Every value given goes, so the report's own defaults are worked out again
-// and the prompts show what a reader with no say would see.
 - (void)useReportDefaults:(id)sender {
   RDL_UNUSED(sender);
   [_context.document clearGivenParameterValues];
@@ -353,9 +280,7 @@ static const CGFloat kRowGap = 8;
   [NSApp stopModalWithCode:NSModalResponseCancel];
 }
 
-// Cancel: every value back as it was found. The report itself has not been
-// touched -- the documents are only written by -apply -- so this is all there
-// is to undo.
+// The report is only written by -apply, so restoring the values is all there is to undo.
 - (void)putValuesBack {
   RDLDocument *document = _context.document;
   [document clearGivenParameterValues];
@@ -372,28 +297,18 @@ static const CGFloat kRowGap = 8;
   [_context.editor beginGroup:@"Data Documents"];
   for (NSUInteger i = 0; i < [_sources count] && i < [_documentFields count]; i++) {
     RDLDataSource *source = _sources[i];
-    RDLDataProviderKind kind = RDLDataProviderKindFromString(source.dataProvider);
-    if (kind == RDLDataProviderKindUnspecified)
+    if (source.providerKind == RDLDataProviderKindUnspecified)
       continue;
     NSString *document = [[_documentFields[i] stringValue]
         stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    NSDictionary *asFound = RDLConnectionProperties(source.connectString);
     BOOL sameFile = [document isEqualToString:_documentsAsFound[i]];
-    BOOL sameSay = RDLDocumentSourceOfProperties(asFound, kind) == [self sourceReadsAtIndex:i];
+    BOOL sameSay = source.documentSource == [self sourceReadsAtIndex:i];
     if (sameFile && sameSay)
       continue;
-    // The file and the data kept in the report both stay: what changes is
-    // which of them this source reads, so a report can carry its test rows and
-    // still be run against the real document.
-    NSMutableDictionary *properties =
-        [RDLConnectionProperties(source.connectString) mutableCopy] ?: [NSMutableDictionary dictionary];
-    if ([document length])
-      properties[RDLDocumentKeyForProviderKind(kind)] = document;
-    else
-      [properties removeObjectForKey:RDLDocumentKeyForProviderKind(kind)];
-    NSDictionary *said = RDLPropertiesReading(properties, kind, [self sourceReadsAtIndex:i]);
+    // Both the file and the embedded rows are kept; only which one is read changes.
     [_context.editor setProvider:source.dataProvider
-                   connectString:RDLConnectionString(said)
+                   connectString:[source connectStringNamingDocument:document
+                                                             reading:[self sourceReadsAtIndex:i]]
                     ofDataSource:source];
     any = YES;
   }

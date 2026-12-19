@@ -6,7 +6,6 @@
 #import "RDLDataProvider.h"
 #import <objc/runtime.h>
 
-// Was a diagnostic of this rule reported, mentioning `needle`?
 static BOOL RDLSawDiagnostic(NSArray<RDLDiagnostic *> *ds, NSString *rule, NSString *needle) {
   for (RDLDiagnostic *d in ds) {
     if (![d.rule isEqualToString:rule])
@@ -17,15 +16,11 @@ static BOOL RDLSawDiagnostic(NSArray<RDLDiagnostic *> *ds, NSString *rule, NSStr
   return NO;
 }
 
-// Nothing, however an evaluation hands it back.
 static BOOL RDLIsNothingValue(id v) {
   return v == nil || v == [NSNull null];
 }
 
-// True or False, as NSNumber holds a Boolean. The library's own test: the
-// CFBoolean singletons are not a symbol GNUstep's Foundation exports (the
-// bundle failed to load with "undefined symbol: kCFBooleanTrue"), and
-// RDLNumberIsBoolean already answers this portably.
+// The CFBoolean singletons are not exported by GNUstep's Foundation.
 static BOOL RDLNumberIsBooleanValue(id v) {
   return RDLNumberIsBoolean(v);
 }
@@ -45,33 +40,29 @@ static RDLReport *RDLCheckableReport(void) {
   units.dataType = RDLFieldDataTypeLong;
   ds.fields = @[ amount, region, units ];
   [r.dataSets addObject:ds];
-  // A dataset reads from a source, and the checker now says so, so the fixture
-  // has one -- otherwise every expression checked here would come back with a
-  // complaint about the report rather than about the expression.
+  // Otherwise every check here would complain about the report rather than the expression.
   RDLAttachInlineSource(r, ds, @"Demo");
   RDLParameter *p = [[RDLParameter alloc] init];
   p.name = @"Year";
-  // Asked for, as a parameter a report is given a value for is.
   p.prompt = @"Year";
   p.dataType = RDLParameterDataTypeInteger;
   [r.parameters addObject:p];
   return r;
 }
 
-// Put one expression in a textbox inside a tablix bound to the dataset, so
-// fields and aggregates are in scope, and check it.
+// Inside a tablix bound to the dataset, so fields and aggregates are in scope.
 static NSArray<RDLDiagnostic *> *RDLCheckExpression(NSString *expr, BOOL insideRegion) {
   RDLReport *r = RDLCheckableReport();
   RDLTextbox *tb = [[RDLTextbox alloc] init];
   tb.name = @"T";
   tb.width = 2;
   tb.height = 0.3;
-  tb.value = expr;
+  tb.value = RDLV(expr);
   if (insideRegion) {
     RDLTablix *tab = [[RDLTablix alloc] init];
     tab.name = @"Tab";
     tab.dataSetName = @"Sales";
-    tab.columnSpecs = @[ @{@"width" : @2, @"header" : @"H", @"value" : expr} ];
+    tab.columnSpecs = @[ RDLTestColumn(2, @"H", expr, nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
     [tab rebuildTablix];
     RDLTablixCell *cell = [[tab.tablixBody.rows firstObject] cells][0];
     cell.item = tb;
@@ -83,20 +74,18 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpression(NSString *expr, BOOL insideR
 }
 
 
-// The same, in the body rather than a page header: the body is where RDL's
-// single-dataset default applies.
+// The body is where RDL's single-dataset default applies.
 static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBody(NSString *expr) {
   RDLReport *r = RDLCheckableReport();
   RDLTextbox *tb = [[RDLTextbox alloc] init];
   tb.name = @"T";
   tb.width = 2;
   tb.height = 0.3;
-  tb.value = expr;
+  tb.value = RDLV(expr);
   [r.body.items addObject:tb];
   return [RDLChecker checkReport:r];
 }
 
-// And with a second dataset, where there is no default to fall back on.
 static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSString *expr) {
   RDLReport *r = RDLCheckableReport();
   RDLDataSet *other = [[RDLDataSet alloc] init];
@@ -108,7 +97,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   tb.name = @"T";
   tb.width = 2;
   tb.height = 0.3;
-  tb.value = expr;
+  tb.value = RDLV(expr);
   [r.body.items addObject:tb];
   return [RDLChecker checkReport:r];
 }
@@ -117,25 +106,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
 @end
 @implementation RDLExpressionTests
 
-// GNUstep asserts that the shared application exists before anything touches a
-// font -- "The shared NSApplication instance must be created before methods
-// that need the backend may be called" -- and measuring text does. Cocoa is
-// laxer and does not mind.
-//
-// Per test rather than per class: +setUp is a later addition to XCTest and
-// GNUstep's implementation does not call it, which the font assertion proved
-// by surviving one. -setUp every implementation has, and -sharedApplication
-// is idempotent.
-// VB.NET's arithmetic, which is what SSRS hosts. Each of these produced a
-// different number here, and a report full of them is wrong in a way nobody
-// can see by reading it.
-// A nested aggregate takes the inner aggregate once per instance of the
-// inner scope and aggregates those. Taking it once per row over the outer
-// scope's rows made Sum(Max(B)) over 1, 2, 3 come out as 9.
-// A field's value is the column its DataField names. Rows were read by the
-// field's Name instead, so a field called Amount over a column called AMT --
-// the ordinary case in a report written against someone else's data -- read
-// nothing at all, and nothing said so.
 - (void)testAFieldReadsTheColumnItsDataFieldNames {
   RDLReport *r = RDLSalesWithRenamedColumns();
   RDLDataSet *ds = [r dataSetNamed:@"Sales"];
@@ -148,22 +118,15 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   scope.report = r;
   scope.dataSet = ds;
   [self expectNumber:@"=Sum(Fields!Amount.Value)" scope:scope equals:205];
-  // Field names match without regard to case, and still find the column.
   [self expectNumber:@"=Sum(Fields!amount.Value)" scope:scope equals:205];
   scope.row = ds.rows[2];
   [self expectText:@"=Fields!Region.Value" scope:scope equals:@"South"];
-  // A column no field declares is still reachable by its own name.
   [self expectText:@"=Fields!Rep.Value" scope:scope equals:@"Cy"];
-  // And binding read each field's type off its own column.
   if ([ds fieldNamed:@"Amount"].dataType != RDLFieldDataTypeInteger)
     XCTFail(@"%@", @"Amount's type should be inferred from the AMT column");
 }
 
-// Something that reads another dataset reads that dataset's columns through
-// that dataset's fields. The column names here are deliberately not case
-// variants of the field names -- RGN, GOAL_AMT -- because row keys match
-// without regard to case, and a mapping through the wrong dataset could
-// otherwise find the column by accident.
+// Column names deliberately not case variants of the field names: row keys match without regard to case.
 - (void)testAnotherDatasetIsReadThroughItsOwnFields {
   RDLReport *r = RDLSalesWithRenamedColumns();
   RDLDataSet *sales = [r dataSetNamed:@"Sales"];
@@ -184,15 +147,11 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   scope.report = r;
   scope.dataSet = sales;
   scope.row = sales.rows[2];  // South
-  // An aggregate over the other dataset.
   [self expectNumber:@"=Sum(Fields!Target.Value, \"Targets\")" scope:scope equals:290];
-  // A Lookup: the source key is this row's Region (TERRITORY), the match and the
-  // result are the other dataset's Region (RGN) and Target (GOAL_AMT).
   [self expectNumber:
             @"=Lookup(Fields!Region.Value, Fields!Region.Value, Fields!Target.Value, \"Targets\")"
                scope:scope
               equals:90];
-  // And the scope is put back: this row's own fields still read this dataset.
   [self expectText:@"=Fields!Region.Value" scope:scope equals:@"South"];
 }
 
@@ -209,14 +168,12 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   [self expectNumber:@"=Avg(Sum(Fields!Amount.Value, \"JobsByFinish_Finish\"))"
                scope:scope
               equals:1156];
-  // No inner scope: every row is its own instance, so Max of one row is that
-  // row, and the outer Sum is the plain total.
+  // No inner scope: every row is its own instance, so the outer Sum is the plain total.
   [self expectNumber:@"=Sum(Max(Fields!Amount.Value))" scope:scope equals:3468];
 }
 
 - (void)testVBArithmeticAgrees {
   RDLEvalScope *s = [[RDLEvalScope alloc] init];
-  // ^ binds tighter than unary minus and associates to the left.
   [self expectNumber:@"=-2^2" scope:s equals:-4];
   [self expectNumber:@"=2^3^2" scope:s equals:64];
   [self expectNumber:@"=2^-2" scope:s equals:0.25];
@@ -225,20 +182,15 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   [self expectNumber:@"=Round(2.5)" scope:s equals:2];
   [self expectNumber:@"=Round(3.5)" scope:s equals:4];
   [self expectNumber:@"=Round(-2.5)" scope:s equals:-2];
-  // With digits, on a half that a double represents exactly -- 2.675 is not
-  // one of those, and .NET's own answer for it depends on the representation.
+  // 2.675 is not exact as a double, and .NET's own answer for it depends on the representation.
   [self expectNumber:@"=Round(0.125, 2)" scope:s equals:0.12];
   [self expectNumber:@"=Round(0.375, 2)" scope:s equals:0.38];
-  // CInt rounds, Int goes down, Fix goes toward zero.
   [self expectNumber:@"=CInt(2.7)" scope:s equals:3];
   [self expectNumber:@"=CInt(2.5)" scope:s equals:2];
   [self expectNumber:@"=Int(-2.7)" scope:s equals:-3];
   [self expectNumber:@"=Fix(-2.7)" scope:s equals:-2];
 }
 
-// Two dates compare as dates. They used to be compared as their formatted
-// text, so a September date sorted after a November one and every
-// IIf(start < end, ...) in a report was a coin toss.
 - (void)testDatesCompareAsDates {
   RDLEvalScope *s = [[RDLEvalScope alloc] init];
   [self expectText:@"=CDate(\"2020-09-13\") < CDate(\"2023-11-14\")" scope:s equals:@"True"];
@@ -246,7 +198,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   [self expectText:@"=CDate(\"2020-09-13\") = CDate(\"2020-09-13\")" scope:s equals:@"True"];
   [self expectText:@"=CDate(\"2020-01-02\") >= CDate(\"2020-01-01\")" scope:s equals:@"True"];
 
-  // And Min/Max over a date field give back dates, not milliseconds.
   RDLReport *r = [RDLReport emptyReportNamed:@"Dates"];
   RDLDataSet *ds = [[RDLDataSet alloc] init];
   ds.name = @"D";
@@ -265,7 +216,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     XCTFail(@"%@", @"and it should be the earliest one");
 }
 
-// Parameters!P.Label is the name the chosen value goes under, not the prompt.
 - (void)testParameterLabelComesFromTheChosenValue {
   RDLReport *r = [RDLReport emptyReportNamed:@"Params"];
   RDLParameter *p = [[RDLParameter alloc] init];
@@ -285,14 +235,12 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   if (![[label description] isEqualToString:@"South"])
     XCTFail(@"%@", [NSString stringWithFormat:@"Label should be South, not %@", label]);
 
-  // A value with no label of its own reports itself.
   scope.paramValues = @{ @"Region" : @"E" };
   label = [RDLExpression evaluate:@"=Parameters!Region.Label" scope:scope];
   if (![[label description] isEqualToString:@"E"])
     XCTFail(@"%@", [NSString stringWithFormat:@"an unlabelled value reports itself, not %@",
                                               label]);
 
-  // And the label survives a round trip through the file.
   NSString *xml = [RDLWriter XMLStringFromReport:r];
   if ([xml rangeOfString:@"<Label>North</Label>"].location == NSNotFound)
     XCTFail(@"%@", @"the writer should emit ParameterValue/Label");
@@ -522,7 +470,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   if ([RDLExpr isExpressionSource:@"plain text"])
     XCTFail(@"%@", @"plain text reported as an expression");
 
-  // and it still evaluates
   RDLEvalScope *scope = [[RDLEvalScope alloc] init];
   scope.row = @{ @"Qty" : @4 };
   RDLExpr *e = [RDLExpr expressionWithSource:@"=Fields!Qty.Value * 2"];
@@ -530,13 +477,11 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     XCTFail(@"%@", [NSString stringWithFormat:@"evaluate → %@", [e evaluateTextInScope:scope]]);
 }
 
-// A complaint about something drawn names it, so what shows the report can
-// show what the complaint is about.
 - (void)testDiagnosticsNameTheItemTheyAreAbout {
   RDLReport *r = RDLCheckableReport();
   RDLTextbox *box = [[RDLTextbox alloc] init];
   box.name = @"Total";
-  box.value = @"=Fields!Nope.Value";
+  box.value = RDLV(@"=Fields!Nope.Value");
   box.width = 2;
   box.height = 0.3;
   [r.body.items addObject:box];
@@ -546,7 +491,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
       found = d;
   if (![found.itemName isEqualToString:@"Total"])
     XCTFail(@"the complaint should name the text box, names %@ at %@", found.itemName, found.path);
-  // What is not about anything drawn names nothing.
   RDLParameter *p = [[RDLParameter alloc] init];
   p.name = @"Year2";
   p.prompt = @"Year";
@@ -558,8 +502,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
       XCTFail(@"a parameter's complaint should name no item, names %@", d.itemName);
 }
 
-// One expression checked where it would be written -- against a dataset
-// named, or the report's only one -- as an editor asks while it is typed.
 - (void)testOneExpressionIsChecked {
   RDLReport *r = RDLCheckableReport();
   NSArray<RDLDiagnostic *> *(^check)(NSString *, NSString *) = ^(NSString *source, NSString *dataSet) {
@@ -569,7 +511,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     XCTFail(@"a sound expression should pass, reports %@", check(@"=Fields!Amount.Value", @"Sales"));
   if (!RDLSawDiagnostic(check(@"=Fields!Nope.Value", @"Sales"), @"unknown-field", @"Nope"))
     XCTFail(@"%@", @"a field the named dataset lacks should be reported");
-  // The report's only dataset is the one read when none is named.
   if ([check(@"=Sum(Fields!Units.Value)", nil) count])
     XCTFail(@"%@", @"the only dataset should be read when none is named");
   if (!RDLSawDiagnostic(check(@"=Frobnicate(1)", nil), @"unknown-function", @"Frobnicate"))
@@ -582,14 +523,11 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
 
 - (void)testChecker {
 
-  // A field the dataset does not have.
   if (!RDLSawDiagnostic(RDLCheckExpression(@"=Fields!Nope.Value", YES), @"unknown-field", @"Nope"))
     XCTFail(@"%@", @"a field the dataset lacks should be reported");
-  // ... and one it does have should not be.
   if (RDLSawDiagnostic(RDLCheckExpression(@"=Fields!Amount.Value", YES), @"unknown-field", nil))
     XCTFail(@"%@", @"a field the dataset has should not be reported");
 
-  // Parameters and globals.
   if (!RDLSawDiagnostic(RDLCheckExpression(@"=Parameters!Nope.Value", YES), @"unknown-parameter",
                          @"Nope"))
     XCTFail(@"%@", @"an undeclared parameter should be reported");
@@ -601,7 +539,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   if (RDLSawDiagnostic(RDLCheckExpression(@"=Globals!PageNumber", YES), @"unknown-global", nil))
     XCTFail(@"%@", @"PageNumber is a real global");
 
-  // Functions: name and argument count.
   if (!RDLSawDiagnostic(RDLCheckExpression(@"=Frobnicate(1)", YES), @"unknown-function",
                          @"Frobnicate"))
     XCTFail(@"%@", @"a function that does not exist should be reported");
@@ -609,19 +546,14 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     XCTFail(@"%@", @"IIf with two arguments should be reported");
   if (RDLSawDiagnostic(RDLCheckExpression(@"=IIf(1 > 0, \"a\", \"b\")", YES), @"arity", nil))
     XCTFail(@"%@", @"IIf with three arguments is correct");
-  // RowNumber is implemented now, so it must not be reported at all.
   if ([RDLCheckExpression(@"=RowNumber(\"Sales\")", YES) count] != 0)
     XCTFail(@"%@", @"RowNumber is implemented and should not be reported");
-  // InScope, Level and Union are implemented now too.
   for (NSString *expr in @[ @"=InScope(\"Sales\")", @"=Level()", @"=Level(\"Sales\")",
                             @"=Union(LookupSet(1, 1, 1, \"Sales\"), LookupSet(2, 2, 2, \"Sales\"))" ])
     if ([RDLCheckExpression(expr, YES) count] != 0)
       XCTFail(@"%@", [NSString stringWithFormat:@"%@ should check clean", expr]);
 
-  // Scope: aggregates and fields need a dataset, unless one is named -- or the
-  // report has exactly one and the expression is in the body, which is the
-  // default RDL gives. A page header gets no such default: it is rendered per
-  // page rather than per row, so a field there has nothing to read.
+  // A page header is rendered per page rather than per row, so it gets no single-dataset default.
   if (!RDLSawDiagnostic(RDLCheckExpression(@"=Sum(Fields!Amount.Value)", NO), @"scope", @"Sum"))
     XCTFail(@"%@", @"an aggregate in a page header has nothing to summarise");
   if ([RDLCheckExpressionInBody(@"=Sum(Fields!Amount.Value)") count] != 0)
@@ -636,19 +568,15 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
                         @"unknown-field", nil))
     XCTFail(@"%@", @"the named scope should resolve the fields inside it too");
 
-  // Types, from the report's own TypeName declarations.
   if (!RDLSawDiagnostic(RDLCheckExpression(@"=Fields!Region.Value * 2", YES), @"type", nil))
     XCTFail(@"%@", @"multiplying text should be reported");
   if (RDLSawDiagnostic(RDLCheckExpression(@"=Fields!Amount.Value * 2", YES), @"type", nil))
     XCTFail(@"%@", @"multiplying a number should not be reported");
-  // "+" is also concatenation in VB, so it must not be complained about.
+  // "+" is also concatenation in VB.
   if (RDLSawDiagnostic(RDLCheckExpression(@"=Fields!Region.Value + \"x\"", YES), @"type", nil))
     XCTFail(@"%@", @"+ on text is concatenation, not an error");
 
-  // Truncation: the parser keeps what it understood, and that has to be said
-  // rather than producing a confident complaint about the fragment.
-  // `%` is a real operator now, and a three-part dotted name is a custom
-  // assembly's member, so truncation needs a character the lexer does not know.
+  // Needs a character the lexer does not know: `%` and three-part dotted names are valid.
   NSArray *partial =
       RDLCheckExpression(@"=IIf(Fields!Amount.Value § 2, \"a\", \"b\")", YES);
   if (!RDLSawDiagnostic(partial, @"syntax", @"partly understood"))
@@ -656,8 +584,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   if (RDLSawDiagnostic(partial, @"arity", nil))
     XCTFail(@"%@", @"a truncated expression should not also be blamed for its argument count");
 
-  // `%` means Mod. Reports write it, and dropping the character silently
-  // turned `a % 2 = 0` into `a 2 = 0`.
+  // Dropping the character once turned `a % 2 = 0` into `a 2 = 0`.
   if ([RDLCheckExpression(@"=IIf(Fields!Amount.Value % 2 = 0, \"a\", \"b\")", YES) count] != 0)
     XCTFail(@"%@", @"% should parse as Mod");
   RDLEvalScope *modScope = [[RDLEvalScope alloc] init];
@@ -666,7 +593,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   if ([[RDLExpression evaluate:@"=7 Mod 3" scope:modScope] doubleValue] != 1)
     XCTFail(@"%@", @"7 Mod 3 should still be 1");
 
-  // The scope chain: InScope asks whether a name is in it, Level where.
   {
     RDLEvalScope *sc = [[RDLEvalScope alloc] init];
     sc.report = RDLCheckableReport();
@@ -681,7 +607,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
       XCTFail(@"%@", @"the dataset is level 0");
     if ([[RDLExpression evaluate:@"=Level(\"Nope\")" scope:sc] integerValue] != -1)
       XCTFail(@"%@", @"a scope we are not in is level -1");
-    // Union: both sets, in order, without repeats.
     RDLDataSet *ds = [[RDLDataSet alloc] init];
     ds.name = @"Cities";
     [ds setFieldNames:@[ @"City" ]];
@@ -699,8 +624,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
       XCTFail(@"%@", [NSString stringWithFormat:@"Union should drop the repeat: %@", merged]);
   }
 
-  // The chain has to be built by the layout engine, not just readable when
-  // set by hand -- that plumbing is the part that can quietly go missing.
+  // The layout engine's plumbing is the part that can quietly go missing.
   {
     RDLReport *r = [RDLReport emptyReportNamed:@"Scopes"];
     RDLDataSet *ds = [[RDLDataSet alloc] init];
@@ -715,9 +639,9 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     tab.width = 6;
     tab.rowGroups = @[ @"Region", @"City" ];
     tab.columnSpecs = @[
-      @{@"width" : @2, @"header" : @"Row", @"value" : @"=RowNumber(\"Sales\")"},
-      @{@"width" : @2, @"header" : @"In", @"value" : @"=InScope(\"T_Region\")"},
-      @{@"width" : @2, @"header" : @"Lvl", @"value" : @"=Level()"}
+      RDLTestColumn(2, @"Row", @"=RowNumber(\"Sales\")", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+      RDLTestColumn(2, @"In", @"=InScope(\"T_Region\")", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+      RDLTestColumn(2, @"Lvl", @"=Level()", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil)
     ];
     [tab rebuildTablix];
     [r.body.items addObject:tab];
@@ -737,8 +661,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
       XCTFail(@"%@", @"RowNumber should be set by the layout engine");
   }
 
-  // Rows may be KVC objects rather than dictionaries, so a host application
-  // can hand over the model objects it already has.
+  // So a host can hand over the model objects it already has.
   {
     RDLReport *r = RDLCheckableReport();
     RDLDataSet *ds = r.dataSets.firstObject;
@@ -752,16 +675,13 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     sc.groupRows = ds.rows;
     if ([[RDLExpression evaluate:@"=Fields!timeIntervalSince1970.Value" scope:sc] doubleValue] != 1000)
       XCTFail(@"%@", @"a KVC object should serve as a row");
-    // A field the object does not have reads as empty rather than raising.
     if ([[RDLExpression evaluateText:@"=Fields!Nope.Value" scope:sc] length] != 0)
       XCTFail(@"%@", @"a missing key on a KVC row should be empty, not an exception");
     if (RDLRowValue(@{@"Amount" : @5}, @"amount") == nil)
       XCTFail(@"%@", @"dictionary keys should still match without regard to case");
   }
 
-  // Field access memoises how the last row's class spelled the key, which is
-  // what takes the resolution out of the per-row loop. It must not go wrong
-  // when the rows are not all alike.
+  // Field access memoises how the last row's class spelled the key.
   {
     RDLReport *r = RDLCheckableReport();
     RDLDataSet *ds = r.dataSets.firstObject;
@@ -771,7 +691,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     sc.dataSet = ds;
     RDLExpr *e = [RDLExpr expressionWithSource:@"=Fields!Amount.Value"];
 
-    // The same field spelled differently from row to row.
     NSArray *mixed = @[ @{@"Amount" : @1}, @{@"amount" : @2}, @{@"AMOUNT" : @3},
                         @{@"Amount" : @4} ];
     NSMutableArray *got = [NSMutableArray array];
@@ -784,7 +703,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     if (![got isEqualToArray:want])
       XCTFail(@"%@", [NSString stringWithFormat:@"mixed key casing → %@", got]);
 
-    // And switching between a dictionary and a KVC object mid-run.
     sc.row = [NSDate dateWithTimeIntervalSince1970:7];
     RDLExpr *interval = [RDLExpr expressionWithSource:@"=Fields!timeIntervalSince1970.Value"];
     if ([[interval evaluateInScope:sc] doubleValue] != 7)
@@ -793,8 +711,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     if ([[interval evaluateInScope:sc] doubleValue] != 9)
       XCTFail(@"%@", @"a dictionary row should work after a KVC object");
 
-    // A row missing the field entirely is empty, and does not poison the memo
-    // for the rows that do have it.
     sc.row = @{@"Other" : @1};
     if ([[e evaluateTextInScope:sc] length] != 0)
       XCTFail(@"%@", @"a row without the field should be empty");
@@ -803,41 +719,36 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
       XCTFail(@"%@", @"a missing field on one row should not break the next");
   }
 
-  // A custom Code function is the report's own; nothing to resolve, and the
-  // arguments around it must still be counted correctly.
   NSArray *custom = RDLCheckExpression(@"=IIf(Code.Ok(Fields!Amount.Value), \"a\", \"b\")", YES);
   if (RDLSawDiagnostic(custom, @"unknown-function", nil) ||
       RDLSawDiagnostic(custom, @"arity", nil) || RDLSawDiagnostic(custom, @"syntax", nil))
     XCTFail(@"%@", @"Code.Fn(...) should parse and be left alone");
 
-  // An unknown dataset on a region.
   {
     RDLReport *r = RDLCheckableReport();
     RDLTablix *tab = [[RDLTablix alloc] init];
     tab.name = @"Tab";
     tab.dataSetName = @"Nope";
-    tab.columnSpecs = @[ @{@"width" : @2, @"header" : @"H", @"value" : @"=1"} ];
+    tab.columnSpecs = @[ RDLTestColumn(2, @"H", @"=1", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
     [tab rebuildTablix];
     [r.body.items addObject:tab];
     if (!RDLSawDiagnostic([RDLChecker checkReport:r], @"unknown-dataset", @"Nope"))
       XCTFail(@"%@", @"a region bound to a dataset that does not exist should be reported");
   }
 
-  // A clean report has nothing to say about it.
   {
     RDLReport *r = RDLCheckableReport();
     RDLTextbox *tb = [[RDLTextbox alloc] init];
     tb.name = @"T";
     tb.width = 2;
     tb.height = 0.3;
-    tb.value = @"=Globals!PageNumber";
+    tb.value = RDLV(@"=Globals!PageNumber");
     [r.pageHeader.items addObject:tb];
     if ([[RDLChecker checkReport:r] count] != 0)
       XCTFail(@"%@", [NSString stringWithFormat:@"a clean report reported %lu problems",
                                                  (unsigned long)[[RDLChecker checkReport:r] count]]);
   }
 
-  // The data contract describes what a caller has to supply.
   NSDictionary *contract = [RDLDataContract contractForReport:RDLCheckableReport()];
   NSArray *sets = contract[@"dataSets"];
   if ([sets count] != 1 || ![sets[0][@"name"] isEqualToString:@"Sales"]) {
@@ -852,7 +763,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
              ![fields[2][@"objcType"] isEqualToString:@"long long"])
       XCTFail(@"%@", [NSString stringWithFormat:@"contract field types → %@ / %@",
                                                  fields[0][@"objcClass"], fields[1][@"objcClass"]]);
-    // The RDL declaration is kept alongside, for reference.
     else if (![fields[0][@"rdlType"] isEqualToString:@"Float"])
       XCTFail(@"%@", @"the contract should still record what RDL called it");
   }
@@ -864,8 +774,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   if ([json rangeOfString:@"\"Sales\""].location == NSNotFound)
     XCTFail(@"%@", @"the JSON contract should be serialisable");
 
-  // Field types have to survive a round trip, or the contract is empty for
-  // any report that was opened and saved.
+  // Otherwise the contract is empty for any report that was opened and saved.
   {
     RDLReport *r = RDLCheckableReport();
     NSError *err = nil;
@@ -880,11 +789,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   }
 }
 
-// The cultures kept per thread keep the machine's own locale apart from a
-// plain one of the same identifier: the machine's carries what System
-// Settings overrides -- a comma for a decimal point -- and whichever was asked
-// for first used to be handed out for both. GNUstep hands out the one locale
-// for both, without overrides, and then one culture is right.
+// The machine's locale carries System Settings overrides; GNUstep hands out one locale for both.
 - (void)testTheMachinesCultureIsKeptApartFromItsNamesake {
   NSLocale *machine = [NSLocale currentLocale];
   NSLocale *plain = [NSLocale localeWithLocaleIdentifier:[machine localeIdentifier]];
@@ -910,9 +815,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   [[[NSThread currentThread] threadDictionary] removeObjectForKey:store];
 }
 
-// A date read in a POSIX pattern is read in the time zone that is default
-// when it is read, though the formatter that reads it is made once and kept.
-// No caller is handed the formatter, so none can change it for the next.
+// The formatter is made once and kept, so the zone must be read at parse time.
 - (void)testADateInAPOSIXPatternIsReadInTheDefaultZone {
   NSTimeZone *was = [NSTimeZone defaultTimeZone];
   [NSTimeZone setDefaultTimeZone:[NSTimeZone timeZoneWithName:@"UTC"]];
@@ -932,11 +835,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     XCTFail(@"%@", [NSString stringWithFormat:@"text that is no date reads as nothing, not %@", none]);
 }
 
-// What is kept per thread -- expressions' trees, dates read from text -- is
-// kept in a store of kRDLKeptPerThread that lets the least used go, and what
-// it let go is worked out again: more texts than it keeps all read right, and
-// so do the first of them after the rest. A dictionary used to be thrown away
-// whole at that many.
 - (void)testWhatIsKeptPerThreadIsBoundedAndStillRight {
   NSUInteger many = kRDLKeptPerThread + 100;
   RDLEvalScope *scope = [[RDLEvalScope alloc] init];
@@ -971,10 +869,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   }
 }
 
-// Language, at the level a value is formatted. What a culture's numbers look
-// like is the platform's business -- this checks that the culture reaches the
-// formatter at all, and that the two ends of the property (the report's and
-// User!Language) are told apart.
+// What a culture's numbers look like is the platform's business; this checks the culture reaches the formatter.
 - (void)testFormattingFollowsTheCulture {
   NSString *dollars = [RDLExpression formatValue:@1234.5 format:@"C" language:@"en-US"];
   NSString *euros = [RDLExpression formatValue:@1234.5 format:@"C" language:@"de-DE"];
@@ -982,23 +877,19 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
       [euros rangeOfString:@"1"].location == NSNotFound)
     XCTFail(@"%@", [NSString stringWithFormat:@"C → %@ / %@", dollars, euros]);
   if ([dollars isEqualToString:euros]) {
-    // Not a failure of ours: a platform whose formatter does not separate
-    // these cultures formats both the same way, and everything below still
-    // has to hold.
+    // Not a failure of ours: everything below still has to hold.
     NSLog(@"this platform's NSNumberFormatter does not distinguish en-US from de-DE");
   } else if ([dollars rangeOfString:@"$"].location == NSNotFound) {
     XCTFail(@"%@", [NSString stringWithFormat:@"en-US currency → %@", dollars]);
   }
 
-  // An unknown code is not silently English: the checker is what says so, and
-  // it needs a definite answer.
+  // The checker needs a definite answer for an unknown code.
   if (!RDLLanguageIsKnown(@"de-DE") || !RDLLanguageIsKnown(@"en-US") ||
       !RDLLanguageIsKnown(@"") || !RDLLanguageIsKnown(@"de"))
     XCTFail(@"%@", @"these are all cultures");
   if (RDLLanguageIsKnown(@"klingon-KL"))
     XCTFail(@"%@", @"an invented culture should not pass for one");
 
-  // The two ends of it: what the report formats in, and who is reading.
   RDLEvalScope *scope = [[RDLEvalScope alloc] init];
   scope.language = @"de-DE";
   scope.userLanguage = @"fr-FR";
@@ -1008,16 +899,13 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   if (![viaFormat isEqualToString:[RDLExpression formatValue:@1234.5 format:@"C" language:@"de-DE"]])
     XCTFail(@"%@", [NSString stringWithFormat:@"Format() ignored the scope's culture: %@", viaFormat]);
 
-  // And with nothing set, User!Language is this machine, which is the fallback
-  // RDL describes for a report that names no Language.
+  // The fallback RDL describes for a report that names no Language.
   RDLEvalScope *bare = [[RDLEvalScope alloc] init];
   if (![[RDLExpression evaluateText:@"=User!Language" scope:bare] isEqualToString:RDLHostLanguage()])
     XCTFail(@"%@", @"with nothing set, the reader's culture is the machine's");
 }
 
 
-// A run's style can be an expression, and the checker reads it like any other:
-// a field that is not in the dataset is caught there too.
 - (void)testRunStyleExpressionsAreChecked {
   RDLReport *r = RDLCheckableReport();
   RDLTextbox *tb = [[RDLTextbox alloc] init];
@@ -1028,7 +916,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   para.style = [[RDLStyle alloc] init];
   para.style.expressions.textAlign = [RDLExpr expressionWithSource:@"=Fields!Alignless.Value"];
   RDLTextRun *textRun = [[RDLTextRun alloc] init];
-  textRun.value = @"Total";
+  textRun.value = RDLV(@"Total");
   textRun.style = [[RDLStyle alloc] init];
   textRun.style.expressions.color =
       [RDLExpr expressionWithSource:@"=IIf(Fields!Nope.Value < 0, \"Red\", \"Black\")"];
@@ -1043,7 +931,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
 }
 
 
-// A run's Label, ToolTip and link are expressions like any other.
 - (void)testRunLabelsToolTipsAndLinksAreChecked {
   RDLReport *r = RDLCheckableReport();
   RDLTextbox *tb = [[RDLTextbox alloc] init];
@@ -1052,7 +939,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   tb.height = 0.3;
   RDLParagraph *para = [[RDLParagraph alloc] init];
   RDLTextRun *textRun = [[RDLTextRun alloc] init];
-  textRun.value = @"Total";
+  textRun.value = RDLV(@"Total");
   textRun.label = [RDLValue valueWithSource:@"=Fields!NoLabel.Value"];
   textRun.toolTip = [RDLValue valueWithSource:@"=Fields!NoTip.Value"];
   textRun.hyperlink = [RDLValue valueWithSource:@"=Fields!NoLink.Value"];
@@ -1066,11 +953,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
 }
 
 
-// The .NET members SSRS makes available to every expression: a value's own --
-// a string's Length and Substring, a date's Year and AddDays, ToString in a
-// format -- and the shared ones in Math, Convert and String, and the Visual
-// Basic runtime's Financial module. None was evaluated: a dot after a value
-// ended the expression, and Math.Sqrt(16) was an empty string.
 - (void)testDotNetMembersAreEvaluated {
   RDLEvalScope *scope = [[RDLEvalScope alloc] init];
   scope.language = @"en-US";
@@ -1089,9 +971,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   [self expectText:@"=\"7\".PadLeft(3, \"0\")" scope:scope equals:@"007"];
   [self expectNumber:@"=Fields!When.Value.Year" scope:scope equals:2024];
   [self expectNumber:@"=Fields!When.Value.AddDays(2).Month" scope:scope equals:3];
-  // Across a change of offset the time on the clock holds, as .NET's does:
-  // noon on 9 March 2024 in New York plus a day is noon on the 10th, the day its
-  // clocks went forward, not one o'clock.
+  // As .NET: across a change of offset the clock time holds (noon 9 March 2024 in New York + 1 day is noon).
   NSTimeZone *savedZone = [NSTimeZone defaultTimeZone];
   [NSTimeZone setDefaultTimeZone:[NSTimeZone timeZoneWithName:@"America/New_York"]];
   NSDateComponents *noon = [[NSDateComponents alloc] init];
@@ -1120,9 +1000,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   [self expectNumber:@"=Microsoft.VisualBasic.Financial.PV(0.08 / 12, 240, 500, 0, 0)"
                scope:scope
               equals:-500 * (1 - pow(1 + r, -240)) / r];
-  // A loan of 8000 at 10% over three years: the interest in the third payment,
-  // worked out by paying it down, and that interest and the principal together
-  // make the payment. A rate found by Rate gives back the loan it was found for.
+  // A loan of 8000 at 10% over three years.
   double payment = 8000 * 0.1 / (1 - pow(1.1, -3));
   double owedAfterTwo = (8000 * 1.1 - payment) * 1.1 - payment;
   [self expectNumber:@"=Financial.IPmt(.1, 3, 3, 8000)" scope:scope equals:-owedAfterTwo * 0.1];
@@ -1135,11 +1013,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
       XCTFail(@"%@", [NSString stringWithFormat:@"%@ should be understood to its end", source]);
 }
 
-// Half an expression is not an expression. The parser keeps what it
-// understood, because that is what the kit has always evaluated, but it now
-// says that something is missing rather than reporting the whole of "=1 +" as
-// understood -- so the checker, the expression editor and the filter panel all
-// refuse it.
+// The parser keeps what it understood, but must say something is missing.
 - (void)testAnUnfinishedExpressionIsNotComplete {
   NSArray<NSString *> *unfinished = @[
     @"=1 +",                       // nothing to add
@@ -1156,14 +1030,12 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
               (long)expr.completeness);
   }
 
-  // Text left over is the other way an expression is not whole, and it is
-  // reported as its own kind, because there is something to point at.
+  // Reported as its own kind, because there is something to point at.
   RDLExpr *leftovers = [RDLExpr expressionWithSource:@"=1 2"];
   if ([leftovers parsedCompletely] || leftovers.completeness != RDLExprCompletenessLeftovers)
     XCTFail(@"text after the expression should read as leftovers, not %ld",
             (long)leftovers.completeness);
 
-  // What is whole stays whole.
   for (NSString *source in @[ @"=1 + 2", @"=Sum(Fields!Amount.Value)", @"=IIf(1 = 1, \"a\", \"b\")",
                               @"=(1 + 2) * 3", @"=Not True", @"=-2 ^ 2" ]) {
     RDLExpr *expr = [RDLExpr expressionWithSource:source];
@@ -1171,15 +1043,12 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
       XCTFail(@"%@ is a whole expression, read as %ld", source, (long)expr.completeness);
   }
 
-  // And the checker says so, in the words that fit which way it is unfinished.
   if (!RDLSawDiagnostic(RDLCheckExpression(@"=1 +", YES), @"syntax", @"not finished"))
     XCTFail(@"%@", @"an expression that ends after an operator should be reported");
   if (!RDLSawDiagnostic(RDLCheckExpression(@"=1 2", YES), @"syntax", @"partly understood"))
     XCTFail(@"%@", @"an expression with text left over should be reported as before");
 
-  // The reason worth naming: a single quote begins a comment in Visual Basic,
-  // so an expression that meant it as text ends at the quote -- which is what
-  // SSRS does with it, and what several reports written for other tools do.
+  // A single quote begins a comment in VB, so the expression ends there, as in SSRS.
   RDLExpr *quoted = [RDLExpr expressionWithSource:@"=Globals!PageNumber + ' of ' + Globals!TotalPages"];
   if ([quoted parsedCompletely])
     XCTFail(@"%@", @"a single quote comments out the rest, so that expression is not finished");
@@ -1188,9 +1057,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     XCTFail(@"%@", @"the checker should say which quote ended the expression");
 }
 
-// A member no value has, or a shared one Math, Convert, String or Financial
-// does not have, is an error, and a known one given the wrong number of
-// arguments is too. Members were never checked at all.
 - (void)testDotNetMembersAreChecked {
   if (!RDLSawDiagnostic(RDLCheckExpression(@"=Fields!Region.Value.Frobnicate()", YES), @"unknown-member", @"Frobnicate"))
     XCTFail(@"%@", @"a member no value has should be reported");
@@ -1211,13 +1077,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
 }
 
 
-// A report's Code runs, in the subset of Visual Basic report helper functions
-// are written in. Code.Grade(...) used to be an empty string.
-// The lexer the Code element uses is the expression lexer, told to keep what
-// Visual Basic is written in: lines. A statement ends where its line does, so a
-// break is a token; a line ending in " _" joins the next, and REM comments out
-// the rest of one. Every token says which line it came from, which is what a
-// problem in a report's code is reported against.
+// A statement ends where its line does; " _" joins the next and REM comments out the rest.
 - (void)testTheCodeLexerKeepsVisualBasicsLines {
   NSArray<RDLExprToken *> *toks = [RDLExpr codeTokensForSource:
       @"Dim a As Integer ' first\n"
@@ -1232,23 +1092,17 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
                           : [NSString stringWithFormat:@"%@@%lu", t.text, (unsigned long)t.line]];
   NSString *got = [shape componentsJoinedByString:@" "];
 
-  // The comment and the REM line leave nothing behind; the continuation joins
-  // lines 3 and 4 into one statement, so there is no break between them.
+  // The continuation joins lines 3 and 4 into one statement.
   NSString *want = @"Dim@1 a@1 As@1 Integer@1 \n \n a@3 =@3 1@3 +@3 2@4 \n";
   if (![got isEqualToString:want])
     XCTFail(@"the code lexed as:\n  %@\nwanted:\n  %@", got, want);
 
-  // An expression is one line by construction and never sees a break, even
-  // when its source has one in it.
   for (RDLExprToken *t in [RDLExpr tokensForSource:@"=1 +\n2"])
     if (t.kind == RDLExprTokenKindNewline)
       XCTFail(@"%@", @"an expression should not be given line breaks to parse");
 }
 
-// A derived scope is the same scope in another situation, so everything has to
-// come across -- asked of the class itself, because the next property somebody
-// adds to a scope is the one that would be forgotten, and forgetting one is a
-// wrong answer rather than a crash.
+// Asked of the class itself, so a property added later cannot be forgotten.
 - (void)testADerivedScopeCarriesEverythingAcross {
   RDLEvalScope *scope = [[RDLEvalScope alloc] init];
   RDLReport *report = [RDLReport emptyReportNamed:@"Derived"];
@@ -1298,8 +1152,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   }
   free(list);
 
-  // What layout accumulates is shared rather than copied: a text box placed
-  // while evaluating in a derived scope is one the page header can still read.
+  // A text box placed while evaluating in a derived scope must be readable by the page header.
   derived.reportItemValues[@"Total"] = @42;
   if (![scope.reportItemValues[@"Total"] isEqual:@42])
     XCTFail(@"%@", @"the values layout records should be one thing, not a copy each");
@@ -1387,18 +1240,13 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   [self expectNumber:@"=Code.Halvings(10)" scope:scope equals:4];
   [self expectText:@"=Code.Countdown(3)" scope:scope equals:@"321"];
   [self expectText:@"=Code.Shout(\"hey\")" scope:scope equals:@"HEY!A"];
-  // Six grades so far: five asked for, and the one Shout asked for. A new render
-  // starts the module's variables afresh.
+  // Five asked for, and the one Shout asked for.
   [self expectNumber:@"=Code.TimesGraded()" scope:scope equals:6];
   [r.codeModule reset];
   [self expectNumber:@"=Code.TimesGraded()" scope:scope equals:0];
 }
 
-// The report's code compiled onto the expression machine: where each Exit goes,
-// what a loop does to its counter, and what a name means -- a local once it has
-// been set, else the module's variable, else a function, else the name itself.
-// The values are the ones the statement-walking interpreter gave, which the
-// machine replaced without changing any of them.
+// The values are the ones the statement-walking interpreter gave.
 - (void)testTheReportsCodeKeepsItsControlFlowAndNames {
   RDLReport *r = [RDLReport emptyReportNamed:@"Flow"];
   r.code = @"Dim counter As Integer\n"
@@ -1610,24 +1458,18 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   RDLEvalScope *scope = [[RDLEvalScope alloc] init];
   scope.report = r;
 
-  // A loop's counter: worked out from the variable each time round, and what
-  // is left in it is the last value the loop gave it.
   [self expectText:@"=Code.Down(7)" scope:scope equals:@"7531|1"];
   [self expectText:@"=Code.Quarters()" scope:scope equals:@"0,0.25,0.5,0.75,1,"];
   [self expectText:@"=Code.WholeSteps()" scope:scope equals:@"1,2,"];
   [self expectText:@"=Code.MovedCounter()" scope:scope equals:@"4/12"];
-  // Exit For and Exit Do leave the innermost loop of their own kind, through
-  // any of the other kind; with none, the function.
   [self expectNumber:@"=Code.ExitMid(3)" scope:scope equals:6];
   [self expectNumber:@"=Code.ExitForFromDo()" scope:scope equals:1];
   [self expectNumber:@"=Code.ExitDoFromFor()" scope:scope equals:10];
   [self expectNumber:@"=Code.ExitForOutsideLoop()" scope:scope equals:5];
-  // For Each over a text's characters, one value, and nothing at all.
   [self expectText:@"=Code.Reversed(\"abc\")" scope:scope equals:@"cba"];
   [self expectNumber:@"=Code.EachOne()" scope:scope equals:43];
   [self expectNumber:@"=Code.EachNothing()" scope:scope equals:3];
-  // Conditions at the top and at the bottom: the bottom one runs the body once
-  // whatever it says.
+  // The bottom condition runs the body once whatever it says.
   [self expectNumber:@"=Code.UntilLoop(4)" scope:scope equals:4];
   [self expectNumber:@"=Code.WhileAtEnd(5)" scope:scope equals:11];
   [self expectNumber:@"=Code.WhileAtEnd(15)" scope:scope equals:15];
@@ -1635,43 +1477,32 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   [self expectText:@"=Code.NoCaseMatches(2) & Code.NoCaseMatches(1)" scope:scope equals:@"noneone"];
   [self expectText:@"=Code.Nested(1, 1) & Code.Nested(1, 2) & Code.Nested(2, 1)" scope:scope equals:@"111xxx"];
 
-  // Names. A local hides the module's variable; a For over an unset name
-  // declares a local rather than counting with the module's.
   [self expectNumber:@"=Code.Bump()" scope:scope equals:1];
   [self expectNumber:@"=Code.Shadow()" scope:scope equals:101];
   [self expectNumber:@"=Code.LoopOverModuleName()" scope:scope equals:3];
   [self expectNumber:@"=Code.Bump()" scope:scope equals:2];
-  // Assigning to a module's variable changes it, and a member of it is read.
   [self expectText:@"=Code.Relabel()" scope:scope equals:@"L1x3"];
   [self expectText:@"=Code.Relabel()" scope:scope equals:@"L1xx4"];
-  // A name assigned without Dim is a local; read before it is set, it is only
-  // its own name.
+  // Read before it is set, a name is only its own name.
   [self expectNumber:@"=Code.Implicit()" scope:scope equals:8];
   [self expectText:@"=Code.ReadBeforeSet()" scope:scope equals:@"before/3"];
-  // A function named without brackets is called.
   [self expectNumber:@"=Code.NoBrackets()" scope:scope equals:3];
   [self expectNumber:@"=Code.Tripled(2)" scope:scope equals:6];
 
-  // Where VB would throw, the function ends with the error.
   for (NSString *failing in @[ @"=Code.BadDim()", @"=Code.BadCondition()", @"=Code.BadCall()" ])
     if (![[RDLExpression evaluate:failing scope:scope] isKindOfClass:[RDLExprError class]])
       XCTFail(@"%@ should be #Error", failing);
 
-  // What a function gives back: its own name converted to its type, unless a
-  // Return said otherwise.
+  // Its own name converted to its type, unless a Return said otherwise.
   [self expectNumber:@"=Code.Rounded()" scope:scope equals:3];
   [self expectNumber:@"=Code.KeptOnExit()" scope:scope equals:9];
   [self expectNumber:@"=Code.BareReturn()" scope:scope equals:4];
   [self expectNumber:@"=Code.AfterSub()" scope:scope equals:1003];
   [self expectText:@"=Code.Member()" scope:scope equals:@"ell5"];
-  // Calls nest only so deep, and then give up rather than overflow.
   if ([RDLExpression evaluate:@"=Code.Forever()" scope:scope] != nil)
     XCTFail(@"%@", @"a call nested too deep should come to Nothing");
 }
 
-// What the code is written in beyond the subset is reported with its line, and
-// a call into the code is checked against the functions it defines. Neither
-// was checked: Code.Anything(...) passed.
 - (void)testTheReportsCodeIsChecked {
   RDLReport *r = RDLCheckableReport();
   r.code = @"Function Twice(n As Double) As Double\n"
@@ -1686,7 +1517,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   tb.name = @"T";
   tb.width = 2;
   tb.height = 0.3;
-  tb.value = @"=Code.Twice(1, 2) & Code.Missing(1) & Code.Twice(3)";
+  tb.value = RDLV(@"=Code.Twice(1, 2) & Code.Missing(1) & Code.Twice(3)");
   [r.body.items addObject:tb];
   NSArray<RDLDiagnostic *> *ds = [RDLChecker checkReport:r];
   if (!RDLSawDiagnostic(ds, @"code", @"line 5"))
@@ -1698,11 +1529,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
 }
 
 
-// VB's literals, each in the type VB gives it: a whole number is an Integer, or
-// a Long when it is too large; a fraction or an exponent makes a Double; a type
-// character says otherwise, D exactly; &H, &O and &B are Integers, &HFFFFFFFF
-// being -1; and #1/31/2020# is a date. 1E3 used to read as 1, the based and
-// date literals were not understood at all, and every number was a Double.
 - (void)testLiteralsHaveVBsTypes {
   RDLEvalScope *scope = [[RDLEvalScope alloc] init];
   NSArray<NSArray *> *cases = @[
@@ -1781,12 +1607,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
 }
 
 
-// VB's operators, each result in the type VB gives it: the wider of the two
-// operand types, / a Double for whole numbers and \ a whole number for
-// anything, ^ always a Double; True is -1; text that reads as a number adds as a
-// Double, and two pieces of text join; And, Or, Xor and Not work bit by bit on
-// numbers; Decimal is exact. Every result used to be a Double, True was 1,
-// "1" + "2" was 3, and 6 And 3 was True.
 - (void)testOperatorsFollowVBsTypes {
   RDLEvalScope *scope = [[RDLEvalScope alloc] init];
   scope.language = @"en-US";
@@ -1831,10 +1651,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   [self expectText:@"=0 / 0" scope:scope equals:@"NaN"];
 }
 
-// Where VB throws -- whole-number overflow, a whole number or a Decimal divided
-// by zero, text used as a number that is not one -- the expression is #Error,
-// and anything given that error gives it back. Each of these used to come to
-// a number: 1 \ 0 was 0, 2147483647 + 1 was 2147483648, "a" + 1 was "a1".
 - (void)testWhereVBThrowsTheExpressionIsAnError {
   RDLEvalScope *scope = [[RDLEvalScope alloc] init];
   scope.language = @"en-US";
@@ -1847,18 +1663,11 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     if (![value isKindOfClass:[RDLExprError class]] || ![[RDLExpression evaluateText:source scope:scope] isEqualToString:@"#Error"])
       XCTFail(@"%@", [NSString stringWithFormat:@"%@ → %@, want #Error", source, value]);
   }
-  // IIf works out both branches before choosing, as SSRS does, so an error in
-  // the one not taken is still the result.
+  // IIf works out both branches before choosing, as SSRS does.
   if (![[RDLExpression evaluate:@"=IIf(True, \"fine\", 1 \\ 0)" scope:scope] isKindOfClass:[RDLExprError class]])
     XCTFail(@"%@", @"an error in the branch IIf does not take should still be the result");
 }
 
-// VB's conversions give the type they name: CInt an Integer, rounded to even;
-// CByte, CUShort and the rest in the type that holds their range; CDec
-// exactly, a Double at .NET's 15 digits. Convert's members follow .NET, where
-// True is 1. Int, Fix and Abs keep their argument's type, and a Double is
-// written as .NET Framework writes one. Every conversion used to be a Double,
-// CStr(0.1 + 0.2) was 0.30000000000000004, and Sqrt(-1) was 0.
 - (void)testConversionsGiveVBsTypes {
   RDLEvalScope *scope = [[RDLEvalScope alloc] init];
   scope.language = @"en-US";
@@ -1934,11 +1743,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
       XCTFail(@"%@", [NSString stringWithFormat:@"%@ should raise no %@: %@", checked, rule, ds]);
 }
 
-// Where a conversion throws -- a value outside the type, text that writes no
-// number or no date, a date made a number, whole-number text Convert cannot
-// read -- the expression is #Error, as is an aggregate over an error. CInt
-// of text that was not a number used to be 0, CByte(-1) was -1, CDate of
-// anything unreadable was the time the report ran, and Sum over 1 \ 0 was 0.
 - (void)testWhereAConversionFailsTheExpressionIsAnError {
   RDLEvalScope *scope = [[RDLEvalScope alloc] init];
   scope.language = @"en-US";
@@ -1966,14 +1770,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   [self expectNumber:@"=Sum(Fields!Amount.Value \\ 1)" scope:rows equals:205];
 }
 
-// A field's values are in the type the report declares for it -- the text
-// "12" in an Integer field is an Integer, a Decimal field is exact, text that
-// is not a number is #Error -- and Sum, Avg and the counts give VB's types over
-// them: Sum keeps its values' type, going on as a Decimal where a whole-number
-// total outgrows it; Avg skips Nothing; Count is an Integer. Parameters and
-// the report code's As types are converted the same way. Every field value used
-// to be whatever the data held, every aggregate and parameter a Double, and
-// Avg counted Nothing as 0.
 - (void)testDataIsInTheTypeTheReportDeclares {
   RDLReport *r = [RDLReport emptyReportNamed:@"Typed"];
   RDLDataSet *ds = [[RDLDataSet alloc] init];
@@ -2069,9 +1865,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     XCTFail(@"%@", @"an Integer parameter that is not a number should be #Error");
 }
 
-// In the report's code, what VB would throw stops the function, and its result
-// is #Error: an If whose condition overflowed takes no branch, and a Dim that
-// does not fit its type ends there. The error used to read as True.
 - (void)testAnErrorInTheReportsCodeEndsTheFunction {
   RDLReport *r = [RDLReport emptyReportNamed:@"Failing"];
   r.code = @"Function Sized(n As Integer) As String\n  If n * 100000 > 5 Then\n    Return \"big\"\n  End If\n"
@@ -2088,10 +1881,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
                                                 [RDLExpression evaluate:source scope:scope]]);
 }
 
-// The .NET type a field is declared in, with or without System., keeps its
-// size -- Int64 is Long, Single is Single -- and the data's own numbers are
-// Long when a whole number will not fit an Integer. Int16, Int64 and Single
-// all used to be read as Integer or Float, and written back that way.
 - (void)testAFieldsTypeKeepsItsSize {
   NSDictionary<NSString *, NSNumber *> *names = @{
     @"System.Int16" : @(RDLFieldDataTypeShort), @"System.Byte" : @(RDLFieldDataTypeShort),
@@ -2116,12 +1905,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     XCTFail(@"%@", @"a Long field is a number to the checker, and Year of one is reported");
 }
 
-// Math's members give the type .NET's overload for their argument gives:
-// Round, Floor, Ceiling and Truncate a Decimal for a whole number or a Decimal
-// and a Double otherwise; Sign an Integer; Max and Min the wider type. Round
-// takes MidpointRounding, and refuses digits .NET refuses. Each of these used
-// to be a Double, Round(2.675D, 2) was 2.67 or 2.68 as the binary fell, and
-// MidpointRounding.AwayFromZero was not known at all.
 - (void)testMathFollowsDotNetsOverloads {
   RDLEvalScope *scope = [[RDLEvalScope alloc] init];
   scope.language = @"en-US";
@@ -2187,14 +1970,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     XCTFail(@"%@", @"a MidpointRounding there is not should be reported");
 }
 
-// .NET's standard number formats, as .NET Framework writes them for SSRS: C,
-// D, E, F, G, N, P, R and X with their precision, in the value's own type --
-// a Double at 15 significant digits, a Decimal exactly, halves away from zero
-// -- with the culture's separators, symbols and patterns. D and X of a
-// fraction, R of a whole number and a letter .NET does not know are #Error;
-// text and True take no number format. D of a number used to format it as a
-// date, E, G, R and X passed it through unformatted, P had no decimals, and
-// text was formatted as the number it read as.
 - (void)testStandardNumberFormatsAreDotNets {
   RDLEvalScope *scope = [[RDLEvalScope alloc] init];
   scope.language = @"en-US";
@@ -2258,13 +2033,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     XCTFail(@"%@", [NSString stringWithFormat:@"de-DE N2 → %@, C → %@", german, euros]);
 }
 
-// .NET's custom number formats, laid out as .NET Framework lays them out:
-// placeholders from the decimal point, literal text where it stands, grouping
-// and scaling commas, % and ‰, exponents, quoted and escaped text, and up to
-// three sections with a zero one for what rounds to nothing. A picture used to
-// give only its decimals and whether to group, so "#,##0.00 kg" was
-// 1,234.50000, "00000.00" did not pad, and sections, %, E+0 and literals were
-// not read at all.
 - (void)testCustomNumberFormatsAreDotNets {
   RDLEvalScope *scope = [[RDLEvalScope alloc] init];
   scope.language = @"en-US";
@@ -2310,14 +2078,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     XCTFail(@"%@", [NSString stringWithFormat:@"de-DE #,##0.00 → %@", german]);
 }
 
-// .NET's date formats, as .NET Framework writes them: the standard letters made
-// of the culture's patterns (d, D, f, F, g, G, M, Y, t, T), the fixed ones (o, r,
-// s, u) and U in UTC; and every custom specifier, with the culture's names and
-// separators, quoted and escaped text, %c, and #Error where .NET throws. An
-// unformatted date is G, as .NET's ToString writes one, and CStr leaves out a
-// midnight's time. t, T, g, G, f, F, s, u, o, r, M and Y used to write the
-// platform's medium date and short time; ddd was a three-digit day; fff, zzz,
-// K and quoted text were dropped or cut the output short.
 - (void)testDateFormatsAreDotNets {
   NSTimeZone *saved = [NSTimeZone defaultTimeZone];
   [NSTimeZone setDefaultTimeZone:[NSTimeZone timeZoneForSecondsFromGMT:6 * 3600]];
@@ -2405,12 +2165,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   }
 }
 
-// VB's own formatting functions, which are not the Format property:
-// FormatNumber, FormatCurrency and FormatPercent take their decimals and three
-// TriStates; FormatDateTime its DateFormat; Format VB's named formats, "" for
-// Nothing, and .NET's formats otherwise. Every argument after the first used
-// to be ignored, FormatDateTime was not there, and Format("Currency") read as C
-// only by the accident of starting with a c.
 - (void)testVisualBasicsFormattingFunctions {
   RDLEvalScope *scope = [[RDLEvalScope alloc] init];
   scope.language = @"en-US";
@@ -2459,8 +2213,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
                               @"=FormatNumber(1, 100)", @"=FormatNumber(1, 2, \"yes\")", @"=FormatPercent(1, 2, 0, \"x\")" ])
     if (![[RDLExpression evaluate:source scope:scope] isKindOfClass:[RDLExprError class]])
       XCTFail(@"%@", [NSString stringWithFormat:@"%@ → %@, want #Error", source, [RDLExpression evaluate:source scope:scope]]);
-  // The Format property is .NET's alone: "Currency" there is a picture with no
-  // placeholders, written as it stands.
+  // The Format property is .NET's alone: "Currency" there is a picture with no placeholders.
   NSString *property = [RDLExpression formatValue:@1234.5 format:@"Currency" language:@"en-US"];
   if (![property isEqualToString:@"Currency"])
     XCTFail(@"%@", [NSString stringWithFormat:@"the Format property's Currency → %@", property]);
@@ -2473,10 +2226,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     XCTFail(@"%@", @"a DateFormat there is not should be reported");
 }
 
-// A DateTime field's values are dates, as SSRS's typed data is: "2026-06-03"
-// and an ISO time with its offset read as dates and take a date format, text
-// that is no date there is #Error, and Nothing stays Nothing. They were the
-// text the data held, which took a date format only by being parsed on the way.
 - (void)testADateTimeFieldIsADate {
   RDLDataSet *ds = [[RDLDataSet alloc] init];
   ds.name = @"Voyages";
@@ -2511,12 +2260,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   [self expectTrue:@"=IsNothing(Fields!Sailed.Value)" scope:scope];
 }
 
-// Text compares as VB does under Option Compare Binary, which is how SSRS
-// compiles expressions: Like with its lists and ranges, InStr, InStrRev,
-// Replace and Lookup's keys are case-sensitive unless CompareMethod.Text says
-// otherwise, and a pattern or argument VB refuses is #Error. Like, InStr,
-// InStrRev and Lookup used to ignore case, [...] in a pattern matched itself,
-// and Replace ignored its start, count and compare.
+// SSRS compiles expressions with Option Compare Binary.
 - (void)testTextComparesAsVisualBasicDoes {
   RDLEvalScope *scope = [[RDLEvalScope alloc] init];
   scope.language = @"en-US";
@@ -2582,15 +2326,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     XCTFail(@"%@", @"a CompareMethod there is not should be reported");
 }
 
-// Booleans are VB's: CBool reads True and False, a number and a number
-// written as text, and throws for anything else -- Convert.ToBoolean reads only
-// "True" and "False" -- and a condition anywhere, in IIf, Switch, Not, And,
-// AndAlso or the report's code, is read the way CBool reads it. IIf, Switch and
-// Choose work out every argument, so an error in a branch not taken is still
-// the result. A Boolean field's text is read as CBool reads it and a String
-// field's value is text. CBool of any text was True, "abc" was a true
-// condition, IIf and Switch looked only at the branch they took, and a filter's
-// Like knew only * and ?.
+// IIf, Switch and Choose work out every argument, so an error in a branch not taken is still the result.
 - (void)testBooleansAreVisualBasics {
   RDLEvalScope *scope = [[RDLEvalScope alloc] init];
   scope.language = @"en-US";
@@ -2647,14 +2383,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     XCTFail(@"%@", @"a filter's Like should know lists and ignore case, and an expression's should not ignore case");
 }
 
-// VB.NET's date functions: Year to Second, Weekday and DatePart are Integers,
-// DateDiff a Long; DateDiff counts days, hours, minutes and seconds as time on
-// the clock, truncated, and ww as weeks between the starts of the dates' weeks;
-// DatePart numbers weeks by .NET's rules; Weekday, DatePart and WeekdayName
-// take a first day of the week, and WeekdayName and MonthName the culture's
-// names. An interval VB does not know, and a date or argument it refuses, are
-// #Error. Every part used to be a Double, an unreadable date was today, "week"
-// was an interval, ww was elapsed weeks, and names were always English.
 - (void)testDateFunctionsAreVisualBasics {
   NSTimeZone *saved = [NSTimeZone defaultTimeZone];
   [NSTimeZone setDefaultTimeZone:[NSTimeZone timeZoneForSecondsFromGMT:6 * 3600]];
@@ -2733,13 +2461,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   }
 }
 
-// Aggregates leave Nothing out, and over nothing at all are Nothing, as in SSRS
-// -- Sum, Avg, Min, Max, First, Last and the rest -- while the counts are 0; and
-// RunningValue takes every aggregate that summarises, over the rows up to the
-// current one, and is #Error for one that does not. Over no rows every one of
-// these used to be 0 or "", Min over a Nothing was that Nothing, and
-// RunningValue took only Sum, Count, Avg, Min and Max and read anything else as
-// Sum.
 - (void)testAggregatesLeaveNothingOutAndRunOverEveryFunction {
   RDLDataSet *empty = [[RDLDataSet alloc] init];
   empty.name = @"Empty";
@@ -2773,11 +2494,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     XCTFail(@"%@", @"RunningValue of an aggregate it does not take should be #Error");
 }
 
-// Globals!RenderFormat says what the report is rendered as, as SSRS names its
-// renderers -- PDF, HTML5, and RPL for the preview, which is what SSRS's own
-// viewer renders -- and whether that is read on screen; and User!UserID is the
-// account running the report unless the host says who. RenderFormat was not
-// known at all, and UserID was always "RDLDesigner".
+// RPL for the preview, which is what SSRS's own viewer renders.
 - (void)testGlobalsSayHowAndForWhomTheReportIsRendered {
   RDLEvalScope *scope = [[RDLEvalScope alloc] init];
   scope.renderFormat = RDLRenderFormatPDF;
@@ -2798,7 +2515,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   tb.name = @"How";
   tb.width = 4;
   tb.height = 0.3;
-  tb.value = @"=Globals!RenderFormat.Name & \"|\" & User!UserID";
+  tb.value = RDLV(@"=Globals!RenderFormat.Name & \"|\" & User!UserID");
   [r.body.items addObject:tb];
   [r adoptItems];
   NSData *htmlData = [RDLGenerator renderReport:r parameters:@{} usingBackend:[RDLGenerator backendNamed:@"HTML"]];
@@ -2823,15 +2540,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
       XCTFail(@"%@", [NSString stringWithFormat:@"RenderFormat should raise no %@: %@", rule, ds]);
 }
 
-// The functions are Report Builder's: VB's text, date and inspection functions
-// -- Str, StrComp, StrConv, StrDup, LSet, RSet, AscW, ChrW, GetChar, Filter,
-// TimeValue, TimeOfDay, Timer, DateString, TimeString, IsArray, IsError,
-// IsDBNull, CObj -- and Math's and Financial's members by name alone, NPV, IRR
-// and MIRR among them; DateSerial reads two-digit and negative years as VB
-// does, TimeSerial and TimeValue give a time on 1 January 0001, and a function
-// there is not is #Error. None of these was here; String, Substring, Atn and
-// RowCount were, and are not SSRS's; and a function there was not returned its
-// first argument.
 - (void)testTheFunctionLibraryIsReportBuilders {
   RDLEvalScope *scope = [[RDLEvalScope alloc] init];
   scope.language = @"en-US";
@@ -2899,13 +2607,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
       XCTFail(@"%@", [NSString stringWithFormat:@"%@ is not SSRS's and should be reported", gone]);
 }
 
-// Style.Calendar, NumeralLanguage and NumeralVariant, as MS-RDL defines them:
-// dates in the calendar the style names -- the culture's own when it names
-// none, Korean years counted from 2333 BC, a Gregorian variant's names in its
-// language -- and digits in the variant it names for the numeral language: 2
-// the ASCII digits, 3 the script's own for the cultures MS-RDL lists, 4 the
-// ideographic digits and 6 the wide ones for Chinese, Japanese and Korean. They
-// are read, written back and laid out. None of the three was read at all.
 - (void)testCalendarAndNumeralsWriteValuesAsTheStyleSays {
   RDLTextFormatting *number = [[RDLTextFormatting alloc] init];
   number.format = @"N2";
@@ -2948,7 +2649,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   tb.name = @"Wide";
   tb.width = 3;
   tb.height = 0.3;
-  tb.value = @"=1234";
+  tb.value = RDLV(@"=1234");
   tb.style.calendar = RDLCalendarHebrew;
   tb.style.numeralLanguage = @"ja-JP";
   tb.style.numeralVariant = 6;
@@ -2968,14 +2669,12 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   if (!wide)
     XCTFail(@"%@", @"a text box whose style asks for Japanese wide digits should be laid out in them");
 
-  // The same asked for in part and in whole by expressions, and by a text box
-  // for the runs in it.
   RDLTextbox *expressed = [[RDLTextbox alloc] init];
   expressed.name = @"Expressed";
   expressed.top = 0.5;
   expressed.width = 3;
   expressed.height = 0.3;
-  expressed.value = @"=1234";
+  expressed.value = RDLV(@"=1234");
   expressed.style.expressions.numeralLanguage = [RDLExpr expressionWithSource:@"=\"ja-JP\""];
   expressed.style.numeralVariant = 6;
   RDLTextbox *variant = [[RDLTextbox alloc] init];
@@ -2983,7 +2682,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   variant.top = 1.5;
   variant.width = 3;
   variant.height = 0.3;
-  variant.value = @"=90";
+  variant.value = RDLV(@"=90");
   variant.style.numeralLanguage = @"ja-JP";
   variant.style.expressions.numeralVariant = [RDLExpr expressionWithSource:@"=3 + 3"];
   RDLTextbox *runs = [[RDLTextbox alloc] init];
@@ -2995,7 +2694,7 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   runs.style.numeralVariant = 6;
   RDLParagraph *para = [[RDLParagraph alloc] init];
   RDLTextRun *textRun = [[RDLTextRun alloc] init];
-  textRun.value = @"=5678";
+  textRun.value = RDLV(@"=5678");
   [para.runs addObject:textRun];
   runs.paragraphs = [NSMutableArray arrayWithObject:para];
   RDLReport *laid = [RDLReport emptyReportNamed:@"Numerals"];
@@ -3008,10 +2707,10 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
         RDLLaidOutTextbox *box = (RDLLaidOutTextbox *)item;
         if (box.text)
           [texts addObject:box.text];
-        for (RDLParagraph *span in box.spans)
-          for (RDLTextRun *run in span.runs)
-            if (run.value)
-              [texts addObject:run.value];
+        for (RDLLaidOutParagraph *span in box.spans)
+          for (RDLLaidOutRun *run in span.runs)
+            if (run.text)
+              [texts addObject:run.text];
       }
   if (![texts containsObject:@"\uFF11\uFF12\uFF13\uFF14"])
     XCTFail(@"%@", [NSString stringWithFormat:@"a numeral language given by an expression should be used: %@", texts]);
@@ -3020,13 +2719,12 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   if (![texts containsObject:@"\uFF15\uFF16\uFF17\uFF18"])
     XCTFail(@"%@", [NSString stringWithFormat:@"a run should take its text box's digits: %@", texts]);
 
-  // And the checker reads the three expressions as it reads any style's.
   RDLReport *checked = RDLCheckableReport();
   RDLTextbox *styled = [[RDLTextbox alloc] init];
   styled.name = @"Styled";
   styled.width = 2;
   styled.height = 0.3;
-  styled.value = @"=1";
+  styled.value = RDLV(@"=1");
   styled.style.expressions.calendar = [RDLExpr expressionWithSource:@"=Fields!NoCalendar.Value"];
   styled.style.expressions.numeralLanguage = [RDLExpr expressionWithSource:@"=Fields!NoNumerals.Value"];
   styled.style.expressions.numeralVariant = [RDLExpr expressionWithSource:@"=Fields!NoVariant.Value"];
@@ -3037,12 +2735,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
       XCTFail(@"%@", [NSString stringWithFormat:@"the style's %@ expression should be checked", field]);
 }
 
-// The empty string is a string, as it is in VB: IsNothing("") is False, Count
-// counts it, and arithmetic cannot read it as a number. A typed column's empty
-// value is Nothing, as a data extension hands it over. Is compares references:
-// Nothing Is Nothing, and a value is the same object only as itself. "" was
-// Nothing everywhere, and Is only asked whether each side was Nothing, so
-// 5 Is 6 was True.
 - (void)testAnEmptyStringIsNotNothingAndIsComparesReferences {
   RDLDataSet *ds = [[RDLDataSet alloc] init];
   ds.name = @"Notes";
@@ -3103,12 +2795,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
     XCTFail(@"%@", @"Is on a field's value, which is an object, should not be reported");
 }
 
-// What MS-RDL requires of a parameter's settings, reported: a default or list
-// of valid values may read only the parameters declared before it; a
-// DataSetReference names a dataset and its fields; a value written in the
-// parameter is not a blank or a Nothing it refuses; MultiValue is not Nullable;
-// a parameter nobody is asked for has a default; and a single value has one
-// default. None was reported.
 - (void)testParameterSettingsAreChecked {
   RDLReport *r = RDLCheckableReport();
   RDLParameter * (^parameter)(NSString *) = ^RDLParameter *(NSString *name) {
@@ -3164,15 +2850,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
       XCTFail(@"%@", [NSString stringWithFormat:@"%@ should not be reported", quiet[1]]);
 }
 
-// A report's parameters, worked out as a report server works them out before it
-// renders: each in its type; Nothing and "" only where Nullable and AllowBlank
-// allow them; one of its valid values, written or read from a dataset whose
-// filters read an earlier parameter, so one list cascades from another; its
-// default where none is given, from a dataset or written, dropped whole when a
-// value in it is not valid; and a value given to a parameter with no Prompt
-// refused. What is wrong is said, and the value given still reaches the report.
-// Parameters were read one at a time as expressions asked for them: no valid
-// values but written ones, no default from a dataset, and nothing checked.
 - (void)testParametersAreWorkedOutAsTheReportDefinesThem {
   RDLReport *r = [RDLReport emptyReportNamed:@"Resolved"];
   RDLDataSet *regions = [[RDLDataSet alloc] init];
@@ -3290,9 +2967,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
   [self expectText:@"=Parameters!Region.Value" scope:scope equals:@"N"];
 }
 
-// A QueryParameter's value may read the report's parameters and nothing the
-// query runs before: no field, report item, variable or aggregate, as MS-RDL's
-// rsFieldInQueryParameterExpression and its kin say. None was checked.
 - (void)testQueryParameterValuesAreChecked {
   RDLReport *r = RDLCheckableReport();
   NSMutableArray<RDLQueryParameter *> *given = [NSMutableArray array];
@@ -3318,8 +2992,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
                                               (unsigned long)reported]);
 }
 
-// Bytes from base-64 text and back, which is how an image read from data is
-// written where data can hold only text. Neither was known.
 - (void)testBase64ConvertsToBytesAndBack {
   RDLEvalScope *scope = [[RDLEvalScope alloc] init];
   [self expectText:@"=Convert.ToBase64String(Convert.FromBase64String(\"aGVs bG8=\"))" scope:scope equals:@"aGVsbG8="];
@@ -3335,8 +3007,6 @@ static NSArray<RDLDiagnostic *> *RDLCheckExpressionInBodyOfTwoDatasetReport(NSSt
 
 @end
 
-// One line of the Decimal fixture worked out by RDLNumber, written as the
-// fixture writes .NET's answer.
 static NSString *RDLDecimalCaseText(NSArray<NSString *> *p) {
   NSString *op = p[0];
   RDLNumber *a = [p count] > 1 ? [RDLNumber decimalWithText:p[1]] : nil;
@@ -3344,9 +3014,7 @@ static NSString *RDLDecimalCaseText(NSArray<NSString *> *p) {
   RDLNumberFailure failure = RDLNumberFailureUnspecified;
   RDLNumber *r = nil;
   if ([op isEqualToString:@"fromdouble"])
-    // strtod, not -[NSString doubleValue]: GNUstep's doubleValue drops digits
-    // past ~18 on a large-magnitude literal (123456789012345680000 parses as
-    // 1.23...e17), which would misread the fixture's operand, not the result.
+    // GNUstep's -doubleValue drops digits past ~18 on a large-magnitude literal.
     r = [[RDLNumber numberWithDouble:strtod([p[1] UTF8String], NULL)] numberConvertedTo:RDLConversionTargetDecimal failure:&failure];
   else if ([op isEqualToString:@"fromsingle"])
     r = [[RDLNumber numberWithSingle:strtof([p[1] UTF8String], NULL)] numberConvertedTo:RDLConversionTargetDecimal
@@ -3392,12 +3060,7 @@ static NSString *RDLDecimalCaseText(NSArray<NSString *> *p) {
 
 @implementation RDLExpressionTests (Decimal)
 
-// Decimal is .NET's own: a 96-bit whole number, 0 to 28 places and a sign. Its
-// places are part of its text, and its rounding, overflow, Mod and conversion
-// from a Double are .NET's, which the fixture holds it to case by case --
-// operands at random and at the edges, each with what .NET 8 made of them.
-// Decimal used to be NSDecimalNumber, which kept no places (1.10D wrote "1.1"),
-// and whose text GNUstep writes in scientific notation.
+// The fixture holds each case to what .NET 8 made of it.
 - (void)testDecimalArithmeticIsDotNets {
   NSString *fixture = [[NSString alloc] initWithData:[self fixtureNamed:@"decimal-dotnet.txt"]
                                             encoding:NSUTF8StringEncoding];
@@ -3419,7 +3082,6 @@ static NSString *RDLDecimalCaseText(NSArray<NSString *> *p) {
     XCTFail(@"%lu of %lu Decimal cases differ from .NET: %@", (unsigned long)[wrong count], (unsigned long)cases,
             [wrong subarrayWithRange:NSMakeRange(0, MIN([wrong count], (NSUInteger)10))]);
 
-  // And through the expression language, as CStr and Format write the results.
   RDLEvalScope *scope = [[RDLEvalScope alloc] init];
   scope.language = @"en-US";
   NSDictionary<NSString *, NSString *> *written = @{
@@ -3449,11 +3111,7 @@ static NSString *RDLDecimalCaseText(NSArray<NSString *> *p) {
 }
 
 
-// Renaming a report item has to follow it everywhere it is named: in any
-// expression -- a value, a run, a style, a visibility, a group, a variable --
-// in any band, inside rectangles and tablix cells, and in every ToggleItem.
-// Found by token, so a string that happens to say ReportItems!Total, and a name
-// that only starts the same, are left alone.
+// Found by token, so a string saying ReportItems!Total, or a name that only starts the same, is left alone.
 - (void)testAReportItemsReferencesAreFoundAndRenamed {
   RDLExpr *e = [RDLExpr expressionWithSource:
       @"=ReportItems!Total.Value &  reportitems!Total.Value + \"ReportItems!Total\" & ReportItems!Totals.Value & Fields!Total.Value"];
@@ -3470,18 +3128,17 @@ static NSString *RDLDecimalCaseText(NSArray<NSString *> *p) {
   RDLReport *r = [RDLReport emptyReportNamed:@"Refs"];
   RDLTextbox *total = [[RDLTextbox alloc] init];
   total.name = @"Total";
-  total.value = @"=Sum(Fields!A.Value)";
+  total.value = RDLV(@"=Sum(Fields!A.Value)");
   RDLTextbox *header = [[RDLTextbox alloc] init];
-  header.value = ref;
+  header.value = RDLV(ref);
   [r.pageHeader.items addObject:header];
   RDLTextbox *rich = [[RDLTextbox alloc] init];
   RDLTextRun *run = [[RDLTextRun alloc] init];
-  run.value = ref;
+  run.value = RDLV(ref);
   run.toolTip = [RDLValue valueWithSource:ref];
   RDLParagraph *paragraph = [[RDLParagraph alloc] init];
   paragraph.runs = [@[ run ] mutableCopy];
   rich.paragraphs = [@[ paragraph ] mutableCopy];
-  rich.value = ref;
   rich.style.expressions = [[RDLStyleExpressions alloc] init];
   rich.style.expressions.color = [RDLExpr expressionWithSource:@"=IIf(ReportItems!Total.Value > 1, \"Red\", \"Black\")"];
   RDLRectangle *panel = [[RDLRectangle alloc] init];
@@ -3495,7 +3152,7 @@ static NSString *RDLDecimalCaseText(NSArray<NSString *> *p) {
   RDLTablixRow *row = [[RDLTablixRow alloc] init];
   RDLTablixCell *cell = [[RDLTablixCell alloc] init];
   RDLTextbox *inCell = [[RDLTextbox alloc] init];
-  inCell.value = ref;
+  inCell.value = RDLV(ref);
   cell.item = inCell;
   row.cells = [@[ cell ] mutableCopy];
   tablix.tablixBody.rows = [@[ row ] mutableCopy];
@@ -3505,7 +3162,7 @@ static NSString *RDLDecimalCaseText(NSArray<NSString *> *p) {
   member.groupExpressions = [@[ [RDLValue literal:@"ReportItems!Total"], [RDLValue valueWithSource:ref] ] mutableCopy];
   tablix.rowHierarchy.members = [@[ member ] mutableCopy];
   RDLTextbox *other = [[RDLTextbox alloc] init];
-  other.value = @"=ReportItems!Totals.Value";
+  other.value = RDLV(@"=ReportItems!Totals.Value");
   other.toggleItem = @"Totals";
   [r.body.items addObjectsFromArray:@[ total, rich, panel, tablix, other ]];
   RDLVariable *variable = [[RDLVariable alloc] init];
@@ -3523,11 +3180,11 @@ static NSString *RDLDecimalCaseText(NSArray<NSString *> *p) {
   }
   NSString *want = @"=ReportItems!Sum.Value";
   NSDictionary<NSString *, NSString *> *seen = @{
-    @"page header" : header.value ?: @"",
-    @"run" : run.value ?: @"",
+    @"page header" : header.value.source ?: @"",
+    @"run" : run.value.source ?: @"",
     @"run tooltip" : [run.toolTip source] ?: @"",
-    @"text box" : rich.value ?: @"",
-    @"cell" : inCell.value ?: @"",
+    @"text box" : [rich textAsWritten],
+    @"cell" : inCell.value.source ?: @"",
     @"group expression" : [member.groupExpressions[1] source] ?: @"",
   };
   for (NSString *where in seen)
@@ -3542,13 +3199,12 @@ static NSString *RDLDecimalCaseText(NSArray<NSString *> *p) {
     XCTFail(@"the variable reads %@", [variable.value source]);
   if (![panel.toggleItem isEqualToString:@"Sum"] || ![member.toggleItem isEqualToString:@"Sum"])
     XCTFail(@"the toggles read %@ and %@", panel.toggleItem, member.toggleItem);
-  // What was not a reference to it is as it was.
   if (![[member.groupExpressions[0] source] isEqualToString:@"ReportItems!Total"] ||
-      ![other.value isEqualToString:@"=ReportItems!Totals.Value"] || ![other.toggleItem isEqualToString:@"Totals"] ||
-      ![total.value isEqualToString:@"=Sum(Fields!A.Value)"])
+      ![other.value.source isEqualToString:@"=ReportItems!Totals.Value"] || ![other.toggleItem isEqualToString:@"Totals"] ||
+      ![total.value.source isEqualToString:@"=Sum(Fields!A.Value)"])
     XCTFail(@"%@", @"what did not refer to Total should not have changed");
-  if (changed != 12)
-    XCTFail(@"%lu places changed, not 12", (unsigned long)changed);
+  if (changed != 11)
+    XCTFail(@"%lu places changed, not 11", (unsigned long)changed);
 }
 
 @end

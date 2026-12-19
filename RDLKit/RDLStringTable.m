@@ -10,7 +10,6 @@ NSString *const RDLStringTableKeyField = @"Key";
 NSString *const RDLStringTableValueField = @"Value";
 NSString *const RDLStringTableDefaultName = @"Localizable";
 
-// What Xcode calls the localization every other one is drawn from.
 static NSString *const kRDLBaseLocalization = @"Base";
 static NSString *const kRDLDefaultDevelopmentLanguage = @"en";
 static NSString *const kRDLLocalizationExtension = @"lproj";
@@ -21,14 +20,12 @@ enum {
   RDLStringTableErrorUnreadable = 41,
 };
 
-// A culture name as an .lproj folder may spell it: fr_CA and fr-CA alike,
-// case aside.
+// fr_CA and fr-CA alike, case aside.
 static NSString *RDLLocalizationKey(NSString *name) {
   return [[name stringByReplacingOccurrencesOfString:@"_" withString:@"-"] lowercaseString];
 }
 
 @implementation RDLStringTable {
-  // Keyed by RDLLocalizationKey of the localization's name.
   NSDictionary<NSString *, NSDictionary<NSString *, NSString *> *> *_strings;
   NSArray<NSString *> *_localizations;
   NSString *_developmentLanguage;
@@ -108,11 +105,7 @@ static NSString *RDLLocalizationKey(NSString *name) {
   return [[self alloc] initWithStringsByLocalization:byLocalization developmentLanguage:developmentLanguage];
 }
 
-// A .strings file, UTF-8 or UTF-16 as Xcode writes them: "key" = "text";
-// The encoding is decided here, not guessed: UTF-16 says so with its byte
-// order mark, and anything else is UTF-8. Asking NSString to guess reads a
-// UTF-8 file without a mark in the machine's code page on Windows, which
-// turns "à" into "Ã ".
+// UTF-16 only with a byte order mark, else UTF-8: NSString's guess reads unmarked UTF-8 in the Windows code page.
 + (NSDictionary<NSString *, NSString *> *)stringsFileAtPath:(NSString *)path {
   NSData *bytes = [NSData dataWithContentsOfFile:path];
   if (bytes == nil)
@@ -123,7 +116,6 @@ static NSString *RDLLocalizationKey(NSString *name) {
                                          encoding:utf16 ? NSUnicodeStringEncoding : NSUTF8StringEncoding];
   if (text == nil)
     return nil;
-  // A UTF-8 file may start with a mark too, which is not part of the first key.
   if ([text hasPrefix:@"\uFEFF"])
     text = [text substringFromIndex:1];
   @try {
@@ -142,8 +134,7 @@ static NSString *RDLLocalizationKey(NSString *name) {
   return _localizations;
 }
 
-// The localizations that serve a reader, the most particular first: fr-CA,
-// fr, Base, the development language.
+// Most particular first: fr-CA, fr, Base, the development language.
 - (NSArray<NSString *> *)fallbackChainForLanguage:(NSString *)language {
   NSMutableArray *chain = [NSMutableArray array];
   NSString *key = [language length] ? RDLLocalizationKey(language) : nil;
@@ -162,7 +153,6 @@ static NSString *RDLLocalizationKey(NSString *name) {
 
 - (NSDictionary<NSString *, NSString *> *)stringsForLanguage:(NSString *)language {
   NSMutableDictionary *strings = [NSMutableDictionary dictionary];
-  // The least particular first, each overlaid by the more particular.
   for (NSString *localization in [[self fallbackChainForLanguage:language] reverseObjectEnumerator]) {
     NSDictionary *these = _strings[localization];
     if (these)

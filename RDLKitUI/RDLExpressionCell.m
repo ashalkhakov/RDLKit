@@ -13,8 +13,7 @@ static const CGFloat kRDLCellButtonWidth = 26;
                     kRDLCellButtonWidth, NSHeight(frame));
 }
 
-// The text sits clear of the button, so a long expression is truncated rather
-// than drawn underneath it.
+// Clear of the button, so a long expression truncates rather than drawing under it.
 + (NSRect)textRectInFrame:(NSRect)frame {
   NSRect r = frame;
   r.size.width -= kRDLCellButtonWidth;
@@ -29,7 +28,6 @@ static const CGFloat kRDLCellButtonWidth = 26;
             NSFontAttributeName : [self font] ?: [NSFont systemFontOfSize:11],
             NSForegroundColorAttributeName : [[RDLExpressionTheme defaultTheme] inkForSource:source],
           }];
-  // The same colours the editor and the fields use, from the same lexer.
   if ([RDLExpr isExpressionSource:source])
     [[RDLExpressionTheme defaultTheme] colour:text];
 
@@ -38,7 +36,7 @@ static const CGFloat kRDLCellButtonWidth = 26;
   textRect.size.height = [text size].height;
   [text drawInRect:textRect];
 
-  // f(x), drawn rather than a subview: a cell has none.
+  // Drawn: a cell has no subviews.
   NSRect button = NSInsetRect([[self class] buttonRectInFrame:frame], 2, 3);
   NSBezierPath *bezel = [NSBezierPath bezierPathWithRoundedRect:button xRadius:3 yRadius:3];
   [[NSColor colorWithCalibratedWhite:0.5 alpha:0.18] set];
@@ -57,8 +55,7 @@ static const CGFloat kRDLCellButtonWidth = 26;
   (void)view;
 }
 
-// Editing happens in the text area only, so the field editor never covers the
-// button and the button stays clickable while a row is being edited.
+// Text area only, so the button stays clickable during an edit.
 - (void)editWithFrame:(NSRect)frame
                inView:(NSView *)view
                editor:(NSText *)editor
@@ -85,8 +82,6 @@ static const CGFloat kRDLCellButtonWidth = 26;
                   length:length];
 }
 
-// A click on the button is a button press; anywhere else is the cell's own
-// business, which is what starts an edit.
 - (NSUInteger)hitTestForEvent:(NSEvent *)event
                        inRect:(NSRect)frame
                        ofView:(NSView *)view {

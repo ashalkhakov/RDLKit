@@ -8,10 +8,7 @@ typedef NS_ENUM(NSInteger, RDLNodeKind) {
   RDLNodeReport = 0,
   RDLNodeBand,
   RDLNodeItem,
-  // A tablix is a grid, so the outline shows the grid: one node per row of the
-  // TablixBody, and under it one per column -- the cell, named by what it
-  // holds. That is where an item inside a tablix lives, and the outline used
-  // to stop at the tablix and say nothing about any of it.
+  // The tablix grid: a node per TablixBody row and, under it, per cell.
   RDLNodeTablixRow,
   RDLNodeTablixCell
 };
@@ -21,7 +18,7 @@ typedef NS_ENUM(NSInteger, RDLNodeKind) {
 @property (nonatomic, copy) NSString *title;
 @property (nonatomic, copy) NSString *bandKey;
 @property (nonatomic, strong) RDLItem *item;
-// Where in a tablix's grid, for the row and cell nodes. -1 elsewhere.
+// -1 outside row and cell nodes.
 @property (nonatomic, strong) RDLTablix *tablix;
 @property (nonatomic, assign) NSInteger row;
 @property (nonatomic, assign) NSInteger column;
@@ -41,34 +38,22 @@ typedef NS_ENUM(NSInteger, RDLNodeKind) {
 @end
 
 
-// What a node stands for, so the same thing gets the same node every time the
-// tree is rebuilt. NSOutlineView remembers the items it was handed -- which
-// rows are expanded, which is selected, what it has already laid out -- so
-// handing it a fresh object for the same report item on every reload throws
-// all of that away, and leaves it holding objects nothing else does. The
-// XForms Designer sidesteps this by using the model objects themselves as
-// items; a report tree needs nodes for its bands, which are not objects, so
-// the nodes are kept and reused instead.
+// NSOutlineView remembers expansion and selection by item identity, so nodes are reused across rebuilds.
 static id RDLNodeKeyForItem(RDLItem *item) {
   return [NSValue valueWithPointer:(__bridge const void *)item];
 }
 
-// The outline's own drag type: what is carried is a row of this outline, and
-// nothing outside the designer should think it can take it.
 static NSString *const RDLOutlineDragType = @"RDLOutlineRow";
 
 @implementation RDLOutlineDataSource {
   NSOutlineView *_outlineView;
-  // The rows being dragged. The pasteboard carries only a mark, since what is
-  // dragged is report items, which nothing else can read anyway.
+  // The pasteboard carries only a mark.
   NSArray<RDLOutlineNode *> *_draggedNodes;
   RDLEditingContext *_ctx;
   RDLOutlineNode *_rootNode;
   NSMutableDictionary *_nodesByKey;
   NSMutableDictionary *_previousNodesByKey;
-  // Guards against feedback, not against notification storms:
-  // -selectRowIndexes: below makes the outline call back into
-  // -outlineViewSelectionDidChange:, which would re-post a selection change.
+  // -selectRowIndexes: calls back into -outlineViewSelectionDidChange:, which would re-post the selection.
   BOOL _reloading;
 }
 
@@ -78,8 +63,7 @@ static NSString *const RDLOutlineDragType = @"RDLOutlineRow";
   if (self) {
     _outlineView = outlineView;
     [outlineView registerForDraggedTypes:@[ RDLOutlineDragType ]];
-    // A row dragged here is moved, within this window and nowhere else. A
-    // table that does not say so drags under a "cannot drop" badge.
+    // Without it a table drags under a "cannot drop" badge.
     [outlineView setDraggingSourceOperationMask:NSDragOperationMove forLocal:YES];
     [outlineView setDraggingSourceOperationMask:NSDragOperationNone forLocal:NO];
     _ctx = context;
@@ -122,9 +106,6 @@ static NSString *const RDLOutlineDragType = @"RDLOutlineRow";
               byExtendingSelection:NO];
 }
 
-// The node standing for `key`, reused from the last rebuild if it is still
-// there, emptied of the children it had. New objects are made only for things
-// that were not in the tree before.
 - (RDLOutlineNode *)nodeForKey:(id)key kind:(RDLNodeKind)kind {
   RDLOutlineNode *node = _previousNodesByKey[key];
   if (node == nil)
@@ -149,9 +130,7 @@ static NSString *const RDLOutlineDragType = @"RDLOutlineRow";
   }
 }
 
-// The grid under a tablix: a row per TablixRow, a cell per column of it, named
-// by what the cell holds. An empty cell is a node too -- it is a place things
-// go, and the outline is where you find one you cannot see on the canvas.
+// Empty cells are nodes too: the outline is how to find one not visible on the canvas.
 - (void)addNodesForGridOf:(RDLTablix *)tablix
                        to:(RDLOutlineNode *)parent
                   bandKey:(NSString *)key {
@@ -185,8 +164,6 @@ static NSString *const RDLOutlineDragType = @"RDLOutlineRow";
       cellNode.row = (NSInteger)r;
       cellNode.column = (NSInteger)c;
       [rowNode.children addObject:cellNode];
-      // Whatever the cell's item contains -- a Rectangle's items -- hangs
-      // under the cell, the way it does anywhere else.
       if ([content.childItems count])
         [self addNodesForItems:content.childItems to:cellNode bandKey:key];
     }
@@ -208,8 +185,6 @@ static NSString *const RDLOutlineDragType = @"RDLOutlineRow";
     [self addNodesForItems:[report bandWithKey:key].items to:bn bandKey:key];
   }
   _rootNode = root;
-  // Held only until the next rebuild has taken what it needs; a node for an
-  // item that is gone goes with it.
   _previousNodesByKey = nil;
 }
 
@@ -223,7 +198,6 @@ static NSString *const RDLOutlineDragType = @"RDLOutlineRow";
   if (sel.scope == RDLSelectionScopeItem && node.kind == RDLNodeItem &&
       node.item == sel.item)
     return node;
-  // An item that is a cell's contents is shown as that cell.
   if (sel.scope == RDLSelectionScopeItem && node.kind == RDLNodeTablixCell &&
       node.item != nil && node.item == sel.item)
     return node;
@@ -246,9 +220,7 @@ static NSString *const RDLOutlineDragType = @"RDLOutlineRow";
 
 #pragma mark - Dragging
 
-// Where a node's children live: a band's items, or a Rectangle's. nil for
-// anything that is not a list of items -- a tablix's grid is arranged by the
-// canvas and the tablix panel, not by dragging rows about.
+// nil for a tablix grid, arranged by the canvas and the tablix panel, not by dragging rows.
 - (NSMutableArray *)itemListOfNode:(RDLOutlineNode *)node bandKey:(NSString **)outBandKey {
   if (node == nil || node.kind == RDLNodeReport)
     return nil;
@@ -272,9 +244,7 @@ static NSString *const RDLOutlineDragType = @"RDLOutlineRow";
   if ([nodes count] == 0)
     return NO;
   _draggedNodes = nodes;
-  // No owner: the data is all here, and an owner is one the pasteboard
-  // server calls back as the pasteboard changes hands (on GNUstep, a
-  // message to this process, which a Windows client could miss).
+  // No owner: on GNUstep the pasteboard server would call back, which a Windows client could miss.
   [pasteboard declareTypes:@[ RDLOutlineDragType ] owner:nil];
   [pasteboard setString:@"row" forType:RDLOutlineDragType];
   return YES;
@@ -286,9 +256,7 @@ static NSString *const RDLOutlineDragType = @"RDLOutlineRow";
             proposedChildIndex:(NSInteger)index {
   RDL_UNUSED(outline);
   RDL_UNUSED(info);
-  // Onto a row rather than between two of them: the outline would put the item
-  // inside whatever was pointed at, which for anything but a rectangle or a
-  // band is not somewhere items go.
+  // Onto a row would put the item inside it, which only rectangles and bands take.
   if (index == NSOutlineViewDropOnItemIndex)
     return NSDragOperationNone;
   NSMutableArray *into = [self itemListOfNode:item bandKey:NULL];
@@ -384,10 +352,7 @@ static NSString *const RDLOutlineDragType = @"RDLOutlineRow";
   else if (node.kind == RDLNodeBand)
     [sel selectBandWithKey:node.bandKey];
   else if (node.kind == RDLNodeTablixCell && node.item == nil)
-    // An empty cell: there is nothing in it to select, and the cell is still
-    // where the next element goes. The node counts in the body; a selection
-    // counts in the grid, which puts a crosstab's heading rows and a grouped
-    // table's header columns first.
+    // The node counts in the body; a selection counts in the grid, which has heading rows and header columns first.
     [sel selectCellOfTablix:node.tablix
                         row:(NSInteger)[RDLTablixGeometry gridRowOf:node.tablix forBodyRow:(NSUInteger)node.row]
                      column:(NSInteger)[RDLTablixGeometry gridColumnOf:node.tablix

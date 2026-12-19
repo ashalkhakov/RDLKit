@@ -4,31 +4,22 @@
 
 @class RDLEditingContext;
 
-// The pictures a report keeps in itself: listed with their type and size,
-// imported from files, renamed and removed. An image shows one by name, so a
-// rename carries to the images that show it.
-//
-// Modal, like the other panels here. The panel works on a list of its own, so
-// Cancel leaves the report as it was, and OK sets the pictures and renames
-// through the editor as one undoable step.
+// Modal editor for the report's embedded images; OK applies images and renames as one undo step.
 @interface RDLEmbeddedImagesEditor : NSObject
 
-// YES when the panel was accepted.
+// YES when accepted.
 + (BOOL)runWithContext:(RDLEditingContext *)context;
 
-// Built but not shown, for checking what it does without a modal session.
+// Built but not shown, for checks.
 + (instancetype)editorWithContext:(RDLEditingContext *)context;
 
-// The pictures as the panel holds them.
 @property (nonatomic, readonly, copy) NSArray<RDLEmbeddedImage *> *images;
 
-// What the panel's controls do, declared so they can be driven without one.
 - (BOOL)importFromURL:(NSURL *)url error:(NSError **)error;
 - (void)setName:(NSString *)name atRow:(NSUInteger)row;
 - (void)selectRow:(NSInteger)row;
 - (void)removeImage:(id)sender;
 
-// What OK does. NO, changing nothing, when a name is not an RDL name or two
-// pictures share one -- which the panel then says.
+// NO, changing nothing, for an invalid or duplicate name, which the panel reports.
 - (BOOL)apply;
 @end

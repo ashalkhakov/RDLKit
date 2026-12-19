@@ -17,8 +17,6 @@ NSString *RDLImageMIMETypeForExtension(NSString *extension) {
   return byExtension[[extension lowercaseString] ?: @""];
 }
 
-// A file's name as an RDL name: letters, digits and underscores, starting with
-// a letter.
 static NSString *RDLNameFromFileName(NSString *fileName) {
   NSMutableString *name = [NSMutableString string];
   NSCharacterSet *allowed = [NSCharacterSet alphanumericCharacterSet];
@@ -48,10 +46,9 @@ RDLEmbeddedImage *RDLEmbeddedImageFromFile(NSURL *url, NSArray<RDLEmbeddedImage 
   if (data == nil)
     return nil;
   NSString *base = RDLNameFromFileName([[url lastPathComponent] stringByDeletingPathExtension]);
-  if (![RDLItemFactory isValidName:base])
+  if (![RDLReport isValidName:base])
     base = @"Image";
-  // Names of embedded images are compared without regard to case, as the
-  // report looks them up.
+  // Case-insensitive, as the report looks them up.
   NSMutableSet<NSString *> *taken = [NSMutableSet set];
   for (RDLEmbeddedImage *image in besides)
     if (image.name)

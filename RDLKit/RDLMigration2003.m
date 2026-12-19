@@ -1,6 +1,5 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-// RDL 2003 to RDL 2005. The two grammars differ in little that this kit
-// reads: 2003 spelled the report's margins the other way round.
+// RDL 2003 to 2005: 2003 spelled the report's margins the other way round.
 #import "RDLUpgraderSupport.h"
 
 void RDLMigrate2003To2005(NSXMLElement *root) {

@@ -5,8 +5,6 @@
 set -e
 root=$(cd "$(dirname "$0")/.." && pwd)
 dir=${1:-"$root/Examples/majorsilence"}
-# RDLKit.framework from a build already made (RDL_BUILT, as Makefile.apple
-# gives it), or from one made here.
 built=${RDL_BUILT:-}
 if [ -z "$built" ]; then
   built=$(xcodebuild -project "$root/RDLKit.xcodeproj" -scheme RDLDesigner -destination 'platform=macOS' \
@@ -14,7 +12,6 @@ if [ -z "$built" ]; then
   xcodebuild -project "$root/RDLKit.xcodeproj" -scheme RDLDesigner -destination 'platform=macOS' build >/dev/null
 fi
 out=$(mktemp -d)/rdl-coverage
-# MiniVB too: RDLReport.h imports RDLExpression.h, which lives there.
 clang -fobjc-arc -o "$out" "$root/.tools/rdl-coverage.m" -I "$root/RDLKit" -I "$root/RDLKit/MiniVB" \
       -F "$built" -framework RDLKit -framework Foundation -framework AppKit
 DYLD_FRAMEWORK_PATH="$built" "$out" "$dir"

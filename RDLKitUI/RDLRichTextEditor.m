@@ -9,22 +9,15 @@
 #import "RDLCompatibility.h"
 #import "RDLToolbarIcons.h"
 
-// The attributed-string <-> Paragraphs/TextRuns conversion lives in
-// RDLRichTextCodec and the formatting itself in RDLRichTextFormatter, both
-// UI-free and covered by checks; this file is the panel around them, so it is
-// wiring and nothing else.
+// The panel around RDLRichTextCodec and RDLRichTextFormatter; wiring only.
 @interface RDLRichTextEditor () <NSTextViewDelegate>
 @property (nonatomic, strong) IBOutlet NSWindow *window;
 @property (nonatomic, strong) IBOutlet NSTextView *textView;
 @property (nonatomic, strong) IBOutlet NSButton *exprButton;
-// Kept so the expression editor can offer this report's own fields and
-// parameters, which is most of what makes the picker useful.
 @property (nonatomic, strong) RDLReport *report;
-// The textbox being edited: its style is the base a new expression run takes,
-// so a pill reads in the same face as the text around it.
+// Its style is the base for inserted expression runs.
 @property (nonatomic, strong) RDLTextbox *item;
 @property (nonatomic, strong) IBOutlet NSButton *cancelButton;
-// The formatting bar.
 @property (nonatomic, strong) IBOutlet NSPopUpButton *fontPopup;
 @property (nonatomic, strong) IBOutlet NSComboBox *sizeCombo;
 @property (nonatomic, strong) IBOutlet NSColorWell *colorWell;
@@ -36,20 +29,15 @@
 @property (nonatomic, strong) IBOutlet NSButton *alignCenterButton;
 @property (nonatomic, strong) IBOutlet NSButton *alignRightButton;
 @property (nonatomic, strong) IBOutlet NSButton *alignJustifyButton;
-// The paragraph bar: a list or none, and moving the paragraphs in and out.
 @property (nonatomic, strong) IBOutlet NSPopUpButton *listPop;
 @property (nonatomic, strong) IBOutlet NSButton *outdentButton, *indentButton;
 @end
 
-// How far a paragraph that is not a list moves in or out with one step.
 static const CGFloat kRDLIndentStepInches = 0.25;
-// The list kinds the popup offers, in order: not a list first.
 static NSArray<NSNumber *> *RDLListStyles(void) {
   return @[ @(RDLListStyleNone), @(RDLListStyleBulleted), @(RDLListStyleNumbered) ];
 }
 
-// The paragraphs of `string` -- each with the newline that ends it -- that
-// `range` touches; a caret touches the one it is in.
 static NSArray<NSValue *> *RDLParagraphRangesTouching(NSString *string, NSRange range) {
   NSMutableArray<NSValue *> *out = [NSMutableArray array];
   NSUInteger length = [string length], start = 0;
@@ -67,7 +55,6 @@ static NSArray<NSValue *> *RDLParagraphRangesTouching(NSString *string, NSRange 
   return out;
 }
 
-// Where each paragraph of `string` starts, and one past the end.
 static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
   NSMutableArray<NSNumber *> *starts = [NSMutableArray arrayWithObject:@0];
   NSUInteger at = 0, length = [string length];
@@ -97,7 +84,7 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
 + (NSAttributedString *)text:(NSAttributedString *)text
                      forItem:(RDLTextbox *)item
     changingParagraphsInRange:(NSRange)range
-                        with:(void (^)(RDLParagraph *layout))change
+                        with:(void (^)(RDLParagraphLayout *layout))change
                    selection:(NSRange *)selection {
   NSMutableAttributedString *marked = [text mutableCopy];
   NSString *string = [marked string];
@@ -106,25 +93,21 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
   NSArray<NSValue *> *touched = RDLParagraphRangesTouching(string, range);
   for (NSValue *value in touched) {
     NSRange paragraph = [value rangeValue];
-    RDLParagraph *layout = [[RDLParagraph alloc] init];
-    RDLParagraph *was = paragraph.length ? [marked attribute:RDLParagraphLayoutAttributeName
+    RDLParagraphLayout *layout = [[RDLParagraphLayout alloc] init];
+    RDLParagraphLayout *was = paragraph.length ? [marked attribute:RDLParagraphLayoutAttributeName
                                                      atIndex:paragraph.location
                                               effectiveRange:NULL]
                                          : nil;
-    if ([was isKindOfClass:[RDLParagraph class]])
+    if ([was isKindOfClass:[RDLParagraphLayout class]])
       [layout takeLayoutFrom:was];
     change(layout);
-    // A paragraph with nothing in it and nothing after has no character to
-    // carry its layout.
     if (paragraph.length)
       [marked addAttribute:RDLParagraphLayoutAttributeName value:layout range:paragraph];
   }
-  // Read back as paragraphs and shown again, so the markers and indents are the
-  // ones the new layout draws.
   RDLRichTextResult *result = [RDLRichTextCodec resultForAttributedString:marked item:item];
   RDLTextbox *scratch = [[RDLTextbox alloc] init];
   scratch.style = item.style;
-  scratch.value = result.text;
+  scratch.value = result.value;
   scratch.paragraphs = result.paragraphs;
   NSAttributedString *out = [RDLRichTextCodec attributedStringForItem:scratch];
   if (selection) {
@@ -133,7 +116,6 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
     NSUInteger length = [[out string] length];
     NSUInteger from = firstIndex < [starts count] ? [starts[firstIndex] unsignedIntegerValue] : length;
     NSUInteger to = lastIndex + 1 < [starts count] ? [starts[lastIndex + 1] unsignedIntegerValue] : length;
-    // Up to the paragraph's own newline, not over it.
     if (to > from && to <= [[out string] length] && [[out string] characterAtIndex:to - 1] == '\n' &&
         lastIndex + 2 < [starts count])
       to -= 1;
@@ -142,7 +124,7 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
   return out;
 }
 
-- (void)changeSelectedParagraphs:(void (^)(RDLParagraph *layout))change {
+- (void)changeSelectedParagraphs:(void (^)(RDLParagraphLayout *layout))change {
   NSTextView *tv = _textView;
   NSRange selection = [tv selectedRange];
   NSAttributedString *changed = [RDLRichTextEditor text:[tv textStorage]
@@ -163,16 +145,15 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
   (void)sender;
   NSInteger at = [_listPop indexOfSelectedItem];
   RDLListStyle style = at > 0 ? (RDLListStyle)[RDLListStyles()[(NSUInteger)at] integerValue] : RDLListStyleNone;
-  [self changeSelectedParagraphs:^(RDLParagraph *layout) {
+  [self changeSelectedParagraphs:^(RDLParagraphLayout *layout) {
     BOOL list = style != RDLListStyleNone;
     layout.listStyle = list ? style : RDLListStyleUnspecified;
     layout.listLevel = list ? MAX(layout.listLevel, 1) : 0;
   }];
 }
 
-// In and out: a list item a level, any other paragraph a quarter of an inch.
 - (void)moveSelectedParagraphsBy:(NSInteger)steps {
-  [self changeSelectedParagraphs:^(RDLParagraph *layout) {
+  [self changeSelectedParagraphs:^(RDLParagraphLayout *layout) {
     BOOL list = layout.listStyle == RDLListStyleBulleted || layout.listStyle == RDLListStyleNumbered;
     if (list) {
       layout.listLevel = MAX(layout.listLevel + steps, 1);
@@ -203,16 +184,12 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
 }
 
 - (void)prepareToolbar {
-  // The installed families are a fact about the machine, so the popup is
-  // filled here rather than in the XIB.
   [_fontPopup removeAllItems];
   [_fontPopup addItemsWithTitles:[[NSFontManager sharedFontManager] availableFontFamilies]];
   for (NSNumber *size in [RDLRichTextFormatter standardFontSizes])
     [_sizeCombo addItemWithObjectValue:[size stringValue]];
 
-  // What each button shows. A letter in a 30-point button is a title the
-  // platform has to draw for us, and GNUstep draws its own default instead --
-  // eight buttons reading "Butt". A drawn glyph belongs to us.
+  // Drawn glyphs: GNUstep draws its own default title in a 30-point button ("Butt").
   NSArray<NSNumber *> *glyphs = @[
     @(RDLToolbarGlyphBold), @(RDLToolbarGlyphItalic), @(RDLToolbarGlyphUnderline),
     @(RDLToolbarGlyphStrikethrough), @(RDLToolbarGlyphAlignLeft),
@@ -230,12 +207,9 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
     [control setRefusesFirstResponder:YES];
 
   for (NSButton *b in buttons) {
-    // Push-on/push-off so a button can show that the selection is already
-    // bold. Set here because the raw XIB spelling for a toggle is fiddly and
-    // this is provably right.
+    // Set in code: the XIB spelling for a toggle button is fiddly.
     [b setButtonType:NSPushOnPushOffButton];
-    // Without this a click moves focus out of the text view, which drops the
-    // selection the button was about to format.
+    // Else a click moves focus out of the text view and drops the selection.
     [b setRefusesFirstResponder:YES];
   }
   [_fontPopup setRefusesFirstResponder:YES];
@@ -243,8 +217,7 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
   [_textView setDelegate:self];
 }
 
-// Mirror the selection into the bar. A mixed selection leaves its button off
-// rather than claiming the whole run is bold.
+// A mixed selection leaves its button off.
 - (void)syncToolbar {
   RDLRichTextState *state =
       [RDLRichTextFormatter stateOfText:[_textView textStorage]
@@ -267,15 +240,14 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
   [_alignCenterButton setState:(!mixed && a == NSCenterTextAlignment) ? NSOnState : NSOffState];
   [_alignRightButton setState:(!mixed && a == NSRightTextAlignment) ? NSOnState : NSOffState];
   [_alignJustifyButton setState:(!mixed && a == NSJustifiedTextAlignment) ? NSOnState : NSOffState];
-  // The list the caret's paragraph is in, if any.
   NSUInteger caret = MIN([_textView selectedRange].location, [[_textView textStorage] length]);
   NSUInteger probe = caret < [[_textView textStorage] length] ? caret : (caret > 0 ? caret - 1 : 0);
-  RDLParagraph *layout = [[_textView textStorage] length]
+  RDLParagraphLayout *layout = [[_textView textStorage] length]
                              ? [[_textView textStorage] attribute:RDLParagraphLayoutAttributeName
                                                           atIndex:probe
                                                    effectiveRange:NULL]
                              : nil;
-  NSUInteger list = [layout isKindOfClass:[RDLParagraph class]] ? [RDLListStyles() indexOfObject:@(layout.listStyle)]
+  NSUInteger list = [layout isKindOfClass:[RDLParagraphLayout class]] ? [RDLListStyles() indexOfObject:@(layout.listStyle)]
                                                                 : NSNotFound;
   [_listPop selectItemAtIndex:list == NSNotFound ? 0 : (NSInteger)list];
 }
@@ -285,15 +257,12 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
   [self syncToolbar];
 }
 
-// One path for every formatting change: ask the formatter, take back the
-// typing attributes, then re-read the selection so the bar tells the truth.
 - (void)applyChange:(NSDictionary * (^)(NSMutableAttributedString *storage, NSRange range,
                                         NSDictionary *typing))change {
   NSTextView *tv = _textView;
   NSRange range = [tv selectedRange];
   NSTextStorage *storage = [tv textStorage];
-  // Through the text view's own undo manager, so Cmd+Z in the panel steps
-  // back through formatting the same way it steps back through typing.
+  // Through the text view's undo manager, so undo steps through formatting like typing.
   if (range.length && ![tv shouldChangeTextInRange:range replacementString:nil])
     return;
   NSDictionary *typing = change(storage, range, [tv typingAttributes]);
@@ -403,14 +372,7 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
   [NSApp stopModalWithCode:NSModalResponseCancel];
 }
 
-// Expressions nest inside rich text and not the other way round: a run's text
-// may be an expression, so it is inserted here, at the insertion point, taking
-// the formatting of the text around it. The field beside a plain attribute
-// cannot offer this, which is why the editor has its own way in.
-// On a pill this edits that expression and replaces it; elsewhere it inserts a
-// new one. The same button either way, as the XForms Designer does with
-// xf:output, which is the same idea: an element interspersed with the text
-// whose content is computed rather than typed.
+// Edits the expression under the selection, or inserts a new run taking the surrounding formatting.
 - (void)insertExpression:(id)sender {
   (void)sender;
   NSRange pill = [self expressionRunAtSelection];
@@ -428,8 +390,7 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
   NSRange at = pill.location != NSNotFound ? pill : [_textView selectedRange];
   if (at.location == NSNotFound)
     at = NSMakeRange([[_textView textStorage] length], 0);
-  // A run of its own, carrying the expression: what goes into the report is a
-  // TextRun whose Value is that expression, not the text of it pasted in.
+  // The run's Value is the expression, not its text pasted in.
   NSAttributedString *run = [RDLRichTextCodec expressionRun:source baseStyle:_item.style];
   [[_textView textStorage] replaceCharactersInRange:at withAttributedString:run];
   [_textView setSelectedRange:NSMakeRange(at.location + [run length], 0)];
@@ -437,8 +398,7 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
   [self syncToolbar];
 }
 
-// Typing can split or delete a pill's characters, so the tint is reapplied
-// from the attribute rather than left where it was drawn.
+// Typing can split or delete a pill's characters, so the tint is reapplied from the attribute.
 - (void)textDidChange:(NSNotification *)note {
   (void)note;
   [self retintExpressionRuns];
@@ -446,8 +406,6 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
 
 #pragma mark - Pills
 
-// The expression run the selection is on, or NSNotFound. A caret anywhere
-// inside one counts, which is what makes the button read as editing it.
 - (NSRange)expressionRunAtSelection {
   NSTextStorage *storage = [_textView textStorage];
   NSRange sel = [_textView selectedRange];
@@ -463,8 +421,6 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
   return value ? effective : NSMakeRange(NSNotFound, 0);
 }
 
-// An expression reads as a pill: tinted, so it is plainly one thing rather
-// than text that happens to start with "=".
 - (void)retintExpressionRuns {
   NSTextStorage *storage = [_textView textStorage];
   NSRange all = NSMakeRange(0, [storage length]);
@@ -484,9 +440,7 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
   [storage endEditing];
 }
 
-// A pill is atomic: a caret may not rest inside one, and a selection that
-// crosses an edge swallows it whole. Editing half an expression would leave
-// text that is neither the expression nor a literal.
+// Pills are atomic: editing half an expression leaves neither an expression nor a literal.
 - (NSRange)textView:(NSTextView *)view
     willChangeSelectionFromCharacterRange:(NSRange)from
                          toCharacterRange:(NSRange)to {
@@ -511,8 +465,7 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
 }
 
 + (NSColor *)paperColorForItem:(RDLTextbox *)item {
-  // Paper, not ink: a textbox with no fill of its own is edited on white,
-  // whatever the desktop appearance is.
+  // A textbox with no fill is edited on white, whatever the desktop appearance.
   return RDLColorIsTransparent(item.style.backgroundColor)
              ? [NSColor whiteColor]
              : RDLColorFromHex(item.style.backgroundColor);
@@ -526,32 +479,22 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
   if (item == nil || ![item isKindOfClass:[RDLTextbox class]])
     return nil;
   RDLRichTextEditor *ed = [[RDLRichTextEditor alloc] init];
-  // The panel -- window, formatting bar, text view and buttons -- is all in
-  // the XIB.
   NSNib *nib = [[NSNib alloc] initWithNibNamed:@"RDLRichTextEditor"
                                         bundle:RDLKitUIBundle()];
   if (![nib instantiateWithOwner:ed topLevelObjects:NULL])
     return nil;
   RDLOwnWindow(ed.window);
 
-
   [ed.window setTitle:[NSString stringWithFormat:@"Rich Text — %@", item.name]];
   NSTextView *tv = ed.textView;
   [[tv textContainer] setWidthTracksTextView:YES];
-  // The text view shows report content, which is printed on paper and carries
-  // its own colours -- so it is painted like paper rather than following the
-  // system appearance. Left to inherit, a dark-mode desktop gave a dark
-  // background under the report's own dark ink and the text vanished.
+  // Painted like paper: inheriting dark mode put the report's dark ink on a dark background.
   NSColor *paper = [self paperColorForItem:item];
   [tv setDrawsBackground:YES];
   [tv setBackgroundColor:paper];
   [tv setTextColor:[self inkColorForItem:item]];
   [tv setInsertionPointColor:[self inkColorForItem:item]];
-  // The clip view as well as the scroll view. A text view shorter than the
-  // area it scrolls in leaves the rest of that area to the clip view, which
-  // paints in the desktop appearance -- dark, under the report's own dark ink.
-  // -[NSScrollView setBackgroundColor:] forwards to the clip view on both
-  // platforms, but saying so directly means it does not depend on that.
+  // The clip view too: it paints the area below a short text view in the desktop appearance.
   [[tv enclosingScrollView] setDrawsBackground:YES];
   [[tv enclosingScrollView] setBackgroundColor:paper];
   [[[tv enclosingScrollView] contentView] setDrawsBackground:YES];
@@ -574,8 +517,7 @@ static NSArray<NSNumber *> *RDLParagraphStarts(NSString *string) {
     return NO;
   [ed.window center];
   NSInteger code = [NSApp runModalForWindow:ed.window];
-  // Ordered out rather than closed, once, on both paths: the text storage is
-  // read below, and the session has to end before the window goes away.
+  // The session must end before the window goes; the text storage is read below.
   [ed.window orderOut:nil];
   if (code != NSModalResponseOK)
     return NO;

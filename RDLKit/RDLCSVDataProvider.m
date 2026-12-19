@@ -9,8 +9,7 @@
   return @"CSV";
 }
 
-// The delimiter a connect string names. Written as a character, or by name for
-// the two nobody can type into a properties list.
+// Written as a character, or by name for the ones nobody can type into a properties list.
 static NSString *RDLCSVDelimiter(NSDictionary<NSString *, NSString *> *properties) {
   NSString *named = properties[@"delimiter"] ?: properties[@"separator"];
   if ([named length] == 0)
@@ -27,8 +26,7 @@ static NSString *RDLCSVDelimiter(NSDictionary<NSString *, NSString *> *propertie
   return [named substringToIndex:1];
 }
 
-// One line, split on the delimiter, honouring quotes: a quoted field may hold
-// the delimiter, and "" inside one is a quote.
+// A quoted field may hold the delimiter, and "" inside one is a quote.
 static NSArray<NSString *> *RDLCSVSplit(NSString *line, NSString *delimiter) {
   NSMutableArray *out = [NSMutableArray array];
   NSMutableString *field = [NSMutableString string];
@@ -63,9 +61,7 @@ static NSArray<NSString *> *RDLCSVSplit(NSString *line, NSString *delimiter) {
   return out;
 }
 
-// Fixed-width: "Widths=10,20,8" says where the columns are. A short line is
-// padded rather than dropped, because a trailing blank column is normal in
-// these files.
+// A short line is padded rather than dropped: a trailing blank column is normal in these files.
 static NSArray<NSString *> *RDLFixedWidthSplit(NSString *line, NSArray<NSNumber *> *widths) {
   NSMutableArray *out = [NSMutableArray array];
   NSUInteger at = 0;
@@ -91,8 +87,7 @@ static NSArray<NSString *> *RDLFixedWidthSplit(NSString *line, NSArray<NSNumber 
   return [self rowsFromData:documentData properties:properties columns:NULL error:error];
 }
 
-// The file's columns, in the file's order: the header row's names, or
-// Column1, Column2 ... A row is a dictionary, which keeps no order of its own.
+// Returned separately because a row dictionary keeps no order.
 - (NSArray<NSString *> *)columnsFromData:(NSData *)documentData
                               properties:(NSDictionary<NSString *, NSString *> *)properties {
   NSArray<NSString *> *columns = nil;
@@ -129,8 +124,6 @@ static NSArray<NSString *> *RDLFixedWidthSplit(NSString *line, NSArray<NSNumber 
     }
   }
   NSString *delimiter = RDLCSVDelimiter(properties);
-  // Headers unless the file says otherwise: a first line of column names is
-  // what nearly every one of these files has.
   NSString *headerSpec = properties[@"hasheaders"] ?: properties[@"headers"];
   BOOL hasHeaders = headerSpec == nil || [headerSpec boolValue] ||
                     [[headerSpec lowercaseString] isEqualToString:@"yes"];

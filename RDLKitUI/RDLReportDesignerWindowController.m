@@ -6,8 +6,7 @@
 #import "RDLPane.h"
 #import "RDLKit.h"
 
-// The windows +showDesignerForURL:error: opened, kept until they close: a
-// window nobody holds is a window that disappears.
+// Kept until they close, or they would disappear.
 static NSMutableSet<RDLReportDesignerWindowController *> *RDLOpenStandaloneDesigners(void) {
   static NSMutableSet *open = nil;
   static dispatch_once_t once;
@@ -19,7 +18,6 @@ static NSMutableSet<RDLReportDesignerWindowController *> *RDLOpenStandaloneDesig
 
 @interface RDLReportDesignerWindowController ()
 @property (nonatomic, readwrite, strong) RDLReportDesigner *designer;
-// RDLReportDesignerWindow.xib: the window, and the view the designer fills.
 @property (nonatomic, strong) IBOutlet NSView *designerHost;
 @end
 
@@ -42,8 +40,7 @@ static NSMutableSet<RDLReportDesignerWindowController *> *RDLOpenStandaloneDesig
     _designer = designer ?: [[RDLReportDesigner alloc] init];
     if (_designer.delegate == nil)
       _designer.delegate = self;
-    // Placed by -stepClearOfOtherReports, not cascaded: Cocoa cascades after
-    // -windowDidLoad and would undo it.
+    // Cocoa cascades after -windowDidLoad and would undo -stepClearOfOtherReports.
     [self setShouldCascadeWindows:NO];
     [self window];
     [[NSNotificationCenter defaultCenter] addObserver:self
@@ -75,8 +72,6 @@ static NSMutableSet<RDLReportDesignerWindowController *> *RDLOpenStandaloneDesig
 
 #pragma mark - The window's delegate
 
-// Text fields get the designer's expression-aware field editor, so `complete:`
-// uses the RDL completion range.
 - (id)windowWillReturnFieldEditor:(NSWindow *)sender toObject:(id)client {
   RDL_UNUSED(sender);
   return [_designer fieldEditorForClient:client];
@@ -109,18 +104,12 @@ static NSMutableSet<RDLReportDesignerWindowController *> *RDLOpenStandaloneDesig
     [[self window] setDocumentEdited:dirty];
 }
 
-// A subreport is another .rdl. Opening one is opening that document -- its own
-// window, its own undo stack, its own save -- placed beside this one so the
-// master and the detail can be seen together.
 - (BOOL)reportDesigner:(RDLReportDesigner *)designer openSubreportAtURL:(NSURL *)url {
   RDL_UNUSED(designer);
   NSArray<NSWindowController *> *opened = nil;
   if ([self document] != nil) {
     NSError *err = nil;
-    // The synchronous opener, deprecated on macOS since 10.7 and the only one
-    // GNUstep has. The asynchronous replacement would also mean placing the
-    // window from a completion block, for a document that is being read from
-    // a local file either way.
+    // Deprecated on macOS but the only opener GNUstep has.
 #if defined(__clang__)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
@@ -170,19 +159,14 @@ static NSMutableSet<RDLReportDesignerWindowController *> *RDLOpenStandaloneDesig
 
 #pragma mark - The title
 
-// Titled by the document as soon as it has one: the window was loaded before
-// the document architecture attached it, and gnustep-gui does not title a
-// loaded window again when its document arrives.
+// gnustep-gui does not retitle a loaded window when its document arrives.
 - (void)setDocument:(id)document {
   [super setDocument:document];
   [self updateWindowTitle];
 }
 
 - (void)updateWindowTitle {
-  // A window belonging to a document is titled by the document architecture,
-  // which also draws the edited mark and the proxy icon. Only a window built
-  // without one -- a check, a preview of a report that has no file -- has to
-  // write its own title.
+  // Only a window with no document writes its own title.
   if ([self document] != nil) {
     [self synchronizeWindowTitleWithDocumentName];
     return;
@@ -195,18 +179,10 @@ static NSMutableSet<RDLReportDesignerWindowController *> *RDLOpenStandaloneDesig
 
 #pragma mark - Where it opens
 
-// GET-07: a second report's window does not land exactly on the first. The
-// window controller's cascade wraps back to the top left of the screen once
-// enough have opened (at once on a small screen), and there it can fall
-// squarely on a report that is still open -- every one of them then looks
-// like one window. So each report window opens where the XIB puts it and is
-// stepped down and across from any it would cover: a cascade that never
-// wraps onto an open report.
+// The controller's cascade wraps back to the top left and can land exactly on an open report; step clear instead.
 - (void)stepClearOfOtherReports {
   NSWindow *mine = [self window];
-  // Fitted to the screen first, where the window server would put it on
-  // showing it: on a screen smaller than the XIB's window that is the top
-  // left, and only there does it cover another.
+  // Fitted to the screen first, as the window server would on showing it.
   NSRect screen = [[mine screen] ?: [NSScreen mainScreen] visibleFrame];
   if (!NSIsEmptyRect(screen) && !NSContainsRect(screen, [mine frame])) {
     NSRect fitted = [mine frame];
@@ -228,14 +204,11 @@ static NSMutableSet<RDLReportDesignerWindowController *> *RDLOpenStandaloneDesig
     }
     if (!covers)
       return;
-    // Down and across if the screen has room there, otherwise whichever
-    // diagonal it has room for: a step off the screen is put straight back.
+    // A step off the screen would be put straight back.
     NSRect visible = [[mine screen] ?: [NSScreen mainScreen] visibleFrame];
     NSRect frame = [mine frame];
     NSPoint steps[] = { {24, -24}, {-24, -24}, {24, 24}, {-24, 24} };
-    // On a screen the window fills, no step keeps all of it on the screen,
-    // and the screen would put it straight back: then it steps with its
-    // title bar and gives up what would hang off the screen.
+    // On a screen the window fills, step with the title bar and let the rest hang off.
     NSRect moved = NSZeroRect;
     for (size_t i = 0; i < sizeof steps / sizeof steps[0] && NSIsEmptyRect(moved); i++) {
       NSRect candidate = NSOffsetRect(frame, steps[i].x, steps[i].y);
@@ -253,10 +226,7 @@ static NSMutableSet<RDLReportDesignerWindowController *> *RDLOpenStandaloneDesig
   }
 }
 
-// Side by side: the new window takes the space to the right of this one, or
-// the space to its left when there is no room, and matches its height. Nothing
-// is moved that the person has already arranged -- only the window being
-// opened is placed.
+// Only the window being opened is placed.
 - (void)placeBesideMe:(NSWindow *)other {
   NSWindow *mine = [self window];
   if (mine == nil || other == nil || other == mine)
@@ -266,15 +236,10 @@ static NSMutableSet<RDLReportDesignerWindowController *> *RDLOpenStandaloneDesig
     visible = [[NSScreen mainScreen] visibleFrame];
   NSRect me = [mine frame];
   NSRect theirs = [other frame];
-  // Never wider or taller than the screen it has to appear on: a window put
-  // where it does not fit is one whose far side cannot be reached, and its
-  // tab bars and inspector go with it.
   theirs.size.width = MIN(NSWidth(theirs), NSWidth(visible));
   theirs.size.height = MIN(NSHeight(theirs), NSHeight(visible));
 
-  // Beside this window if a whole designer fits there. Squeezing one into
-  // whatever sliver is left is worse than not placing it at all: under the
-  // minimum the split view drops a pane, which is the window arriving broken.
+  // Under the minimum size the split view drops a pane.
   CGFloat need = RDLReportDesignerMinimumSize().width;
   CGFloat rightRoom = NSMaxX(visible) - NSMaxX(me);
   CGFloat leftRoom = NSMinX(me) - NSMinX(visible);
@@ -285,9 +250,6 @@ static NSMutableSet<RDLReportDesignerWindowController *> *RDLOpenStandaloneDesig
     theirs.size.width = MIN(NSWidth(theirs), leftRoom);
     theirs.origin.x = NSMinX(me) - NSWidth(theirs);
   } else {
-    // No room either side -- a full-screen parent, or simply a small screen.
-    // The middle of the screen, whole, which is where a window nobody has
-    // placed belongs.
     [other setFrame:theirs display:YES];
     [other center];
     return;
@@ -299,16 +261,12 @@ static NSMutableSet<RDLReportDesignerWindowController *> *RDLOpenStandaloneDesig
 
 #pragma mark - What the designer answers for the window
 
-// The window controller is in the responder chain after the window; what the
-// designer does, it does from here as well -- the menu commands, and the
-// methods and keys the checks have always reached through the window.
+// The window controller is in the responder chain after the window, so it forwards to the designer.
 + (NSString *)openingNotesForReport:(RDLReport *)report {
   return [RDLReportDesigner openingNotesForReport:report];
 }
 
-// Only what the designer adds: what it inherits from NSViewController -- its
-// view, its title, the NSEditor methods the document architecture sends a
-// window controller -- is not the window's to answer for.
+// Not what the designer inherits from NSViewController (view, title, NSEditor methods).
 - (BOOL)designerAnswers:(SEL)selector {
   return [_designer respondsToSelector:selector] &&
          ![NSViewController instancesRespondToSelector:selector];

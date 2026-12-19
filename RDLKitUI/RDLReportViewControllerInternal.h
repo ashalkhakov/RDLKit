@@ -5,8 +5,7 @@
 @class RDLDocument;
 
 @interface RDLReportViewController ()
-// The report, its parameters' values and its data, as a document that is
-// never saved and never shown to the document controller.
+// Never saved nor registered with the document controller.
 @property (nonatomic, readonly, strong) RDLDocument *document;
 + (BOOL)performsCommand:(SEL)action;
 - (void)viewFrameDidChange;

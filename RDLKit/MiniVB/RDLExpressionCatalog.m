@@ -16,7 +16,6 @@ NSString *RDLExpressionContextDescription(RDLExpressionContext context) {
 
 @implementation RDLFunctionInfo
 
-// A picker that has nothing better to type types the name itself.
 - (NSString *)insertion {
   return _insertion ?: _name;
 }
@@ -39,14 +38,7 @@ NSString *RDLExpressionContextDescription(RDLExpressionContext context) {
 
 @implementation RDLExpressionCatalog
 
-// Built once, and the one place any of this is written down. Every name here
-// is one the evaluator answers to -- a form the compiler knows, or a function
-// of the runtime library -- rather than one taken from the RDL specification,
-// so the picker cannot offer a function this evaluator does not have.
-//
-// The order the categories come out in is the order of the last column below,
-// first appearance first. It is a reading order -- what a report author
-// reaches for soonest -- and not an alphabet, which is why it is not sorted.
+// Only names the evaluator answers to, so the picker cannot offer a function it lacks. Categories come out in reading order, not sorted.
 + (NSArray<RDLFunctionCategory *> *)categories {
   static NSArray *categories;
   static dispatch_once_t once;
@@ -206,8 +198,6 @@ NSString *RDLExpressionContextDescription(RDLExpressionContext context) {
       f.name = row[0];
       f.signature = row[1];
       f.summary = row[2];
-      // The bracket comes with it: what a function needs next is its
-      // arguments, and the caret lands where they go.
       f.insertion = [row[0] stringByAppendingString:@"("];
 
       NSMutableArray *bucket = grouped[row[3]];
@@ -225,8 +215,6 @@ NSString *RDLExpressionContextDescription(RDLExpressionContext context) {
   return categories;
 }
 
-// Every function there is, which is every function in a category: a function
-// with no category would be one the picker could never reach.
 + (NSArray<RDLFunctionInfo *> *)functions {
   static NSArray *functions;
   static dispatch_once_t once;

@@ -5,10 +5,7 @@
 #import "RDLDocument.h"
 #import "RDLDesignerTestSupport.h"
 
-// Every view inside a pane, in the order they were added. The controls a pane
-// offers are not all its own children any more -- the parameter prompts are a
-// view of their own, shared with the preview's bar -- and what a check wants
-// to know is what the pane offers, not which view holds it.
+// Some of a pane's controls are in shared subviews, such as the parameter prompts.
 static NSArray<NSView *> *RDLEveryViewUnder(NSView *view) {
   NSMutableArray<NSView *> *found = [NSMutableArray array];
   for (NSView *v in [view subviews]) {
@@ -19,13 +16,7 @@ static NSArray<NSView *> *RDLEveryViewUnder(NSView *view) {
 }
 
 
-// A grouped-jobs report, mirroring the kit checks' fixture, so the editing
-// checks have a tablix with a row group to work on.
-// A textbox in the body, plus a rectangle holding one child, so the checks can
-// exercise nesting, ordering and container policy.
-// The data source a fixture's datasets read from. A report no longer comes
-// with one, and a dataset that names none is a fault the checker reports, so a
-// fixture that has datasets declares a source the way a real report does.
+// A dataset that names no source is a fault the checker reports.
 static RDLDataSource *RDLDemoSource(RDLReport *report) {
   RDLDataSource *source = [[RDLDataSource alloc] init];
   source.name = @"Demo";
@@ -47,7 +38,7 @@ static RDLReport *RDLEditableReport(void) {
 
   RDLTextbox *text = [[RDLTextbox alloc] init];
   text.name = @"Title";
-  text.value = @"Hello";
+  text.value = RDLV(@"Hello");
   text.left = 1.0;
   text.top = 1.0;
   text.width = 2.0;
@@ -62,7 +53,7 @@ static RDLReport *RDLEditableReport(void) {
   rect.height = 1.0;
   RDLTextbox *child = [[RDLTextbox alloc] init];
   child.name = @"Inner";
-  child.value = @"Nested";
+  child.value = RDLV(@"Nested");
   [rect.items addObject:child];
   [r.body.items addObject:rect];
   return r;
@@ -95,8 +86,8 @@ static RDLReport *RDLGroupedJobs(void) {
   tab.rowGroups = @[ @"Finish" ];
   tab.noRowsMessage = @"No jobs in this run.";
   tab.columnSpecs = @[
-    @{@"width" : @2.8, @"header" : @"Job", @"value" : @"=Fields!Job.Value"},
-    @{@"width" : @2.1, @"header" : @"Amount", @"value" : @"=Fields!Amount.Value"},
+    RDLTestColumn(2.8, @"Job", @"=Fields!Job.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(2.1, @"Amount", @"=Fields!Amount.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
   ];
   [tab rebuildTablix];
   [r.body.items addObject:tab];
@@ -107,15 +98,6 @@ static RDLReport *RDLGroupedJobs(void) {
 @end
 @implementation RDLEditingCoreTests
 
-// GNUstep asserts that the shared application exists before anything touches a
-// font -- "The shared NSApplication instance must be created before methods
-// that need the backend may be called" -- and measuring text does. Cocoa is
-// laxer and does not mind.
-//
-// Per test rather than per class: +setUp is a later addition to XCTest and
-// GNUstep's implementation does not call it, which the font assertion proved
-// by surviving one. -setUp every implementation has, and -sharedApplication
-// is idempotent.
 - (void)testDocument {
   RDLDocument *doc = [[RDLDocument alloc] initWithReport:RDLEditableReport()];
 
@@ -124,14 +106,12 @@ static RDLReport *RDLGroupedJobs(void) {
   if (doc.undoManager == nil)
     XCTFail(@"%@", @"document should own an undo manager");
 
-  // Parameter values are preview bindings, not document content: setting one
-  // must not dirty the file.
+  // Parameter values are preview bindings, not document content.
   RDLParameter *p = [[RDLParameter alloc] init];
   p.name = @"Customer";
   p.defaultValue = [RDLValue literal:@"Acme"];
   [doc.report.parameters addObject:p];
   [doc syncParamValuesFromReport];
-  // Nothing is given until someone gives it; the default is the report's own.
   if (doc.paramValues[@"Customer"] != nil ||
       ![[[doc parameterValues] valueNamed:@"Customer"].value isEqualToString:@"Acme"])
     XCTFail(@"%@", @"a parameter nobody has given a value has its default");
@@ -141,16 +121,13 @@ static RDLReport *RDLGroupedJobs(void) {
   if (doc.isDirty)
     XCTFail(@"%@", @"changing a preview parameter must not dirty the document");
 
-  // An edit dirties it.
   RDLEditor *ed = [[RDLEditor alloc] initWithDocument:doc];
   RDLTextbox *title = (RDLTextbox *)doc.report.body.items.firstObject;
-  [ed setValue:@"Changed" forKeyPath:@"value" ofItem:title];
+  [ed setValue:RDLV(@"Changed") forKeyPath:@"value" ofItem:title];
   if (!doc.isDirty)
     XCTFail(@"%@", @"an edit should dirty the document");
 
-  // Save round-trip: writes, clears dirty, and leaves the report's own name
-  // alone -- the name is the report's, written in the file and read by
-  // Globals!ReportName, and a report that has one keeps it.
+  // The name is the report's own, read by Globals!ReportName, so saving leaves it alone.
   NSString *tmp = [NSTemporaryDirectory()
       stringByAppendingPathComponent:@"rdl-doc-check.rdl"];
   NSURL *url = [NSURL fileURLWithPath:tmp];
@@ -170,15 +147,15 @@ static RDLReport *RDLGroupedJobs(void) {
                                                err.localizedDescription]);
   else {
     RDLTextbox *t = (RDLTextbox *)reopened.report.body.items.firstObject;
-    if (![t.value isEqualToString:@"Changed"])
+    if (![t.value.source isEqualToString:@"Changed"])
       XCTFail(@"%@", @"reopened document lost the edit");
     if (reopened.isDirty)
       XCTFail(@"%@", @"a freshly opened document should not be dirty");
   }
   [[NSFileManager defaultManager] removeItemAtURL:url error:NULL];
 
-  // Loading resets undo — you cannot undo across a document boundary.
-  [ed setValue:@"Again" forKeyPath:@"value" ofItem:doc.report.body.items.firstObject];
+  // You cannot undo across a document boundary.
+  [ed setValue:RDLV(@"Again") forKeyPath:@"value" ofItem:doc.report.body.items.firstObject];
   if (!doc.undoManager.canUndo)
     XCTFail(@"%@", @"expected an undoable edit before load");
   [doc loadReport:RDLEditableReport()];
@@ -194,26 +171,23 @@ static RDLReport *RDLGroupedJobs(void) {
   RDLEditor *ed = [[RDLEditor alloc] initWithDocument:doc];
   RDLTextbox *title = (RDLTextbox *)doc.report.body.items.firstObject;
 
-  // A no-op assignment registers nothing. AppKit re-sends a field's value on
-  // every focus change, so without this the undo stack fills with nothing.
-  [ed setValue:@"Hello" forKeyPath:@"value" ofItem:title];
+  // AppKit re-sends a field's value on every focus change, so a no-op must register nothing.
+  [ed setValue:RDLV(@"Hello") forKeyPath:@"value" ofItem:title];
   if (doc.undoManager.canUndo)
     XCTFail(@"%@", @"a no-op edit should not register undo");
   if (doc.isDirty)
     XCTFail(@"%@", @"a no-op edit should not dirty the document");
 
-  // Property edit: undo restores, redo re-applies.
-  [ed setValue:@"Second" forKeyPath:@"value" ofItem:title];
-  if (![title.value isEqualToString:@"Second"])
+  [ed setValue:RDLV(@"Second") forKeyPath:@"value" ofItem:title];
+  if (![title.value.source isEqualToString:@"Second"])
     XCTFail(@"%@", @"edit did not apply");
   [doc.undoManager undo];
-  if (![title.value isEqualToString:@"Hello"])
+  if (![title.value.source isEqualToString:@"Hello"])
     XCTFail(@"%@", [NSString stringWithFormat:@"undo left value %@", title.value]);
   [doc.undoManager redo];
-  if (![title.value isEqualToString:@"Second"])
+  if (![title.value.source isEqualToString:@"Second"])
     XCTFail(@"%@", [NSString stringWithFormat:@"redo left value %@", title.value]);
 
-  // A nested key path reaches the style, and undoes just as well.
   [ed setValue:@"Courier" forKeyPath:@"style.fontFamily" ofItem:title];
   if (![title.style.fontFamily isEqualToString:@"Courier"])
     XCTFail(@"%@", @"style key path edit did not apply");
@@ -221,7 +195,6 @@ static RDLReport *RDLGroupedJobs(void) {
   if ([title.style.fontFamily isEqualToString:@"Courier"])
     XCTFail(@"%@", @"undo did not restore the style key path");
 
-  // Geometry: both coordinates restore as one step, and values snap.
   [ed moveItem:title toLeft:1.53 top:2.02];
   if (fabs(title.left - 1.55) > 0.0001 || fabs(title.top - 2.0) > 0.0001)
     XCTFail(@"%@", [NSString stringWithFormat:@"move should snap to the grid, got %g,%g",
@@ -235,8 +208,7 @@ static RDLReport *RDLGroupedJobs(void) {
   if (fabs(title.width - 2.0) > 0.0001 || fabs(title.height - 0.3) > 0.0001)
     XCTFail(@"%@", @"undoing a resize should restore both dimensions at once");
 
-  // A drag is many moves but one undo step: the group keeps only the first
-  // inverse, so undo returns to where the gesture started.
+  // The group keeps only the first inverse, so undo returns to where the gesture started.
   [ed beginGroup:@"Move"];
   for (NSInteger i = 1; i <= 8; i++)
     [ed moveItem:title toLeft:1.0 + 0.05 * i top:1.0];
@@ -248,16 +220,13 @@ static RDLReport *RDLGroupedJobs(void) {
   if (fabs(title.left - 1.0) > 0.0001)
     XCTFail(@"%@", [NSString stringWithFormat:@"one undo should revert the whole drag, got %g",
                                                (double)title.left]);
-  // Atomic in both directions: one redo replays the whole gesture, which is
-  // what proves the eight moves collapsed into a single group rather than
-  // merely that the first inverse happened to restore the start value.
+  // Proves the moves collapsed into one group, not merely that the first inverse restored the start.
   [doc.undoManager redo];
   if (fabs(title.left - 1.4) > 0.0001)
     XCTFail(@"%@", [NSString stringWithFormat:@"one redo should replay the whole drag, got %g",
                                                (double)title.left]);
   [doc.undoManager undo];
 
-  // Structure: remove and undo restores position in the sibling order.
   RDLRectangle *box = (RDLRectangle *)doc.report.body.items[1];
   if (![ed removeItem:box])
     XCTFail(@"%@", @"removeItem should find and remove the rectangle");
@@ -267,7 +236,6 @@ static RDLReport *RDLGroupedJobs(void) {
   if ([doc.report.body.items count] != 2 || doc.report.body.items[1] != box)
     XCTFail(@"%@", @"undoing a remove should restore the item at its old index");
 
-  // Removing a nested child finds it through the Rectangle.
   RDLItem *inner = box.items.firstObject;
   if (![ed removeItem:inner])
     XCTFail(@"%@", @"removeItem should reach a nested child");
@@ -277,7 +245,6 @@ static RDLReport *RDLGroupedJobs(void) {
   if ([box.items count] != 1 || box.items.firstObject != inner)
     XCTFail(@"%@", @"undo should put the nested child back");
 
-  // Insert and undo.
   RDLTextbox *fresh = [[RDLTextbox alloc] init];
   fresh.name = @"Added";
   [ed addItem:fresh into:doc.report.body.items bandKey:@"body"];
@@ -290,7 +257,6 @@ static RDLReport *RDLGroupedJobs(void) {
   if (doc.report.body.items.lastObject != fresh)
     XCTFail(@"%@", @"redoing an insert should put it back");
 
-  // Report-level edits go through the same machinery.
   [ed setReportValue:@(8.27) forKeyPath:@"page.pageWidth"];
   if (fabs(doc.report.page.pageWidth - 8.27) > 0.0001)
     XCTFail(@"%@", @"report key path edit did not apply");
@@ -298,12 +264,11 @@ static RDLReport *RDLGroupedJobs(void) {
   if (fabs(doc.report.page.pageWidth - 8.5) > 0.0001)
     XCTFail(@"%@", @"undo should restore the page width");
 
-  // Band edits too.
   [ed setValue:@(2.5) forKeyPath:@"height" ofBandWithKey:@"pageHeader"];
   if (fabs(doc.report.pageHeader.height - 2.5) > 0.0001)
     XCTFail(@"%@", @"band edit did not apply");
   [doc.undoManager undo];
-  // Back to nothing, which is the height a report with no head has.
+  // The height a report with no head has.
   if (fabs(doc.report.pageHeader.height) > 0.0001)
     XCTFail(@"%@", @"undo should restore the band height");
 }
@@ -315,8 +280,6 @@ static RDLReport *RDLGroupedJobs(void) {
   RDLTablix *tab = (RDLTablix *)r.body.items.firstObject;
   NSUInteger baseCols = [tab.tablixBody.columns count];
 
-  // Insert a column: the body gains one, the item widens, and all of that is a
-  // single undo step.
   CGFloat baseWidth = tab.width;
   [ed insertTablixColumnAtIndex:1 ofTablix:tab];
   if ([tab.tablixBody.columns count] != baseCols + 1)
@@ -327,7 +290,6 @@ static RDLReport *RDLGroupedJobs(void) {
   if ([tab.tablixBody.columns count] != baseCols || fabs(tab.width - baseWidth) > 0.0001)
     XCTFail(@"%@", @"one undo should revert the whole column insert, width and all");
 
-  // Delete a column, and refuse to delete the last one.
   [ed removeTablixColumnAtIndex:0 ofTablix:tab];
   if ([tab.tablixBody.columns count] != baseCols - 1)
     XCTFail(@"%@", @"delete column should take a column away");
@@ -340,8 +302,7 @@ static RDLReport *RDLGroupedJobs(void) {
   if ([tab.tablixBody.columns count] != 1)
     XCTFail(@"%@", @"the last column must not be deletable");
 
-  // Column width and row height, exactly as given (a drag snaps before it
-  // asks), each one step with the item's size.
+  // Exactly as given: a drag snaps before it asks.
   RDLReport *r2 = RDLGroupedJobs();
   RDLDocument *doc2 = [[RDLDocument alloc] initWithReport:r2];
   RDLEditor *ed2 = [[RDLEditor alloc] initWithDocument:doc2];
@@ -360,7 +321,6 @@ static RDLReport *RDLGroupedJobs(void) {
   if (fabs(tab2.tablixBody.rows[1].height - rowWas) > 1e-6)
     XCTFail(@"%@", @"one undo should revert the row resize");
 
-  // Grand total toggles and untoggles.
   BOOL before = [RDLTablixStructure tablixHasTotalRow:tab2];
   [ed2 toggleGrandTotalOfTablix:tab2];
   if ([RDLTablixStructure tablixHasTotalRow:tab2] == before)
@@ -370,11 +330,7 @@ static RDLReport *RDLGroupedJobs(void) {
     XCTFail(@"%@", @"undo should restore the grand total");
 }
 
-// A tablix is edited where it stands. Rebuilding it from its column list, which
-// is what inserting, deleting and moving a column and toggling the total used
-// to do, threw away what the list cannot describe: a merged heading, a cell's
-// own style, a row's height. Each edit here keeps those, stays consistent, and
-// undoes in one step.
+// Rebuilding from the column list lost merged headings, cell styles and row heights.
 - (void)testEditingATablixInPlaceKeepsWhatARebuildLost {
   RDLReport *r = RDLGroupedJobs();
   RDLDocument *doc = [[RDLDocument alloc] initWithReport:r];
@@ -395,8 +351,6 @@ static RDLReport *RDLGroupedJobs(void) {
     XCTFail(@"%@", @"the fixture should have a details row");
     return;
   }
-  // What a rebuild could not keep: a heading merged over two columns, a detail
-  // cell's own background, a taller detail row.
   RDLTablixRow *heading = body.rows[0];
   RDLItem *mergedHeading = heading.cells[0].item;
   heading.cells[0].colSpan = 2;
@@ -408,7 +362,6 @@ static RDLReport *RDLGroupedJobs(void) {
   body.rows[detailRow].height = 0.5;
   CGFloat width = tab.width;
 
-  // Inside the merged heading: the heading widens over the new column.
   [ed insertTablixColumnAtIndex:1 ofTablix:tab];
   if ([body.columns count] != columns + 1 || [[tab structuralProblems] count])
     XCTFail(@"inserting should add a consistent column: %@", [tab structuralProblems]);
@@ -437,26 +390,22 @@ static RDLReport *RDLGroupedJobs(void) {
   if (fabs(tab.width - width) > 1e-6)
     XCTFail(@"%@", @"undo should restore the width");
 
-  // Deleting the column a merged heading starts in: the heading carries on in
-  // the next column it covered.
-  NSString *headingText = [(RDLTextbox *)body.rows[0].cells[0].item value];
+  NSString *headingText = [(RDLTextbox *)body.rows[0].cells[0].item value].source;
   [ed removeTablixColumnAtIndex:0 ofTablix:tab];
   body = tab.tablixBody;
   if ([body.columns count] != columns - 1 || [[tab structuralProblems] count])
     XCTFail(@"deleting should leave a consistent table: %@", [tab structuralProblems]);
-  if (![[(RDLTextbox *)body.rows[0].cells[0].item value] isEqualToString:headingText] ||
+  if (![[(RDLTextbox *)body.rows[0].cells[0].item value].source isEqualToString:headingText] ||
       body.rows[0].cells[0].colSpan > 1)
     XCTFail(@"%@", @"the merged heading should move to the column it still covers");
   [doc.undoManager undo];
   body = tab.tablixBody;
 
-  // A column cannot be moved out from under a merged heading.
   NSUInteger before = [body.columns count];
   [ed moveTablixColumnAtIndex:1 toIndex:0 ofTablix:tab];
   if (body.rows[0].cells[0].colSpan != 2 || [body.columns count] != before)
     XCTFail(@"%@", @"a move that splits a merged cell should do nothing");
 
-  // Without the merge, the styled column moves with its style.
   RDLReport *r2 = RDLGroupedJobs();
   RDLDocument *doc2 = [[RDLDocument alloc] initWithReport:r2];
   RDLEditor *ed2 = [[RDLEditor alloc] initWithDocument:doc2];
@@ -470,13 +419,12 @@ static RDLReport *RDLGroupedJobs(void) {
   if (![tab2.tablixBody.rows[detailRow].cells[0].item.style.color isEqualToString:@"#aa0000"])
     XCTFail(@"%@", @"undoing the move should put the styled cell back first");
 
-  // The total row: a Sum of each numeric field the details show, and gone again.
   RDLDataSet *ds = [r2 dataSetNamed:tab2.dataSetName];
   for (RDLField *field in ds.fields)
     field.dataType = RDLFieldDataTypeString;
   NSString *numeric = nil;
   for (RDLTablixCell *cell in tab2.tablixBody.rows[detailRow].cells) {
-    RDLExprNode *node = [RDLExpr expressionWithSource:[(RDLTextbox *)cell.item value]].root;
+    RDLExprNode *node = [RDLExpr expressionWithSource:[(RDLTextbox *)cell.item value].source].root;
     if (node.kind == RDLExprNodeKindField && cell != tab2.tablixBody.rows[detailRow].cells[0])
       numeric = node.name;
   }
@@ -487,7 +435,7 @@ static RDLReport *RDLGroupedJobs(void) {
   [ed2 toggleGrandTotalOfTablix:tab2];
   RDLTablixRow *total = [tab2.tablixBody.rows lastObject];
   NSString *sum = [NSString stringWithFormat:@"=Sum(Fields!%@.Value)", numeric];
-  NSArray *values = [total.cells valueForKeyPath:@"item.value"];
+  NSArray *values = [total.cells valueForKeyPath:@"item.value.source"];
   if ([tab2.tablixBody.rows count] != rows + 1 || ![RDLTablixStructure tablixHasTotalRow:tab2] ||
       ![values.firstObject isEqualToString:@"Total"] || ![values containsObject:sum] ||
       [[tab2 structuralProblems] count])
@@ -513,8 +461,7 @@ static RDLReport *RDLGroupedJobs(void) {
   if (sel.scope != RDLSelectionScopeItem || sel.item != title)
     XCTFail(@"%@", @"selecting an item should hold the resolved reference");
 
-  // The reference survives an edit — this is the point of dropping name-based
-  // selection: granular undo no longer replaces the report object.
+  // Granular undo no longer replaces the report object, so the reference survives.
   [ed setValue:@"Renamed" forKeyPath:@"name" ofItem:title];
   if (sel.item != title)
     XCTFail(@"%@", @"selection should survive a rename");
@@ -522,12 +469,10 @@ static RDLReport *RDLGroupedJobs(void) {
   if (sel.item != title)
     XCTFail(@"%@", @"selection should survive an undo");
 
-  // Deleting the selected item falls back to its band rather than dangling.
   [sel itemWasRemoved:title];
   if (sel.scope != RDLSelectionScopeBand || sel.item != nil)
     XCTFail(@"%@", @"removing the selected item should fall back to its band");
 
-  // Validation drops a selection that is not in the report any more.
   RDLItem *orphan = [[RDLItem alloc] init];
   orphan.name = @"Ghost";
   [sel selectItem:orphan inBandWithKey:@"body"];
@@ -535,7 +480,6 @@ static RDLReport *RDLGroupedJobs(void) {
   if (sel.scope == RDLSelectionScopeItem)
     XCTFail(@"%@", @"validation should drop an item that is not in the report");
 
-  // Validation corrects the band of an item that is in the report.
   RDLTextbox *header = [[RDLTextbox alloc] init];
   header.name = @"HeaderText";
   [r.pageHeader.items addObject:header];
@@ -545,7 +489,6 @@ static RDLReport *RDLGroupedJobs(void) {
     XCTFail(@"%@", [NSString stringWithFormat:@"validation should fix the band key, got %@",
                                                sel.bandKey]);
 
-  // A nested child is still found by validation.
   RDLRectangle *box = (RDLRectangle *)r.body.items[1];
   [sel selectItem:box.items.firstObject inBandWithKey:@"pageFooter"];
   [sel validateAgainstReport:r];
@@ -561,7 +504,6 @@ static RDLReport *RDLGroupedJobs(void) {
   RDLReport *r = RDLEditableReport();
   RDLSelection *sel = [[RDLSelection alloc] init];
 
-  // Nothing selected: new elements land in the body, and everything is allowed.
   RDLInsertionPoint *p = [RDLItemFactory insertionPointInReport:r selection:sel];
   if (![p.bandKey isEqualToString:@"body"] || p.container != nil || p.sibling != nil)
     XCTFail(@"%@", @"report selection should insert into the body at top level");
@@ -573,7 +515,6 @@ static RDLReport *RDLGroupedJobs(void) {
   if (![[p localizedDescription] isEqualToString:@"into Body"])
     XCTFail(@"%@", [NSString stringWithFormat:@"description %@", [p localizedDescription]]);
 
-  // A plain item selected: insert after it, as a sibling.
   RDLTextbox *title = (RDLTextbox *)r.body.items.firstObject;
   [sel selectItem:title inBandWithKey:@"body"];
   p = [RDLItemFactory insertionPointInReport:r selection:sel];
@@ -583,8 +524,7 @@ static RDLReport *RDLGroupedJobs(void) {
     XCTFail(@"%@", [NSString stringWithFormat:@"sibling description %@",
                                                [p localizedDescription]]);
 
-  // A Rectangle selected: insert inside, whatever the kind -- a data region
-  // included, as MS-RDL allows.
+  // A data region included, as MS-RDL allows.
   RDLRectangle *box = (RDLRectangle *)r.body.items[1];
   [sel selectItem:box inBandWithKey:@"body"];
   p = [RDLItemFactory insertionPointInReport:r selection:sel];
@@ -601,22 +541,19 @@ static RDLReport *RDLGroupedJobs(void) {
     XCTFail(@"%@", [NSString stringWithFormat:@"container description %@",
                                                [p localizedDescription]]);
 
-  // A child of the Rectangle selected: insert as its sibling, inside the box.
   [sel selectItem:box.items.firstObject inBandWithKey:@"body"];
   p = [RDLItemFactory insertionPointInReport:r selection:sel];
   if (p.container != box || p.items != box.items)
     XCTFail(@"%@", @"a nested child should insert into its parent Rectangle");
 
-  // Unique naming looks inside Rectangles, which the report's own
-  // -nextNameWithPrefix: does not.
+  // The report's own -nextNameWithPrefix: does not look inside Rectangles.
   RDLTextbox *clash = [[RDLTextbox alloc] init];
   clash.name = @"Textbox1";
   [box.items addObject:clash];
-  NSString *name = [RDLItemFactory uniqueNameWithPrefix:@"Textbox" inReport:r];
+  NSString *name = [r itemNameWithPrefix:@"Textbox" besides:nil];
   if ([name isEqualToString:@"Textbox1"])
     XCTFail(@"%@", @"unique naming must consider items nested in Rectangles");
 
-  // Defaults: a new Tablix binds the first dataset and builds a real body.
   [sel selectReport];
   p = [RDLItemFactory insertionPointInReport:r selection:sel];
   RDLTablix *tab = (RDLTablix *)[RDLItemFactory itemOfKind:RDLItemKindTablix atPoint:p inReport:r];
@@ -626,9 +563,9 @@ static RDLReport *RDLGroupedJobs(void) {
     XCTFail(@"%@", @"a new Tablix should get one column per dataset field");
   if ([tab.tablixBody.columns count] != 2)
     XCTFail(@"%@", @"a new Tablix should arrive with a built body");
-  if (![tab.columnSpecs.firstObject[@"value"] isEqualToString:@"=Fields!Sku.Value"])
+  if (![tab.columnSpecs.firstObject.value isEqualToString:@"=Fields!Sku.Value"])
     XCTFail(@"%@", [NSString stringWithFormat:@"new tablix column value %@",
-                                               tab.columnSpecs.firstObject[@"value"]]);
+                                               tab.columnSpecs.firstObject.value]);
   RDLChart *chart = (RDLChart *)[RDLItemFactory itemOfKind:RDLItemKindChart atPoint:p inReport:r];
   if (![chart.categoryField isEqualToString:@"Sku"] ||
       ![chart.valueField isEqualToString:@"Amount"])
@@ -637,7 +574,6 @@ static RDLReport *RDLGroupedJobs(void) {
   if (line.height > 0.05)
     XCTFail(@"%@", @"a new Line should be hairline height");
 
-  // Position follows the insertion point.
   [sel selectItem:title inBandWithKey:@"body"];
   p = [RDLItemFactory insertionPointInReport:r selection:sel];
   RDLItem *below = [RDLItemFactory itemOfKind:RDLItemKindTextbox atPoint:p inReport:r];
@@ -655,7 +591,6 @@ static RDLReport *RDLGroupedJobs(void) {
   RDLDocument *doc = [[RDLDocument alloc] initWithReport:r];
   RDLEditor *ed = [[RDLEditor alloc] initWithDocument:doc];
 
-  // A Rectangle with a child round-trips through RDL XML as a deep copy.
   RDLRectangle *box = (RDLRectangle *)r.body.items[1];
   NSString *xml = [RDLEditor XMLStringForItem:box];
   if ([xml length] == 0)
@@ -678,8 +613,7 @@ static RDLReport *RDLGroupedJobs(void) {
   if ([(RDLRectangle *)copy items].firstObject == box.items.firstObject)
     XCTFail(@"%@", @"the nested child should be a copy, not a shared reference");
 
-  // Renaming the pasted tree makes every name unique, children included.
-  [RDLItemFactory renameTreeUniquely:copy inReport:r];
+  [r renameItemTreeApart:copy];
   if ([copy.name isEqualToString:@"Box"])
     XCTFail(@"%@", @"a pasted item should get a fresh name");
   if ([[[(RDLRectangle *)copy items].firstObject name] isEqualToString:@"Inner"])
@@ -692,8 +626,7 @@ static RDLReport *RDLGroupedJobs(void) {
   if ([r.body.items count] != 2)
     XCTFail(@"%@", @"undo should remove the pasted copy");
 
-  // A tablix survives the round trip, body and groups, since the carrier goes
-  // through the real writer and parser.
+  // The carrier goes through the real writer and parser.
   RDLReport *jobs = RDLGroupedJobs();
   RDLTablix *tab = (RDLTablix *)jobs.body.items.firstObject;
   RDLTablix *tabCopy =
@@ -708,7 +641,6 @@ static RDLReport *RDLGroupedJobs(void) {
 }
 
 - (void)testEditingContext {
-  // 1. Construction and defaults.
   RDLEditingContext *ctx = [[RDLEditingContext alloc] init];
   if (!(ctx.document != nil))
     XCTFail(@"%@", @"context: document created");
@@ -723,8 +655,6 @@ static RDLReport *RDLGroupedJobs(void) {
   if (!(ctx.showsGrid))
     XCTFail(@"%@", @"context: grid on by default");
 
-  // 2. View state does not dirty the document (the old code needed a
-  //  noteChange-then-reset-dirty workaround for this).
   [ctx zoomIn];
   // To the next zoom the control lists, so a press always moves the control.
   if (!(fabs(ctx.zoom - 1.25) < 0.0001))
@@ -745,7 +675,6 @@ static RDLReport *RDLGroupedJobs(void) {
   if (!(!ctx.document.isDirty))
     XCTFail(@"%@", @"context: grid must not dirty the document");
 
-  // 3. Insertion honours policy and selects what it made.
   [ctx.selection selectReport];
   if (!([[ctx allowedElementKinds] count] == 8))
     XCTFail(@"%@", @"context: band level allows every kind");
@@ -762,7 +691,6 @@ static RDLReport *RDLGroupedJobs(void) {
   if (!([ctx.report.body.items count] == bodyCount - 1))
     XCTFail(@"%@", @"context: undo removes the added item");
 
-  // 4. A Rectangle takes every kind, a data region included.
   [ctx addItemOfKind:RDLItemKindRectangle];
   RDLRectangle *rect = (RDLRectangle *)[ctx selectedItem];
   if (!([rect isKindOfClass:[RDLRectangle class]]))
@@ -779,7 +707,6 @@ static RDLReport *RDLGroupedJobs(void) {
   if (!([rect.items count] == 2))
     XCTFail(@"%@", @"context: a Textbox goes inside the Rectangle");
 
-  // 5. New elements land next to the selection, not at the end of the band.
   [ctx.selection selectReport];
   [ctx addItemOfKind:RDLItemKindTextbox];
   RDLItem *first = [ctx selectedItem];
@@ -790,9 +717,7 @@ static RDLReport *RDLGroupedJobs(void) {
   if (!(i2 == i1 + 1))
     XCTFail(@"%@", @"context: the second item is inserted right after the first");
 
-  // 6. Clipboard. Note the paste target follows the insertion point, so a
-  //  Rectangle selection pastes INSIDE it -- preserved from the original
-  //  behaviour. Select a plain item first for a band-level paste.
+  // The paste target follows the insertion point, so a Rectangle selection pastes inside it.
   [ctx.selection selectItem:first inBandWithKey:@"body"];
   [ctx.selection selectItem:rect inBandWithKey:@"body"];
   if (!([ctx copySelectedItem]))
@@ -814,7 +739,6 @@ static RDLReport *RDLGroupedJobs(void) {
   if (!([rect.items count] == rectKids))
     XCTFail(@"%@", @"context: one undo removes the nested paste");
 
-  // Band-level paste, with a plain item selected.
   [ctx.selection selectItem:first inBandWithKey:@"body"];
   NSUInteger n = [ctx.report.body.items count];
   [ctx pasteItem];
@@ -829,8 +753,6 @@ static RDLReport *RDLGroupedJobs(void) {
   if (!([ctx.report.body.items count] == n))
     XCTFail(@"%@", @"context: one undo removes the paste");
 
-  // A data region pasted with a Rectangle selected goes inside it, as any
-  // other item does.
   [ctx.selection selectReport];
   [ctx addItemOfKind:RDLItemKindTablix];
   RDLTablix *tablix = (RDLTablix *)[ctx selectedItem];
@@ -847,7 +769,6 @@ static RDLReport *RDLGroupedJobs(void) {
   if (!([ctx.report.body.items count] == n))
     XCTFail(@"%@", @"context: and not into the band as well");
 
-  // 7. Duplicate does not disturb the pasteboard.
   [ctx.selection selectItem:first inBandWithKey:@"body"];
   n = [ctx.report.body.items count];
   [ctx duplicateSelectedItem];
@@ -859,7 +780,6 @@ static RDLReport *RDLGroupedJobs(void) {
   if (!([ctx.report.body.items count] == n))
     XCTFail(@"%@", @"context: one undo removes the duplicate");
 
-  // 8. Delete moves the selection to the band rather than dangling.
   [ctx.selection selectItem:rect inBandWithKey:@"body"];
   [ctx deleteSelectedItem];
   if (!([ctx selectedItem] == nil))
@@ -872,7 +792,6 @@ static RDLReport *RDLGroupedJobs(void) {
   if (!([ctx.report.body.items containsObject:rect]))
     XCTFail(@"%@", @"context: undo restores the deleted item");
 
-  // 9. Loading a report resets the selection, since its items are gone.
   [ctx.selection selectItem:ctx.report.body.items.firstObject inBandWithKey:@"body"];
   [ctx loadSampleWithId:@"invoice"];
   if (!([ctx selectedItem] == nil))
@@ -890,7 +809,7 @@ static RDLReport *RDLGroupedJobs(void) {
   if ([backends count] < 2)
     XCTFail(@"%@", [NSString stringWithFormat:@"expected at least two backends, got %lu",
                                                (unsigned long)[backends count]]);
-  // Looked up by extension, so a window never has to know the backend list.
+  // So a window never has to know the backend list.
   id<RDLBackend> pdf = [doc exportBackendForPathExtension:@"pdf"];
   id<RDLBackend> html = [doc exportBackendForPathExtension:@"html"];
   if (pdf == nil)
@@ -902,8 +821,6 @@ static RDLReport *RDLGroupedJobs(void) {
   if ([doc exportBackendForPathExtension:@"docx"] != nil)
     XCTFail(@"%@", @"an unknown extension should find no backend");
 
-  // The suggested name comes from the report until the document has a file,
-  // after which the file's own name is the better answer.
   NSString *name = [doc suggestedFileNameForBackend:pdf];
   if (![name isEqualToString:@"Grouped Jobs.pdf"])
     XCTFail(@"%@", [NSString stringWithFormat:@"suggested name %@", name]);
@@ -916,7 +833,6 @@ static RDLReport *RDLGroupedJobs(void) {
                                                [doc suggestedFileNameForBackend:html]]);
   [[NSFileManager defaultManager] removeItemAtPath:tmp error:NULL];
 
-  // Rendering goes through the kit's backend, so the bytes should look right.
   NSData *pdfData = [doc exportDataUsingBackend:pdf];
   if ([pdfData length] == 0)
     XCTFail(@"%@", @"the PDF export produced no data");
@@ -930,7 +846,6 @@ static RDLReport *RDLGroupedJobs(void) {
   if ([doc exportDataUsingBackend:nil] != nil)
     XCTFail(@"%@", @"exporting with no backend should produce nothing");
 
-  // Writing to disk, and reporting failure rather than silently doing nothing.
   NSString *out = [NSTemporaryDirectory() stringByAppendingPathComponent:@"rdl-export-check.html"];
   NSURL *outURL = [NSURL fileURLWithPath:out];
   if (![doc exportUsingBackend:html toURL:outURL error:&err])
@@ -940,9 +855,7 @@ static RDLReport *RDLGroupedJobs(void) {
     XCTFail(@"%@", @"the exported file is not on disk");
   [[NSFileManager defaultManager] removeItemAtPath:out error:NULL];
   err = nil;
-  // The path is named for what it is because the frameworks log the failed
-  // write themselves -- GNUstep prints the failing mkstemp -- and a passing
-  // test should not leave a log line that reads like a fault.
+  // Named for what it is: the frameworks log the failed write themselves, and a passing test should not log what reads like a fault.
   if ([doc exportUsingBackend:html
                         toURL:[NSURL fileURLWithPath:
                                          @"/rdl-this-write-is-meant-to-fail/x.html"]
@@ -953,8 +866,7 @@ static RDLReport *RDLGroupedJobs(void) {
 }
 
 - (void)testSharedPipeline {
-  // One document behind both windows: what the generator binds, the designer
-  // sees, because there is no second copy of the report any more.
+  // There is no second copy of the report behind the generator.
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:RDLGroupedJobs()];
   RDLDocument *doc = ctx.document;
 
@@ -970,11 +882,9 @@ static RDLReport *RDLGroupedJobs(void) {
     XCTFail(@"%@", [NSString stringWithFormat:@"bind failed: %@", err.localizedDescription]);
   if ([[doc.report.dataSets.firstObject rows] count] != 1)
     XCTFail(@"%@", @"binding through the document should reach the report");
-  // And the same report object is what the editing side works on.
   if (ctx.report != doc.report)
     XCTFail(@"%@", @"the context and the document must share one report");
 
-  // Loading replaces it for both, and resets the editing state.
   [ctx loadSampleWithId:@"invoice"];
   if (doc.isDirty)
     XCTFail(@"%@", @"a freshly loaded report is not dirty");
@@ -1000,7 +910,6 @@ static RDLReport *RDLGroupedJobs(void) {
                                                      sampleId, it.name, it.left + it.width, r.width]);
       }
     }
-    // And nothing may spill sideways onto an extra page.
     NSArray<RDLLaidOutPage *> *pages = [RDLLayoutEngine pagesForReport:r paramValues:nil];
     CGFloat limit = r.page.leftMargin + r.width + 1e-6;
     for (RDLLaidOutPage *pg in pages)
@@ -1013,12 +922,7 @@ static RDLReport *RDLGroupedJobs(void) {
   }
 }
 
-// The Kiln Log sample is the one that carries a dataset with both kinds of
-// field and filters at two levels, so what it claims is checked by laying it
-// out rather than by reading the builder: the empty test firing is gone before
-// anything sees it, the yield is worked out per row, the total sums a
-// calculated field, and the second table asks its own question of the same
-// dataset.
+// Checked by laying it out rather than by reading the builder.
 - (void)testKilnSampleShowsCalculatedFieldsAndFiltersAtBothLevels {
   RDLReport *r = [RDLSamples kilnLog];
   RDLDataSet *ds = [r dataSetNamed:@"Firings"];
@@ -1049,29 +953,22 @@ static RDLReport *RDLGroupedJobs(void) {
     return [texts componentsJoinedByString:@" | "];
   };
 
-  // The dataset filter, at the level where it protects everything downstream:
-  // the empty firing would divide by zero in Yield.
+  // The empty firing would divide by zero in Yield.
   if (appearances(@"B-000") != 0)
     XCTFail(@"%@", [NSString stringWithFormat:@"the empty firing reached the report: %@", dump()]);
-  // Once in the firings table, and again in the table filtered to the losses.
   if (appearances(@"B-101") != 2 || appearances(@"B-103") != 2 || appearances(@"B-105") != 2)
     XCTFail(@"%@", [NSString stringWithFormat:@"a cracked batch should be in both tables: %@",
                                               dump()]);
-  // The table filter, which is the second level: these two cracked too little
-  // to be worth a look, so only the firings table has them.
+  // These two cracked too little to be in the losses table.
   if (appearances(@"B-102") != 1 || appearances(@"B-104") != 1)
     XCTFail(@"%@", [NSString stringWithFormat:@"the watch table should have filtered these out: %@",
                                               dump()]);
-  // The calculated fields: one worked out per row, one summed across them.
   if (appearances(@"91.7") == 0)
     XCTFail(@"%@", [NSString stringWithFormat:@"no yield was worked out: %@", dump()]);
   if (appearances(@"119") == 0)
     XCTFail(@"%@", [NSString stringWithFormat:@"the sound total should sum a calculated field: %@",
                                               dump()]);
 
-  // And it has to survive being saved, because a sample is a document as much
-  // as it is a demonstration: both filters and both calculated fields are
-  // written and read back.
   RDLReport *back = [RDLParser reportFromXMLString:[RDLWriter XMLStringFromReport:r] error:NULL];
   RDLDataSet *bds = [back dataSetNamed:@"Firings"];
   NSUInteger backCalculated = 0;
@@ -1090,11 +987,6 @@ static RDLReport *RDLGroupedJobs(void) {
     XCTFail(@"%@", @"the watch table's own filter did not survive the file");
 }
 
-// The data-source sample earns its place by being checked the way a reader
-// would check it: the documents in the report become rows, the deeper path
-// flattens the hierarchy, the filter in the path narrows it, the XML one is
-// read too, and the totals are over rows the report never wrote down.
-// Texts of everything laid out, so a page can be asked what it says.
 - (NSArray<NSString *> *)textsOfReport:(RDLReport *)report params:(NSDictionary *)params {
   NSMutableArray<NSString *> *texts = [NSMutableArray array];
   for (RDLLaidOutPage *page in [RDLLayoutEngine pagesForReport:report paramValues:params])
@@ -1107,7 +999,6 @@ static RDLReport *RDLGroupedJobs(void) {
 - (void)testHarborManifestReadsItsOwnDocuments {
   RDLReport *r = [RDLSamples harborManifest];
 
-  // Every shipment is read from the document...
   if ([[r dataSetNamed:@"Shipments"].rows count] != 4 ||
       [[r dataSetNamed:@"Crates"].rows count] != 9 ||
       [[r dataSetNamed:@"Ports"].rows count] != 3)
@@ -1115,7 +1006,6 @@ static RDLReport *RDLGroupedJobs(void) {
                                               (unsigned long)[[r dataSetNamed:@"Shipments"].rows count],
                                               (unsigned long)[[r dataSetNamed:@"Crates"].rows count],
                                               (unsigned long)[[r dataSetNamed:@"Ports"].rows count]]);
-  // ... and the season the report is asked for decides which of them appear.
   NSArray<NSString *> *summer = [self textsOfReport:r params:nil];
   if (![summer containsObject:@"S-101"] || ![summer containsObject:@"S-102"] ||
       [summer containsObject:@"S-103"] || [summer containsObject:@"S-104"])
@@ -1131,8 +1021,6 @@ static RDLReport *RDLGroupedJobs(void) {
     XCTFail(@"%@", [NSString stringWithFormat:@"summer's total is missing: %@",
                                               [summer componentsJoinedByString:@" | "]]);
 
-  // Another season is another report out of the same documents -- which is
-  // what a parameter feeding a filter is for.
   NSArray<NSString *> *autumn = [self textsOfReport:r params:@{ @"Season" : @"Autumn 2026" }];
   if (![autumn containsObject:@"S-103"] || [autumn containsObject:@"S-101"])
     XCTFail(@"%@", @"choosing Autumn should bring its shipment and drop the summer ones");
@@ -1145,13 +1033,10 @@ static RDLReport *RDLGroupedJobs(void) {
   if (!autumnTotal)
     XCTFail(@"%@", [NSString stringWithFormat:@"autumn's total is missing: %@",
                                               [autumn componentsJoinedByString:@" | "]]);
-  // The ports come from the other document and have no season, so they stay.
   if (![autumn containsObject:@"Astoria"] || ![autumn containsObject:@"Halifax"])
     XCTFail(@"%@", @"the port register is not filtered by the season");
 
-  // The sample names its fields but does not say what they hold, so reading
-  // the document is what types them: the JSON says which are numbers and which
-  // are dates.
+  // The sample does not type its fields, so reading the JSON is what types them.
   NSDictionary *wanted = @{ @"Qty" : @"Integer", @"Kg" : @"Integer", @"Item" : @"String",
                             @"Season" : @"String" };
   for (RDLField *f in [r dataSetNamed:@"Crates"].fields) {
@@ -1167,21 +1052,16 @@ static RDLReport *RDLGroupedJobs(void) {
       XCTFail(@"%@", [NSString stringWithFormat:@"a sailing date is %@",
                                                 RDLStringFromFieldDataType(f.dataType)]);
 
-  // The crates came out of the shipments, which is the point of the deeper
-  // path: a hierarchy a flat table can bind to.
   NSDictionary *firstCrate = [[r dataSetNamed:@"Crates"].rows firstObject];
   if (![firstCrate[@"Item"] isEqualToString:@"Stoneware bowls"])
     XCTFail(@"%@", [NSString stringWithFormat:@"first crate: %@", firstCrate]);
-  // The filter in the path is still a path filter: every Heavy row is one.
   for (NSDictionary *crate in [r dataSetNamed:@"Heavy"].rows)
     if ([crate[@"Qty"] integerValue] < 10)
       XCTFail(@"%@", [NSString stringWithFormat:@"%@ is not a heavy crate", crate]);
-  // XML: an attribute and a child element are both fields.
   NSDictionary *port = [[r dataSetNamed:@"Ports"].rows firstObject];
   if (![port[@"Code"] isEqualToString:@"AST"] || ![port[@"Name"] isEqualToString:@"Astoria"])
     XCTFail(@"%@", [NSString stringWithFormat:@"first port: %@", port]);
 
-  // And it survives being saved: the documents, the queries and the filters.
   RDLReport *back = [RDLParser reportFromXMLString:[RDLWriter XMLStringFromReport:r] error:NULL];
   RDLDataSet *heavy = [back dataSetNamed:@"Heavy"];
   if (![heavy.commandText isEqualToString:@"$.Shipment[*].Crates[?(@.Qty >= 10)]"])
@@ -1197,14 +1077,7 @@ static RDLReport *RDLGroupedJobs(void) {
     XCTFail(@"%@", @"a saved report should read the same documents it did before");
 }
 
-// Nothing in the body may run into the footer, and no table may begin at the
-// foot of a page with nothing under it. Both are the same mistake seen from
-// two sides: an item that does not fit in what is left of a page belongs on
-// the next one, not drawn over what comes after it.
-//
-// Body content is told from the bands by name -- the header's and the footer's
-// items are known, and everything else on the page came out of the body,
-// including the cells a tablix expanded into.
+// Body content is told from the bands by name: header and footer items are known.
 - (void)testBodyContentStaysInsideTheBody {
   for (NSDictionary *entry in [RDLSamples catalog]) {
     NSString *sampleId = entry[@"id"];
@@ -1231,8 +1104,6 @@ static RDLReport *RDLGroupedJobs(void) {
   }
 }
 
-// A table's header belongs with its rows: a page that shows one and none of
-// the other is a table that starts twice.
 - (void)testATableHeaderIsNeverStrandedAtTheFootOfAPage {
   RDLReport *r = [RDLSamples harborManifest];
   NSArray<NSString *> *ports = @[ @"Astoria", @"Portland", @"Halifax" ];
@@ -1255,9 +1126,7 @@ static RDLReport *RDLGroupedJobs(void) {
 }
 
 
-// The samples are files in the application's Resources, and the catalogue is a
-// file beside them. Either can be renamed without the other, and the result --
-// a menu item that opens nothing -- is exactly what this catches.
+// Either the sample or the catalogue can be renamed without the other, leaving a menu item that opens nothing.
 - (void)testEverySampleInTheCatalogueIsAFileThatParses {
   if ([[RDLSamples catalog] count] == 0) {
     XCTFail(@"%@", @"the sample catalogue is empty: Samples/Samples.plist is not in the bundle");
@@ -1280,9 +1149,7 @@ static RDLReport *RDLGroupedJobs(void) {
   }
 }
 
-// The master-detail sample: one report showing another, once per row. It is
-// the reason the samples are files at all -- a Subreport names a report beside
-// it, and there is no "beside" for a report built in memory.
+// A Subreport names a report beside it, and there is no "beside" for a report built in memory.
 - (void)testTheDispatchSampleShowsEachShipmentsCrates {
   RDLReport *r = [RDLSamples harborDispatch];
   if (r == nil) {
@@ -1306,16 +1173,13 @@ static RDLReport *RDLGroupedJobs(void) {
         if ([text length] && where[text] == nil)
           where[text] = @(item.y);
       }
-  // Summer is the default season, so the autumn shipment is not on the page,
-  // and neither is its cargo.
+  // Summer is the default season.
   if (where[@"S-2026-13"] != nil || where[@"Salt-glazed jars"] != nil)
     XCTFail(@"%@", @"the season parameter filters the shipments, and their crates with them");
   if (where[@"Stoneware bowls"] == nil || where[@"Porcelain cups"] == nil) {
     XCTFail(@"%@", [NSString stringWithFormat:@"the crates are missing: %@", [where allKeys]]);
     return;
   }
-  // Each shipment's crates are drawn in its own row: the first shipment's
-  // above the second shipment, the second's below it.
   double firstShipment = [where[@"S-2026-11"] doubleValue];
   double secondShipment = [where[@"S-2026-12"] doubleValue];
   if ([where[@"Stoneware bowls"] doubleValue] < firstShipment - 0.01 ||
@@ -1323,16 +1187,11 @@ static RDLReport *RDLGroupedJobs(void) {
     XCTFail(@"%@", @"S-2026-11's crates belong in S-2026-11's row");
   if ([where[@"Porcelain cups"] doubleValue] < secondShipment - 0.01)
     XCTFail(@"%@", @"S-2026-12's crates belong in S-2026-12's row");
-  // And the shipment with nothing loaded says so, which is NoRowsMessage.
   if (where[@"Nothing loaded for this shipment."] == nil)
     XCTFail(@"%@", @"a shipment with no crates should say so rather than sit empty");
 }
 
-// Every sample has to pass the checker. A sample is what a person opens first
-// and copies from, so a broken reference in one is a lesson in the wrong
-// thing -- and this catches exactly the mistake that was in the manifest: a
-// page header printing =Parameters!Season.Value in a report that never asked
-// for a Season.
+// A sample is what a person opens first and copies from.
 - (void)testEverySamplePassesTheChecker {
   for (NSDictionary *entry in [RDLSamples catalog]) {
     NSString *sampleId = entry[@"id"];
@@ -1348,10 +1207,7 @@ static RDLReport *RDLGroupedJobs(void) {
   }
 }
 
-// A report's parameters are what the generator asks for before it runs, so the
-// pane that asks lists them -- in the order the report declares them, from the
-// top. It used to build them into an unflipped view inside a flipped one,
-// which put the first heading at the bottom and everything above it backwards.
+// An unflipped view inside a flipped one once put the first heading at the bottom.
 - (void)testTheRenderInputsPaneReadsFromTheTop {
   RDLReport *r = [RDLSamples harborManifest];
   RDLDocument *doc = [[RDLDocument alloc] initWithReport:r];
@@ -1362,7 +1218,6 @@ static RDLReport *RDLGroupedJobs(void) {
   if (![stack isFlipped])
     XCTFail(@"%@", @"the pane lays out downwards, so its stack has to be flipped");
 
-  // The headings come in the order they are laid out, top first.
   NSMutableArray<NSString *> *headings = [NSMutableArray array];
   for (NSView *v in RDLEveryViewUnder(stack)) {
     if (![v isKindOfClass:[NSTextField class]])
@@ -1386,7 +1241,6 @@ static RDLReport *RDLGroupedJobs(void) {
       NSMinY(parametersHeading.frame) >= NSMinY(dataHeading.frame))
     XCTFail(@"%@", @"parameters are asked for above the data they are asked with");
 
-  // And the manifest asks for its season, so the pane offers it.
   BOOL asked = NO;
   for (NSView *v in RDLEveryViewUnder(stack))
     if ([v isKindOfClass:[NSPopUpButton class]] &&
@@ -1396,9 +1250,7 @@ static RDLReport *RDLGroupedJobs(void) {
     XCTFail(@"%@", @"the sample's Season parameter should be offered, with what it accepts");
 }
 
-// A report holds things that are drawn and things that are defined, and the
-// selection holds one of them -- never two. Panes used to keep that straight
-// between themselves, which is how two inspectors ended up live at once.
+// Panes used to keep this straight between themselves, which is how two inspectors ended up live at once.
 - (void)testTheSelectionHoldsOneThingAtATime {
   RDLReport *report = [RDLSamples harborManifest];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -1413,8 +1265,6 @@ static RDLReport *RDLGroupedJobs(void) {
       sel.dataSet != ds || sel.item != nil || sel.parameter != nil)
     XCTFail(@"%@", @"selecting a dataset field selects it and nothing else");
 
-  // A dataset and a data source are selectable in their own right -- they have
-  // panes in the centre -- and each replaces whatever was selected.
   [sel selectDataSet:ds];
   if (sel.scope != RDLSelectionScopeDataSet || sel.dataSet != ds || sel.datasetField != nil)
     XCTFail(@"%@", @"selecting a dataset keeps the dataset and drops the field");
@@ -1440,13 +1290,10 @@ static RDLReport *RDLGroupedJobs(void) {
       sel.item != nil)
     XCTFail(@"%@", @"selecting the report clears whatever was selected");
 
-  // nil means "nothing in particular", which is the report -- the same answer
-  // every other setter here gives.
   [sel selectDatasetField:nil inDataSet:ds];
   if (sel.scope != RDLSelectionScopeReport)
     XCTFail(@"%@", @"selecting no field is selecting the report");
 
-  // And each change is announced once, so the panes that follow it are told.
   __block NSUInteger announced = 0;
   id watch = [[NSNotificationCenter defaultCenter]
       addObserverForName:RDLSelectionDidChangeNotification
@@ -1467,7 +1314,6 @@ static RDLReport *RDLGroupedJobs(void) {
 
 #pragma mark - Groups
 
-// Every text a report lays out, in order.
 static NSArray<NSString *> *RDLLaidOutTexts(RDLReport *report) {
   NSMutableArray<NSString *> *texts = [NSMutableArray array];
   for (RDLLaidOutPage *page in [RDLLayoutEngine pagesForReport:report paramValues:nil])
@@ -1485,7 +1331,6 @@ static NSUInteger RDLTimesShown(NSArray<NSString *> *texts, NSString *wanted) {
   return n;
 }
 
-// The first member that groups on something.
 static RDLTablixMember *RDLFirstGroupIn(NSArray<RDLTablixMember *> *members) {
   for (RDLTablixMember *m in members)
     if ([m.groupExpressions count])
@@ -1500,9 +1345,6 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
   return total;
 }
 
-// A parent group goes around the group it is added to, and everything that
-// group held -- its rows, their heights, the members that own them -- is still
-// there, as it was, one header column further in.
 - (void)testAParentGroupGoesAroundTheRowsAsTheyWere {
   RDLReport *r = RDLGroupedJobs();
   RDLDocument *doc = [[RDLDocument alloc] initWithReport:r];
@@ -1532,7 +1374,7 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
   if ([path count] != 2 || path[0] != job)
     XCTFail(@"%@", @"the new group should hold the group it was added to");
   if (![job.groupName isEqualToString:@"Job"] ||
-      ![[(RDLTextbox *)job.header.item value] isEqualToString:@"=Fields!Job.Value"])
+      ![[(RDLTextbox *)job.header.item value].source isEqualToString:@"=Fields!Job.Value"])
     XCTFail(@"the group should be named after its field and head its rows with it, not %@", job.groupName);
   if (![[tab.rowHierarchy leafMembers] isEqualToArray:leaves] || tab.tablixBody.rows[1] != detail ||
       detail.height != 0.5)
@@ -1552,9 +1394,6 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
     XCTFail(@"%@", @"one undo should put the table back as it was");
 }
 
-// A child group goes inside, around the details; the subtotal row the outer
-// group keeps after them stays the outer group's. Where there is nothing
-// grouped to go around, nothing happens.
 - (void)testAChildGroupGoesAroundWhatTheGroupHolds {
   RDLReport *r = RDLGroupedJobs();
   RDLDocument *doc = [[RDLDocument alloc] initWithReport:r];
@@ -1569,8 +1408,6 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
   RDLTablixMember *details = finish.members[0], *subtotal = finish.members[1];
   NSArray<NSString *> *before = RDLLaidOutTexts(r);
 
-  // Refused, and nothing changes: inside the details or the heading there is
-  // nothing to group, and a member has to be the tablix's own.
   NSString *xml = [RDLEditor XMLStringForItem:tab];
   NSArray *refusals = @[
     @[ details, @(RDLGroupPlacementChild), @(RDLTablixAxisRows) ],
@@ -1607,8 +1444,6 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
     XCTFail(@"%@", @"each job should head its own details, inside the one heading for its finish");
 }
 
-// A group beside another has a row of its own, where it goes, and moves
-// nothing that was there out of its members.
 - (void)testAnAdjacentGroupHasARowOfItsOwn {
   RDLReport *r = RDLGroupedJobs();
   RDLDocument *doc = [[RDLDocument alloc] initWithReport:r];
@@ -1634,7 +1469,7 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
   if (below.header.size != finish.header.size)
     XCTFail(@"%@", @"a group beside another should head its row in a header as wide");
   for (RDLTablixCell *cell in body.rows[rows].cells)
-    if (![cell.item isKindOfClass:[RDLTextbox class]] || [[(RDLTextbox *)cell.item value] length])
+    if (![cell.item isKindOfClass:[RDLTextbox class]] || [[(RDLTextbox *)cell.item value].source length])
       XCTFail(@"%@", @"the new row should hold empty textboxes");
   if (body.rows[rows].height != body.rows[rows - 1].height || fabs(tab.height - height - body.rows[rows].height) > 1e-6)
     XCTFail(@"%@", @"the new row should be as high as the one beside it, and the tablix that much higher");
@@ -1660,9 +1495,6 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
     XCTFail(@"%@", @"a merged cell reaching over the new row should cover it, and the rest of the row be cells");
 }
 
-// Deleting only the group leaves what it held where it was; deleting it with
-// its rows takes those too -- but never every row, and never the only member
-// inside another group.
 - (void)testDeletingAGroupKeepsItsRowsOrTakesThem {
   RDLReport *r = RDLGroupedJobs();
   RDLDocument *doc = [[RDLDocument alloc] initWithReport:r];
@@ -1705,8 +1537,6 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
     XCTFail(@"%@", @"a merged cell starting in the deleted row should carry on in the row it still covers");
   [doc.undoManager undo];
 
-  // Refused: a member that is not a group; the only member inside a group;
-  // the last rows the tablix has.
   finish = RDLFirstGroupIn(tab.rowHierarchy.members);
   heading = tab.rowHierarchy.members.firstObject;
   if ([ed deleteGroup:heading withLines:NO axis:RDLTablixAxisRows ofTablix:tab])
@@ -1733,8 +1563,6 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
     XCTFail(@"the refusals should leave the table consistent: %@", [tab structuralProblems]);
 }
 
-// A total beside a group totals what the group shows, labelled in the group's
-// header column, and keeps with the group on the page.
 - (void)testATotalBesideAGroupTotalsWhatItShows {
   RDLReport *r = RDLGroupedJobs();
   [[r dataSetNamed:@"Jobs"] fieldNamed:@"Amount"].dataType = RDLFieldDataTypeInteger;
@@ -1744,10 +1572,9 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
   RDLTablixMember *finish = RDLFirstGroupIn(tab.rowHierarchy.members);
   NSUInteger rows = [tab.tablixBody.rows count];
   NSUInteger amount = [tab.tablixBody.columns count] - 1;
-  // The subtotal row says nothing, so what the total finds is the detail's
-  // field.
+  // The subtotal row says nothing, so what the total finds is the detail's field.
   RDLTextbox *subtotal = (RDLTextbox *)tab.tablixBody.rows[rows - 1].cells[amount].item;
-  subtotal.value = @"";
+  subtotal.value = RDLV(@"");
 
   if ([ed addTotalBesideGroup:finish.members[0] after:YES axis:RDLTablixAxisRows ofTablix:tab] != nil)
     XCTFail(@"%@", @"the details group groups on nothing, so there is nothing to total beside it");
@@ -1760,32 +1587,29 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
   if ([tab.rowHierarchy.members lastObject] != total || [total.groupName length] ||
       total.keepWithGroup != RDLKeepWithGroupBefore)
     XCTFail(@"%@", @"the total should be a static member after the group, kept with it");
-  if (![[(RDLTextbox *)total.header.item value] isEqualToString:@"Total"] || total.header.size != finish.header.size)
+  if (![[(RDLTextbox *)total.header.item value].source isEqualToString:@"Total"] || total.header.size != finish.header.size)
     XCTFail(@"%@", @"the total should say so in the group's header column");
-  NSString *sum = [(RDLTextbox *)body.rows[rows].cells[amount].item value];
+  NSString *sum = [(RDLTextbox *)body.rows[rows].cells[amount].item value].source;
   if (![sum isEqualToString:@"=Sum(Fields!Amount.Value)"] ||
-      [[(RDLTextbox *)body.rows[rows].cells[0].item value] length])
+      [[(RDLTextbox *)body.rows[rows].cells[0].item value].source length])
     XCTFail(@"the total should sum the amount and leave the job empty, not show %@", sum);
   if (RDLTimesShown(RDLLaidOutTexts(r), @"3468") != 1)
     XCTFail(@"%@", @"the total should show the sum of every job");
   [doc.undoManager undo];
 
-  // An aggregate is taken as it is: it aggregates over whatever it is in.
   finish = RDLFirstGroupIn(tab.rowHierarchy.members);
   subtotal = (RDLTextbox *)tab.tablixBody.rows[rows - 1].cells[amount].item;
-  subtotal.value = @"=Max(Fields!Amount.Value)";
+  subtotal.value = RDLV(@"=Max(Fields!Amount.Value)");
   RDLTablixMember *first = [ed addTotalBesideGroup:finish after:NO axis:RDLTablixAxisRows ofTablix:tab];
   if (first == nil || [[tab structuralProblems] count] || tab.rowHierarchy.members[1] != first ||
       first.keepWithGroup != RDLKeepWithGroupAfter || [tab.rowHierarchy leafRangeOfMember:finish].location != 2)
     XCTFail(@"%@", @"a total before the group should come first, kept with the group after it");
   NSRange owned = [tab.rowHierarchy leafRangeOfMember:first];
-  NSString *copied = [(RDLTextbox *)tab.tablixBody.rows[owned.location].cells[amount].item value];
+  NSString *copied = [(RDLTextbox *)tab.tablixBody.rows[owned.location].cells[amount].item value].source;
   if (![copied isEqualToString:@"=Max(Fields!Amount.Value)"])
     XCTFail(@"the total should take the subtotal's aggregate as it is, not %@", copied);
 }
 
-// Along the other axis the same edits make a crosstab: a column group heads
-// its columns in a row above the body, and a group beside it has a column.
 - (void)testColumnGroupsHeadTheirColumns {
   RDLReport *r = RDLGroupedJobs();
   RDLDocument *doc = [[RDLDocument alloc] initWithReport:r];
@@ -1829,8 +1653,6 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
     XCTFail(@"%@", @"deleting it with its column should take the column away again");
 }
 
-// Renamed and regrouped in one step, which undoes in one; a name another scope
-// already goes by is refused.
 - (void)testAGroupsNameAndExpressionsChangeTogether {
   RDLReport *r = RDLGroupedJobs();
   RDLDocument *doc = [[RDLDocument alloc] initWithReport:r];
@@ -1870,8 +1692,6 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
     XCTFail(@"%@", @"one undo should put the group back as it was");
 }
 
-// Two nested groups trade what they group on, headers and all, so the one that
-// was outer is inner; a details group, or two groups side by side, do not.
 - (void)testExchangingGroupsReNestsThem {
   RDLReport *r = RDLGroupedJobs();
   RDLTablix *tab = (RDLTablix *)r.body.items.firstObject;
@@ -1911,9 +1731,6 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
     XCTFail(@"%@", @"groups side by side are not nested, and do not exchange");
 }
 
-// The aggregate an expression is, read by parsing it: RDL is case-insensitive
-// about both the function and the field, and a sum with arithmetic on it is
-// not an aggregate to total with.
 - (void)testAnAggregateIsReadByParsing {
   NSDictionary<NSString *, NSArray *> *cases = @{
     @"=Sum(Fields!Amount.Value)" : @[ @"Sum", @"Amount" ],
@@ -1933,8 +1750,6 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
   }
 }
 
-// A tablix edited apart from the report goes in as one undoable step, dataset
-// filters and all; an unchanged copy changes nothing and records nothing.
 - (void)testReplacingATablixWithItsEditedCopyIsOneStep {
   RDLReport *r = RDLGroupedJobs();
   RDLDocument *doc = [[RDLDocument alloc] initWithReport:r];
@@ -1961,9 +1776,7 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
     XCTFail(@"%@", @"one undo should put the tablix back as it was");
 }
 
-// Pasting with a cell selected puts what was copied in that cell. It used to
-// go into the band behind the tablix instead, where the cell stayed empty and
-// the pasted item sat at the copy's own position.
+// It used to go into the band behind the tablix, leaving the cell empty.
 - (void)testPastingIntoACellPutsItInTheCell {
   RDLReport *r = RDLGroupedJobs();
   RDLDocument *doc = [[RDLDocument alloc] initWithReport:r];
@@ -1974,7 +1787,7 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
   NSUInteger inBand = [r.body.items count];
   RDLTextbox *box = [[RDLTextbox alloc] init];
   box.name = @"Copied";
-  box.value = @"=Fields!Amount.Value";
+  box.value = RDLV(@"=Fields!Amount.Value");
   [r.body.items addObject:box];
   [ctx.selection selectItem:box inBandWithKey:@"body"];
   if (![ctx copySelectedItem]) {
@@ -1996,10 +1809,7 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
   (void)doc;
 }
 
-// Undo of a field edit puts the field back. The editor keeps each field as it
-// was, not the array alone: the fields are objects the panes hand over edited,
-// so a snapshot of the array held the same ones, already changed, and undo did
-// nothing.
+// Panes hand over edited field objects, so a snapshot of the array alone held them already changed.
 - (void)testUndoOfAFieldEditPutsItBack {
   RDLReport *r = RDLEditableReport();
   RDLDocument *doc = [[RDLDocument alloc] initWithReport:r];
@@ -2012,7 +1822,6 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
   }
   NSString *was = field.name;
   RDLFieldDataType type = field.dataType;
-  // What a pane hands over: the list with an edited copy in the field's place.
   NSMutableArray *edited = [ds.fields mutableCopy];
   RDLField *changed = [field copy];
   changed.name = @"Renamed";
@@ -2021,8 +1830,7 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
   [ed setFields:edited ofDataSet:ds];
   if (![[ds.fields.firstObject name] isEqualToString:@"Renamed"])
     XCTFail(@"%@", @"the dataset should hold the edited field");
-  // What the editor kept is each field as it was, not the objects themselves:
-  // editing one after handing the list over must not change what undo restores.
+  // Editing a field after handing the list over must not change what undo restores.
   field.name = @"Mutated";
   field.dataType = RDLFieldDataTypeFloat;
   [doc.undoManager undo];
@@ -2032,10 +1840,7 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
 }
 
 
-// Items stack by ZIndex, as the preview paints them: the canvas paints and
-// hit-tests in that order, and the four Arrange moves change as few ZIndexes as
-// they can -- one, where there is room -- numbering the siblings afresh only
-// where there is not, since a ZIndex is never below 0.
+// A ZIndex is never below 0, so siblings are renumbered only where there is no room.
 - (void)testItemsStackByZIndex {
   RDLReport *r = [RDLReport emptyReportNamed:@"Stacked"];
   RDLTextbox *a = [[RDLTextbox alloc] init], *b = [[RDLTextbox alloc] init], *c = [[RDLTextbox alloc] init];
@@ -2058,7 +1863,6 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
       [out appendFormat:@"%@%ld ", it.name, (long)it.zIndex];
     return out;
   };
-  // Hit by what is on top, whatever order the list has.
   RDLItem *(^hit)(void) = ^RDLItem * {
     RDLPageGeometry *g = [RDLPageGeometry geometryForReport:r paperOrigin:NSZeroPoint];
     NSRect rect = NSZeroRect;
@@ -2068,7 +1872,6 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
   if (![order() isEqualToString:@"A0 B0 C0 "] || hit() != c)
     XCTFail(@"%@", @"with no ZIndex, the list order stacks them");
 
-  // To the front: one ZIndex.
   if (![editor moveItem:a inStacking:RDLStackingMoveToFront] || ![order() isEqualToString:@"B0 C0 A1 "])
     XCTFail(@"to the front gives %@", order());
   if (hit() != a)
@@ -2076,11 +1879,9 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
   if ([editor canMoveItem:a inStacking:RDLStackingMoveToFront] || [editor moveItem:a inStacking:RDLStackingMoveForward])
     XCTFail(@"%@", @"an item already on top should not move further up");
 
-  // To the back, with no room under 0: the three numbered afresh.
   [editor moveItem:a inStacking:RDLStackingMoveToBack];
   if (![order() isEqualToString:@"A0 B1 C2 "])
     XCTFail(@"to the back gives %@", order());
-  // One step up, and one step down, each a single ZIndex.
   [editor moveItem:b inStacking:RDLStackingMoveForward];
   if (![order() isEqualToString:@"A0 C2 B3 "])
     XCTFail(@"forward gives %@", order());
@@ -2091,8 +1892,7 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
   if (![order() isEqualToString:@"A0 C2 B3 "])
     XCTFail(@"undo gives %@", order());
 
-  // Inside a rectangle, the rectangle's items are what an item is stacked
-  // with; what fills a tablix cell is stacked with nothing.
+  // What fills a tablix cell is stacked with nothing.
   RDLRectangle *panel = [[RDLRectangle alloc] init];
   RDLLine *under = [[RDLLine alloc] init], *over = [[RDLLine alloc] init];
   panel.items = [@[ under, over ] mutableCopy];
@@ -2112,14 +1912,7 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
 }
 
 
-// A table or a chart goes into a tablix cell and a rectangle, as MS-RDL
-// allows, and is drawn there; a region the factory could bind to nothing gets
-// an empty dataset of its own, undone with it.
-// A chart and a subreport go into a cell like anything else -- MS-RDL allows
-// either in CellContents, and the engine lays one out per row of the group --
-// and with the region itself selected they go into the band beside it rather
-// than inside it. Which of the two happens is what is selected, and nothing
-// else.
+// MS-RDL allows a chart or subreport in CellContents; with the region itself selected they go beside it.
 - (void)testAChartOrASubreportGoesIntoTheCellThatIsSelected {
   RDLReport *report = [RDLSamples atelierInvoice];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -2156,7 +1949,6 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
   if ([[region structuralProblems] count])
     XCTFail(@"%@", [NSString stringWithFormat:@"the region should still be sound: %@",
                                               [region structuralProblems]]);
-  // Kept by a save, in the cell rather than beside the region.
   RDLReport *back = [RDLParser reportFromXMLString:[RDLWriter XMLStringFromReport:report] error:NULL];
   RDLTablix *again = nil;
   for (RDLItem *it in back.body.items)
@@ -2166,7 +1958,6 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
       ![again.tablixBody.rows[0].cells[1].item isKindOfClass:[RDLSubreport class]])
     XCTFail(@"%@", @"both should come back in their cells");
 
-  // The region selected is not a cell: what goes in next goes beside it.
   [ctx.selection selectItem:region inBandWithKey:@"body"];
   NSUInteger was = [report.body.items count];
   [ctx addItemOfKind:RDLItemKindChart];
@@ -2216,7 +2007,6 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
   if (![[panel.items firstObject] isKindOfClass:[RDLChart class]])
     XCTFail(@"%@", @"a chart should go inside the rectangle");
 
-  // Both kept by a save.
   RDLReport *back = [RDLParser reportFromXMLString:[RDLWriter XMLStringFromReport:report] error:NULL];
   BOOL nestedTable = NO, nestedChart = NO;
   for (RDLItem *it in [back allItemsIncludingNested]) {
@@ -2228,7 +2018,6 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
   if (!nestedTable || !nestedChart)
     XCTFail(@"the nested table (%d) and chart (%d) should survive a save", nestedTable, nestedChart);
 
-  // And drawn where they are.
   NSSize size = [RDLPageGeometry canvasSizeForReport:report zoom:1.0];
   RDLCanvasView *view = [[RDLCanvasView alloc] initWithFrame:NSMakeRect(0, 0, size.width, size.height) context:ctx];
   NSBitmapImageRep *rep = RDLRenderViewRegion(view, [view bounds]);
@@ -2237,9 +2026,6 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
 }
 
 
-// A List, as Report Builder makes one: a tablix of one cell holding a
-// rectangle, the row a details group, bound to a dataset -- consistent, kept
-// by a save, and laid out once per row.
 - (void)testAListIsATablixOfOneRepeatedRectangle {
   RDLReport *report = [RDLSamples atelierInvoice];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -2279,10 +2065,7 @@ static CGFloat RDLHeaderExtentOf(RDLTablixHierarchy *hierarchy) {
             (unsigned long)[ds.rows count]);
 }
 
-// A group in which nothing changes is no step at all. A field applied again
-// with what it already holds -- Return applies it, and the end of its editing
-// applies it once more -- used to leave an empty step on top of the stack,
-// and Command-Z then undid nothing.
+// Return applies a field and the end of editing applies it again, which once left an empty undo step.
 - (void)testAGroupInWhichNothingChangesIsNoUndoStep {
   RDLDocument *doc = [[RDLDocument alloc] init];
   [doc loadReport:RDLEditableReport()];

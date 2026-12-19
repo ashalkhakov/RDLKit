@@ -4,8 +4,8 @@
 #import <objc/runtime.h>
 
 @implementation RDLReferenceSite {
-  NSInteger _index;  // in the owner's list, or -1
-  id _entryKey;      // in the owner's dictionary, or nil
+  NSInteger _index;  // or -1
+  id _entryKey;      // or nil
 }
 
 - (instancetype)initWithKind:(RDLReferenceSiteKind)kind owner:(id)owner key:(NSString *)key
@@ -60,25 +60,19 @@
     expr = [(RDLValue *)held expression];
   else if ([held isKindOfClass:[RDLExpr class]])
     expr = held;
-  else if ([held isKindOfClass:[NSString class]])
-    expr = [RDLExpr expressionWithSource:held];
   NSString *renamed = [expr sourceRenamingReferenceIn:@"ReportItems" from:name to:newName];
   if (renamed == nil)
     return nil;
   if ([held isKindOfClass:[RDLValue class]])
     return [RDLValue valueWithSource:renamed];
-  if ([held isKindOfClass:[RDLExpr class]])
-    return [RDLExpr expressionWithSource:renamed];
-  return renamed;
+  return [RDLExpr expressionWithSource:renamed];
 }
 
 @end
 
 #pragma mark - The walk
 
-// Stored properties that lead out of this report, or into data rather than
-// its definition: a subreport's definition is another report, a dataset's rows
-// are data, and the code module is what the Code element compiles to.
+// A subreport's definition, a dataset's rows and the compiled code module are not part of this report's definition.
 static BOOL RDLKeyIsNotWalked(id owner, NSString *key) {
   if ([key isEqualToString:@"report"])
     return YES;
@@ -87,16 +81,6 @@ static BOOL RDLKeyIsNotWalked(id owner, NSString *key) {
          ([owner isKindOfClass:[RDLReport class]] && [key isEqualToString:@"codeModule"]);
 }
 
-// Text that is an expression when it begins with "=": the values that are not
-// RDLValues, because a text box and a run build theirs from paragraphs.
-static BOOL RDLKeyHoldsSourceText(id owner, NSString *key) {
-  if (![key isEqualToString:@"value"])
-    return NO;
-  return [owner isKindOfClass:[RDLTextbox class]] || [owner isKindOfClass:[RDLTextRun class]] ||
-         [owner isKindOfClass:[RDLImage class]];
-}
-
-// One of the kit's own model classes, as opposed to Foundation's.
 static BOOL RDLIsModelObject(id value) {
   static NSBundle *kit;
   static dispatch_once_t once;
@@ -126,8 +110,6 @@ static BOOL RDLIsExpressionValue(id value) {
                                                   entryKey:entry]];
 }
 
-// What a list or dictionary holds: its expressions are sites of the owner's,
-// and its model objects are walked.
 - (void)collection:(id)held owner:(id)owner key:(NSString *)key {
   if ([held isKindOfClass:[NSArray class]]) {
     NSArray *list = held;
@@ -152,7 +134,6 @@ static BOOL RDLIsExpressionValue(id value) {
   }
 }
 
-// A list inside a list: only the model objects in it are reachable to rename.
 - (void)nested:(id)held {
   id elements = [held isKindOfClass:[NSDictionary class]] ? [(NSDictionary *)held allValues] : held;
   for (id element in elements) {
@@ -172,8 +153,6 @@ static BOOL RDLIsExpressionValue(id value) {
   } else if ([held isKindOfClass:[NSString class]]) {
     if ([key isEqualToString:@"toggleItem"] && [(NSString *)held length])
       [self add:RDLReferenceSiteKindToggleItem owner:owner key:key index:-1 entry:nil];
-    else if (RDLKeyHoldsSourceText(owner, key) && [RDLExpr isExpressionSource:held])
-      [self add:RDLReferenceSiteKindExpression owner:owner key:key index:-1 entry:nil];
   } else if ([held isKindOfClass:[NSArray class]] || [held isKindOfClass:[NSDictionary class]]) {
     [self collection:held owner:owner key:key];
   } else if (RDLIsModelObject(held)) {
@@ -192,7 +171,6 @@ static BOOL RDLIsExpressionValue(id value) {
     for (unsigned int i = 0; i < count; i++) {
       const char *attributes = property_getAttributes(properties[i]);
       NSString *attrs = attributes ? @(attributes) : @"";
-      // An object, stored in an ivar of its own, and not a weak way back.
       if (![attrs hasPrefix:@"T@"] || [attrs rangeOfString:@",V"].location == NSNotFound ||
           [attrs rangeOfString:@",W"].location != NSNotFound)
         continue;

@@ -29,15 +29,10 @@ int main(int argc, const char *argv[]) {
     NSString *format = nil;
     NSMutableDictionary *params = [NSMutableDictionary dictionary];
     NSMutableArray *binds = [NSMutableArray array];
-    // Who the report is being rendered for. A report that names its own
-    // Language keeps it; one written as "=User!Language" follows this.
     NSString *userLanguage = nil;
-    // Where the report's localized text is, as an app keeps its own.
     NSString *stringsPath = nil;
     NSString *stringsTable = RDLStringTableDefaultName;
-    // A report's own data sources name documents. Local ones are read without
-    // asking; a remote one is not fetched unless the person running this says
-    // so, because the report itself may have come from anywhere.
+    // The report may come from anywhere, so remote documents need consent.
     BOOL allowRemote = NO;
     BOOL check = NO, contract = NO;
     for (int i = 1; i < argc; i++) {
@@ -52,7 +47,6 @@ int main(int argc, const char *argv[]) {
         if (eq.location != NSNotFound) {
           NSString *name = [kv substringToIndex:eq.location];
           id value = [kv substringFromIndex:eq.location + 1];
-          // Name:isnull=true is Nothing, as a report server's URL writes it.
           NSString *isNull = @":isnull";
           if ([name length] > [isNull length] &&
               [[name substringFromIndex:[name length] - [isNull length]] caseInsensitiveCompare:isNull] == NSOrderedSame) {
@@ -61,7 +55,6 @@ int main(int argc, const char *argv[]) {
               continue;
             value = [NSNull null];
           }
-          // A name given again is a MultiValue parameter's next value.
           id before = params[name];
           if (before != nil && before != [NSNull null] && value != [NSNull null])
             params[name] = [([before isKindOfClass:[NSArray class]] ? before : @[ before ]) arrayByAddingObject:value];
@@ -93,8 +86,6 @@ int main(int argc, const char *argv[]) {
       RDLUsage();
       return 2;
     }
-    // Both of these answer questions about the report itself, so they run
-    // before any data is bound and exit without rendering anything.
     if (check || contract) {
       NSError *err = nil;
       NSString *xml = [NSString stringWithContentsOfFile:rdlPath encoding:NSUTF8StringEncoding
@@ -109,15 +100,12 @@ int main(int argc, const char *argv[]) {
         printf("%s\n", [[RDLDataContract JSONContractForReport:report] UTF8String]);
         return 0;
       }
-      // The subreports too, without their data: whether a subreport is passed
-      // the parameters it declares is something the checker can only say once
-      // it has the definition in front of it.
+      // Loaded so the checker can match subreport parameters to their declarations.
       RDLSubreportLoader *loader = [[RDLSubreportLoader alloc]
           initWithBaseURL:[[NSURL fileURLWithPath:rdlPath] URLByDeletingLastPathComponent]];
       [loader loadSubreportsInReport:report error:NULL];
       for (NSString *note in loader.notes)
         fprintf(stderr, "subreport: %s\n", note.UTF8String);
-      // Against the report's text, given or kept beside it.
       RDLStringTable *text = stringsPath != nil
                                  ? [RDLStringTable stringTableNamed:stringsTable
                                                         inDirectory:[NSURL fileURLWithPath:stringsPath]
@@ -132,7 +120,6 @@ int main(int argc, const char *argv[]) {
       }
       fprintf(stderr, "%lu problem%s (%lu error%s)\n", (unsigned long)[ds count],
               [ds count] == 1 ? "" : "s", (unsigned long)errors, errors == 1 ? "" : "s");
-      // Non-zero only for errors, so this can gate a build.
       return errors > 0 ? 1 : 0;
     }
 
@@ -159,8 +146,6 @@ int main(int argc, const char *argv[]) {
       fprintf(stderr, "parse: %s\n", err.localizedDescription.UTF8String);
       return 1;
     }
-    // RDL out: the report as this kit writes it -- in the 2010 grammar, with what
-    // it does not read put back as it was written. No data is needed for that.
     if ([format isEqualToString:@"rdl"]) {
       for (NSString *note in report.warnings)
         fprintf(stderr, "note: %s\n", note.UTF8String);
@@ -175,8 +160,7 @@ int main(int argc, const char *argv[]) {
       fprintf(stdout, "wrote %s (RDL)\n", outPath.UTF8String);
       return 0;
     }
-    // The report's own JSON, XML and CSV sources first; -d then overrides any
-    // dataset the caller wants to supply itself.
+    // The report's own data sources first; -d overrides them.
     RDLDataBinder *binder = [[RDLDataBinder alloc]
         initWithBaseURL:[[NSURL fileURLWithPath:rdlPath] URLByDeletingLastPathComponent]];
     binder.allowsRemoteDocuments = allowRemote;
@@ -201,16 +185,12 @@ int main(int argc, const char *argv[]) {
         return 1;
       }
     } else {
-      // The text kept beside the report, as the designer's preview finds it.
       environment.stringTable = [RDLStringTable stringTableForReportAtURL:[NSURL fileURLWithPath:rdlPath]];
     }
     environment.renderFormat = [RDLGenerator renderFormatForBackend:backend];
-    // The reports this one shows inside itself, found beside it, each with its
-    // own data -- under the same policy about what may be fetched.
     RDLSubreportLoader *subreports = [[RDLSubreportLoader alloc]
         initWithBaseURL:[[NSURL fileURLWithPath:rdlPath] URLByDeletingLastPathComponent]];
     subreports.binder = binder;
-    // Each with its own text, or this render's, for the same reader.
     subreports.environment = environment;
     [subreports loadSubreportsInReport:report error:NULL];
     for (NSString *note in subreports.notes)
@@ -229,10 +209,7 @@ int main(int argc, const char *argv[]) {
       }
       [RDLGenerator bindJSONString:json toDataSet:name inReport:report error:&err];
     }
-    // As a report server does, nothing is rendered with a parameter it would
-    // refuse: missing, of the wrong type, not a valid value, or not asked for.
-    // The data sources that read the parameters, evaluated with them before
-    // anything is laid out.
+    // Like a report server, refuse to render with invalid parameters.
     RDLDataEvaluation *evaluation = [[RDLDataEvaluation alloc] initWithReport:report binder:binder];
     RDLParameterValues *parameterValues = [evaluation evaluateWithParameters:params environment:environment];
     for (NSString *note in evaluation.notes)

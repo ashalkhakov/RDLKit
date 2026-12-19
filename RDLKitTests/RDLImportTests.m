@@ -1,10 +1,7 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
 #import "RDLTestSupport.h"
 
-// A real .docx, small but complete: a heading, merge fields written both the
-// simple and the complex way, a table whose first row is marked to repeat, and
-// a two-column section. Embedded rather than kept beside the tests, so the
-// check needs no bundle resources and runs the same everywhere.
+// Embedded rather than kept beside the tests, so the check needs no bundle resources.
 static NSData *RDLSampleDocx(void) {
   NSString *base64 = [@[
     @"UEsDBBQAAAAIACixI10CxKfs2AAAAEsBAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbH2QzU4DMQyEXyXKFe1m4YAQ2mwP/ByB"
@@ -33,10 +30,7 @@ static NSData *RDLSampleDocx(void) {
   return [[NSData alloc] initWithBase64EncodedString:base64 options:0];
 }
 
-// Build a .docx in memory. The entries are *stored* rather than deflated,
-// which needs no compressor and which RDLZipArchive reads just as happily --
-// so a check can state the WordprocessingML it is about rather than hiding it
-// in a base64 blob.
+// Entries are stored, not deflated, so a check can state its WordprocessingML in plain text.
 static void RDLAppendU16(NSMutableData *d, uint16_t v) {
   uint8_t b[2] = {(uint8_t)(v & 0xFF), (uint8_t)(v >> 8)};
   [d appendBytes:b length:2];
@@ -142,19 +136,9 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
 @end
 @implementation RDLImportTests
 
-// GNUstep asserts that the shared application exists before anything touches a
-// font -- "The shared NSApplication instance must be created before methods
-// that need the backend may be called" -- and measuring text does. Cocoa is
-// laxer and does not mind.
-//
-// Per test rather than per class: +setUp is a later addition to XCTest and
-// GNUstep's implementation does not call it, which the font assertion proved
-// by surviving one. -setUp every implementation has, and -sharedApplication
-// is idempotent.
 - (void)testZip {
   NSError *err = nil;
 
-  // Something that is not a ZIP is refused rather than half-read.
   if ([RDLZipArchive archiveWithData:[@"not a zip at all" dataUsingEncoding:NSUTF8StringEncoding]
                                error:&err] != nil)
     XCTFail(@"%@", @"a file with no end-of-central-directory record should be refused");
@@ -178,14 +162,12 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
     XCTFail(@"%@", @"word/document.xml should inflate to something");
     return;
   }
-  // Inflated correctly means it parses, not merely that bytes came back.
   NSXMLDocument *xml = [[NSXMLDocument alloc] initWithData:document options:0 error:&err];
   if (xml == nil) {
     XCTFail(@"%@", [NSString stringWithFormat:@"inflated document.xml did not parse: %@",
                                                err.localizedDescription]);
     return;
   }
-  // The constructs the importer will have to find.
   struct { NSString *name; NSUInteger least; } wanted[] = {
     {@"p", 4}, {@"tbl", 1}, {@"tblHeader", 1}, {@"gridCol", 3}, {@"cols", 1},
   };
@@ -210,9 +192,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
                                 error:&err] != nil)
     XCTFail(@"%@", @"a zip without word/document.xml is not a Word document");
 
-  // Spaces between differently formatted runs live in their own
-  // `<w:t xml:space="preserve"> </w:t>`, which NSXML exposes as empty. Reading
-  // it naively ran words together: "Address:03124Ukraine".
+  // NSXML exposes `<w:t xml:space="preserve"> </w:t>` as empty; reading it naively ran words together.
   {
     NSString *body = @"<w:p>"
                       "<w:r><w:t>Address:</w:t></w:r>"
@@ -228,8 +208,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
       XCTFail(@"%@", [NSString stringWithFormat:@"whitespace-only runs were lost: '%@'", text]);
   }
 
-  // Placeholders. Word splits them across runs wherever it likes, so the
-  // search has to run over the paragraph's joined text.
+  // Word splits placeholders across runs wherever it likes, so search the paragraph's joined text.
   {
     NSString *body = @"<w:p><w:r><w:t>No: {inv</w:t></w:r>"
                       "<w:r><w:t>oice_number} for </w:t></w:r>"
@@ -254,7 +233,6 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
                                                  doc.fieldNames]);
   }
 
-  // MERGEFIELD, written the short way and the long way Word actually uses.
   {
     NSString *body =
         @"<w:p><w:fldSimple w:instr=\" MERGEFIELD Simple \\* MERGEFORMAT \">"
@@ -274,7 +252,6 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
           XCTFail(@"%@", @"a merge field's cached display text should not survive as literal text");
   }
 
-  // A table: grid widths, the repeating header row, and merged cells.
   {
     NSString *body =
         @"<w:tbl><w:tblGrid><w:gridCol w:w=\"1440\"/><w:gridCol w:w=\"2880\"/>"
@@ -308,9 +285,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
     }
   }
 
-  // Sections: page setup, and the column count that a multi-column section
-  // declares. A sectPr on a paragraph ends a section; the one under the body
-  // is the last.
+  // A sectPr on a paragraph ends a section; the one under the body is the last.
   {
     NSString *body =
         @"<w:p><w:pPr><w:sectPr><w:pgSz w:w=\"11910\" w:h=\"16840\"/>"
@@ -335,13 +310,11 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
       if (doc.sections[1].columnCount != 1)
         XCTFail(@"%@", @"a section with no w:num is one column");
     }
-    // Blocks know which section they are in, since that decides their width.
     if ([[doc.blocks firstObject] sectionIndex] != 0 ||
         [[doc.blocks lastObject] sectionIndex] != 1)
       XCTFail(@"%@", @"blocks should be attributed to the section they fall in");
   }
 
-  // Run formatting, and the coalescing of runs Word split for its own reasons.
   {
     NSString *body = @"<w:p><w:pPr><w:jc w:val=\"center\"/></w:pPr>"
                       "<w:r><w:rPr><w:b/><w:sz w:val=\"48\"/></w:rPr><w:t>Bo</w:t></w:r>"
@@ -374,8 +347,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
     return run.style.fontFamily ?: @"(none)";
   };
 
-  // docDefaults reach a run that says nothing about itself, which is most of
-  // the text in a real template.
+  // Most of the text in a real template says nothing about itself.
   {
     NSString *styles = @"<w:docDefaults><w:rPrDefault><w:rPr>"
                         "<w:rFonts w:ascii=\"Arial MT\"/><w:sz w:val=\"22\"/>"
@@ -395,8 +367,6 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
                                                  run.style.fontSize]);
   }
 
-  // basedOn: a style contributes what it states and inherits the rest, and
-  // what the run itself says wins over both.
   {
     NSString *styles = @"<w:docDefaults><w:rPrDefault><w:rPr>"
                         "<w:rFonts w:ascii=\"Base\"/><w:sz w:val=\"20\"/><w:b/>"
@@ -422,14 +392,11 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
     RDLImportRun *stated = [[doc.blocks[1] runs] firstObject];
     if (![stated.style.fontFamily isEqualToString:@"Inline"])
       XCTFail(@"%@", [NSString stringWithFormat:@"inline rPr must win: %@", fontOf(doc, 1)]);
-    // "Absent" and "explicitly off" are different answers: without the
-    // distinction a run could never turn off what its style switched on.
+    // Without "absent" vs "off" a run could never turn off what its style switched on.
     if (stated.style.fontWeight != RDLFontWeightNormal)
       XCTFail(@"%@", @"<w:b w:val=\"0\"/> must switch off bold inherited from a style");
   }
 
-  // A character style sits between the paragraph style and the inline
-  // properties.
   {
     NSString *styles = @"<w:style w:type=\"paragraph\" w:styleId=\"P\">"
                         "<w:rPr><w:rFonts w:ascii=\"Para\"/><w:i/></w:rPr></w:style>"
@@ -447,8 +414,6 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
       XCTFail(@"%@", @"italic from the paragraph style should survive a character style");
   }
 
-  // Paragraph properties come through the same cascade: this is how a heading
-  // gets its spacing and alignment without stating either.
   {
     NSString *styles = @"<w:style w:type=\"paragraph\" w:styleId=\"H\">"
                         "<w:pPr><w:jc w:val=\"center\"/><w:spacing w:before=\"240\"/>"
@@ -481,9 +446,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
       XCTFail(@"%@", @"a cyclic basedOn chain should be survivable");
   }
 
-  // No styles.xml at all: the reader keeps working on inline properties, and
-  // a run with no formatting anywhere stays unstyled rather than being frozen
-  // to a guessed default.
+  // A run with no formatting anywhere stays unstyled rather than frozen to a guessed default.
   {
     RDLImportDocument *doc =
         [RDLDocxReader documentFromData:RDLDocxWithBody(@"<w:p><w:r><w:t>Bare</w:t></w:r></w:p>")
@@ -497,8 +460,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
 - (void)testTab {
   NSError *err = nil;
 
-  // The reader keeps a tab as a run of its own, not as "\t" in the text: a tab
-  // is a position, and only the importer knows where anything is.
+  // A tab is a position, and only the importer knows where anything is.
   {
     NSString *body = @"<w:p><w:r><w:t>A</w:t><w:tab/><w:t>B</w:t></w:r></w:p>";
     RDLImportDocument *doc = [RDLDocxReader documentFromData:RDLDocxWithBody(body) error:&err];
@@ -514,7 +476,6 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
                                                  doc.defaultTabStop]);
   }
 
-  // Text after a tab becomes a second box, at the stop the tab reached.
   {
     NSString *body = @"<w:p><w:r><w:t>A</w:t><w:tab/><w:t>B</w:t></w:r></w:p>";
     RDLReport *r = [RDLImporter reportFromDocxData:RDLDocxWithBody(body) error:&err];
@@ -523,7 +484,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
                                                  (unsigned long)[r.body.items count]]);
     } else {
       RDLTextbox *left = (RDLTextbox *)r.body.items[0], *right = (RDLTextbox *)r.body.items[1];
-      if (![left.value isEqualToString:@"A"] || ![right.value isEqualToString:@"B"])
+      if (![left.value.source isEqualToString:@"A"] || ![right.value.source isEqualToString:@"B"])
         XCTFail(@"%@", [NSString stringWithFormat:@"tab split the text wrongly: '%@' / '%@'",
                                                    left.value, right.value]);
       if (fabs(right.left - 0.5) > 0.001)
@@ -531,14 +492,11 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
                                                    right.left]);
       if (left.top != right.top)
         XCTFail(@"%@", @"a tab moves across, not down");
-      // The first box has to stop where the second starts, or they overlap.
       if (left.left + left.width > right.left + 0.001)
         XCTFail(@"%@", @"boxes either side of a tab overlap");
     }
   }
 
-  // The paragraph's own stops win over the regular interval, and a right stop
-  // puts the end of the text at the stop rather than its start.
   {
     NSString *body = @"<w:p><w:pPr><w:tabs><w:tab w:val=\"right\" w:pos=\"2880\"/></w:tabs></w:pPr>"
                       "<w:r><w:t>A</w:t><w:tab/><w:t>B</w:t></w:r></w:p>";
@@ -550,8 +508,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
       XCTFail(@"%@", @"a right tab stop should right-align the text that follows it");
   }
 
-  // Padding: trailing tabs, and a paragraph of nothing but tabs, are what the
-  // real templates are full of. Neither should produce a box.
+  // The real templates are full of padding tabs.
   {
     NSString *body = @"<w:p><w:r><w:t>Only</w:t><w:tab/><w:tab/></w:r></w:p>"
                       "<w:p><w:r><w:tab/><w:tab/><w:tab/></w:r></w:p>"
@@ -562,17 +519,15 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
                                     @"trailing and tab-only padding should make no boxes: got %lu",
                                     (unsigned long)[r.body.items count]]);
     RDLTextbox *only = (RDLTextbox *)[r.body.items firstObject];
-    if (![only.value isEqualToString:@"Only"])
+    if (![only.value.source isEqualToString:@"Only"])
       XCTFail(@"%@", [NSString stringWithFormat:@"trailing tabs changed the text: '%@'",
                                                  only.value]);
-    // The tab-only paragraph is still vertical space the document asked for.
     RDLTextbox *after = (RDLTextbox *)[r.body.items lastObject];
     if (after.top <= only.top + only.height)
       XCTFail(@"%@", @"an empty paragraph should still take vertical space");
   }
 
-  // A blank segment between two tabs is dropped, but the tabs around it still
-  // advance -- removing it outright moved the next segment a stop to the left.
+  // Removing a blank segment outright moved the next segment a stop to the left.
   {
     NSString *body = @"<w:p><w:r><w:t>A</w:t><w:tab/><w:t xml:space=\"preserve\">  </w:t>"
                       "<w:tab/><w:t>C</w:t></w:r></w:p>";
@@ -589,8 +544,6 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
     }
   }
 
-  // An indent moves where the line starts, and therefore which stop a tab
-  // reaches.
   {
     NSString *body = @"<w:p><w:pPr><w:ind w:left=\"1440\"/></w:pPr>"
                       "<w:r><w:t>A</w:t><w:tab/><w:t>B</w:t></w:r></w:p>";
@@ -620,8 +573,6 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
                          extent, inner];
   };
 
-  // A picture: the relationship is resolved, the bytes are carried into the
-  // report, and Word's own size is kept.
   {
     NSString *body = drawingWith(@"cx=\"1828800\" cy=\"914400\"",
                                  @"<pic:pic xmlns:pic=\"http://schemas.openxmlformats.org/"
@@ -654,7 +605,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
     } else {
       if (image.source != RDLImageSourceEmbedded)
         XCTFail(@"%@", @"an imported picture must be embedded, not a path on this machine");
-      RDLEmbeddedImage *embedded = [r embeddedImageNamed:image.value];
+      RDLEmbeddedImage *embedded = [r embeddedImageNamed:image.value.source];
       if (embedded == nil || [embedded.imageData length] != 18)
         XCTFail(@"%@", @"the image should be in the report's embedded images");
       if (fabs(image.width - 2.0) > 0.001 || fabs(image.height - 1.0) > 0.001)
@@ -663,8 +614,6 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
     }
   }
 
-  // A shape with no picture in it, thin and wide: the rule under a signature
-  // line, which is how the sample invoice draws one.
   {
     NSString *body = drawingWith(@"cx=\"2041525\" cy=\"22225\"", @"<a:noPicture/>");
     RDLReport *r = [RDLImporter reportFromDocxData:RDLDocxWithParts(body, nil) error:&err];
@@ -678,7 +627,6 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
       XCTFail(@"%@", [NSString stringWithFormat:@"rule width: %.2f", line.width]);
   }
 
-  // A shape that is not a rule is reported rather than approximated.
   {
     NSString *body = [NSString
         stringWithFormat:@"<w:p><w:r><w:drawing><wp:inline><wp:extent cx=\"914400\" cy=\"914400\"/>"
@@ -699,8 +647,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
       XCTFail(@"%@", [NSString stringWithFormat:@"a dropped shape should be reported: %@", notes]);
   }
 
-  // Word writes a shape twice, as DrawingML in mc:Choice and legacy VML in
-  // mc:Fallback. Reading both draws it twice.
+  // Word writes a shape twice, as DrawingML in mc:Choice and VML in mc:Fallback.
   {
     NSString *body =
         @"<w:p><w:r><mc:AlternateContent>"
@@ -722,17 +669,13 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
   }
 }
 
-// Every dataset an import scaffolds reads from a source of its own. One source
-// shared by all of them says the tables all read the same document, which is
-// not what a scaffold means: each came from somewhere different, and the
-// person points each at its own file.
+// One shared source would say every table reads the same document.
 - (void)testEachScaffoldedDatasetHasASourceOfItsOwn {
   NSString *row = @"<w:tr><w:tc><w:p><w:r><w:t>a</w:t></w:r></w:p></w:tc>"
                    "<w:tc><w:p><w:r><w:t>b</w:t></w:r></w:p></w:tc></w:tr>";
   NSString *headings = @"<w:tr><w:tc><w:p><w:r><w:t>Item</w:t></w:r></w:p></w:tc>"
                         "<w:tc><w:p><w:r><w:t>Price</w:t></w:r></w:p></w:tc></w:tr>";
   NSString *table = [NSString stringWithFormat:@"<w:tbl>%@%@%@</w:tbl>", headings, row, row];
-  // Two tables and a placeholder, so there are three datasets to tell apart.
   NSString *body = [NSString stringWithFormat:@"%@%@<w:p><w:r><w:t>{{Total}}</w:t></w:r></w:p>",
                                               table, table];
   NSError *err = nil;
@@ -752,7 +695,6 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
       XCTFail(@"%@", [NSString stringWithFormat:@"'%@' shares its source with another dataset",
                                                 ds.name]);
     [sources addObject:ds.dataSourceName];
-    // And the source it names is in the report, with a document to read.
     RDLDataSource *source = [r dataSourceNamed:ds.dataSourceName];
     if (source == nil || [source.connectString length] == 0)
       XCTFail(@"%@", [NSString stringWithFormat:@"'%@' names a source that is not there: %@",
@@ -789,7 +731,6 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
     return (NSArray<NSString *> *)out;
   };
 
-  // Latin headings become field names; the punctuation and spacing go.
   {
     RDLReport *r = [RDLImporter
         reportFromDocxData:RDLDocxWithBody(table(@"Item name|Price (EUR)", plainRow))
@@ -806,18 +747,17 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
         for (RDLField *f in ds.fields)
           if (f.dataType != RDLFieldDataTypeString)
             XCTFail(@"%@", @"every scaffolded field is String -- the import cannot tell types");
-    // The columns are what the designer edits, and what was missing before.
     if ([tablix.columnSpecs count] != 2)
       XCTFail(@"%@", [NSString stringWithFormat:@"expected 2 column specs, got %lu",
                                                  (unsigned long)[tablix.columnSpecs count]]);
-    NSDictionary *first = [tablix.columnSpecs firstObject];
-    if (![first[@"header"] isEqualToString:@"Item name"])
+    RDLTablixColumnSpec *first = [tablix.columnSpecs firstObject];
+    if (![[first header] isEqualToString:@"Item name"])
       XCTFail(@"%@", [NSString stringWithFormat:@"the heading keeps the document's words: %@",
-                                                 first[@"header"]]);
-    if (![first[@"value"] isEqualToString:@"=Fields!ItemName.Value"])
+                                                 [first header]]);
+    if (![[first value] isEqualToString:@"=Fields!ItemName.Value"])
       XCTFail(@"%@", [NSString stringWithFormat:@"the column binds to its field: %@",
-                                                 first[@"value"]]);
-    if ([first[@"width"] doubleValue] <= 0)
+                                                 [first value]]);
+    if ([first width] <= 0)
       XCTFail(@"%@", @"a column spec needs the width the document gave it");
     for (RDLDiagnostic *d in [RDLChecker checkReport:r])
       if (d.severity == RDLDiagnosticSeverityError)
@@ -825,10 +765,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
                                                    [d oneLineDescription]]);
   }
 
-  // A heading that is not Latin is not transliterated: a wrong guess at a name
-  // is worse than an honest ColumnN, since the name is what has to be typed
-  // when data is bound. Greek rather than any particular document's language --
-  // what is being checked is the script, not the words.
+  // A wrong guess at a name is worse than an honest ColumnN. Greek, since the script is what is checked.
   {
     RDLReport *r = [RDLImporter
         reportFromDocxData:RDLDocxWithBody(table(@"№|Περιγραφή", plainRow)) error:&err];
@@ -838,8 +775,6 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
                                                  names]);
   }
 
-  // Two columns headed the same thing is ordinary in a real document, and two
-  // fields with one name is not.
   {
     RDLReport *r = [RDLImporter
         reportFromDocxData:RDLDocxWithBody(table(@"Amount|Amount", plainRow)) error:&err];
@@ -848,11 +783,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
       XCTFail(@"%@", [NSString stringWithFormat:@"field names must be unique: %@", names]);
   }
 
-  // A single-row table is layout, not data -- an address block, a totals box --
-  // so its cells keep their text. It is still bound, to a dataset of its own
-  // with no fields in it: a data region naming no dataset is a trap, because
-  // the designer then falls back to whichever dataset happens to be first,
-  // which belongs to some other table.
+  // A data region naming no dataset falls back to whichever dataset is first, which belongs to another table.
   {
     NSString *layout = @"<w:tbl><w:tr>"
                         "<w:tc><w:p><w:r><w:t>BILL TO</w:t></w:r></w:p></w:tc>"
@@ -867,10 +798,9 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
     if ([tablix.columnSpecs count] != 0)
       XCTFail(@"%@", @"a layout table has no columns to bind");
     RDLTablixCell *cell = [[[tablix.tablixBody.rows firstObject] cells] firstObject];
-    if (![[(RDLTextbox *)cell.item value] isEqualToString:@"BILL TO"])
+    if (![[(RDLTextbox *)cell.item value].source isEqualToString:@"BILL TO"])
       XCTFail(@"%@", @"a layout table keeps the text the document had");
-    // Binding must not make it vanish: a region with no rows still lays its
-    // body out once.
+    // A region with no rows still lays its body out once.
     NSArray *pages = [RDLGenerator pagesForReport:r parameters:@{}];
     BOOL sawText = NO;
     for (RDLLaidOutPage *page in pages)
@@ -882,8 +812,6 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
       XCTFail(@"%@", @"a bound layout table must still render its own text");
   }
 
-  // A merged heading names only the first column it covers: it says nothing
-  // about the others.
   {
     NSString *merged =
         @"<w:tbl>"
@@ -901,8 +829,6 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
       XCTFail(@"%@", [NSString stringWithFormat:@"a merged heading names one column: %@", names]);
   }
 
-  // The whole thing has to reopen, since a scaffold nobody can open is no
-  // scaffold.
   {
     RDLReport *r = [RDLImporter
         reportFromDocxData:RDLDocxWithBody(table(@"Item name|Price (EUR)", plainRow))
@@ -919,8 +845,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
 - (void)testImporter {
   NSError *err = nil;
 
-  // A4 with 1cm margins, so the page setup has to come from the document
-  // rather than from the Letter default.
+  // A4 with 1cm margins, so the page setup must come from the document rather than the Letter default.
   NSString *sectPr = @"<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/>"
                       "<w:pgMar w:top=\"567\" w:right=\"567\" w:bottom=\"567\" w:left=\"567\"/>"
                       "</w:sectPr>";
@@ -948,12 +873,10 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
     return;
   }
   RDLTextbox *first = (RDLTextbox *)items[0], *second = (RDLTextbox *)items[1];
-  if (![first.value isEqualToString:@"First paragraph."] ||
-      ![second.value isEqualToString:@"Second paragraph."])
+  if (![first.value.source isEqualToString:@"First paragraph."] ||
+      ![second.value.source isEqualToString:@"Second paragraph."])
     XCTFail(@"%@", [NSString stringWithFormat:@"paragraph text lost: '%@' / '%@'", first.value,
                                                second.value]);
-  // The flow: boxes stack, none of them overlaps the next, and each is as wide
-  // as the body.
   if (first.top != 0)
     XCTFail(@"%@", [NSString stringWithFormat:@"first box does not start at the top: %.2f",
                                                first.top]);
@@ -965,15 +888,12 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
   if (fabs(first.width - report.width) > 0.001)
     XCTFail(@"%@", [NSString stringWithFormat:@"box is not the body width: %.2f vs %.2f",
                                                first.width, report.width]);
-  // Measured, not grown -- a height that is wrong should be visible rather
-  // than silently reflowed at render time.
+  // A wrong height should be visible rather than silently reflowed at render time.
   if (first.canGrow || second.canGrow)
     XCTFail(@"%@", @"imported textboxes must have CanGrow off");
   if (report.body.height < second.top + second.height - 0.001)
     XCTFail(@"%@", @"body is shorter than the content placed in it");
 
-  // A placeholder becomes an expression over the dataset the import declares,
-  // and the fallback value stays readable.
   {
     NSString *ph = @"<w:p><w:r><w:t>Invoice {invoice_number} for {name}</w:t></w:r></w:p>";
     RDLReport *r = [RDLImporter reportFromDocxData:RDLDocxWithBody(ph) error:&err];
@@ -986,27 +906,22 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
     RDLTextbox *box = (RDLTextbox *)[r.body.items firstObject];
     NSMutableArray *sources = [NSMutableArray array];
     for (RDLTextRun *run in [[box.paragraphs firstObject] runs])
-      [sources addObject:run.value ?: @""];
+      [sources addObject:run.value.source ?: @""];
     NSString *expected = @"Invoice ,=First(Fields!invoice_number.Value, \"Data\"), for ,"
                          @"=First(Fields!name.Value, \"Data\")";
     if (![[sources componentsJoinedByString:@","] isEqualToString:expected])
       XCTFail(@"%@", [NSString stringWithFormat:@"placeholder runs wrong: %@",
                                                  [sources componentsJoinedByString:@"|"]]);
-    // Outside a data region a bare Fields! reference has no scope, so First()
-    // is not decoration -- the checker rejects it without.
+    // Outside a data region a bare Fields! reference has no scope; the checker rejects it without First().
     if ([[RDLChecker checkReport:r] count] != 0)
       XCTFail(@"%@", [NSString stringWithFormat:@"scaffold does not check clean: %@",
                                                  [[[RDLChecker checkReport:r] firstObject]
                                                      oneLineDescription]]);
-    if (![box.value isEqualToString:@"Invoice {invoice_number} for {name}"])
-      XCTFail(@"%@", [NSString stringWithFormat:@"flattened value is not readable text: '%@'",
-                                                 box.value]);
+    if (box.value != nil)
+      XCTFail(@"%@", [NSString stringWithFormat:@"a box of paragraphs has a value too: %@", box.value]);
   }
 
-  // A cell holding several paragraphs becomes one value with real line breaks.
-  // This read "BILL TO\nKaldi Financial" on a real invoice, with the backslash
-  // and the n visible on the page, because the separator was written as a
-  // literal "\\n" in the source.
+  // The separator was once written as a literal "\n", showing a backslash and an n on the page.
   {
     NSString *table = @"<w:tbl><w:tr><w:tc>"
                        "<w:p><w:r><w:t>BILL TO</w:t></w:r></w:p>"
@@ -1024,10 +939,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
                                                                                  withString:@"<LF>"]]);
   }
 
-  // The grid, and the header row Word marked to repeat. A table with rows in it
-  // is turned into a data region -- see RDLRunTableBindingChecks -- so what is
-  // asserted here is what survives that: the columns, and a header that still
-  // repeats on every page.
+  // A table with rows becomes a data region (see RDLRunTableBindingChecks); the columns and repeating header survive.
   {
     NSString *table =
         @"<w:tbl>"
@@ -1060,8 +972,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
     }
   }
 
-  // A merged cell keeps its span in a table that stays static -- a one-row
-  // layout table, which is where merges actually survive into the report.
+  // Merges survive into the report only in a one-row layout table, which stays static.
   {
     NSString *table =
         @"<w:tbl>"
@@ -1083,8 +994,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
       XCTFail(@"%@", @"a merged cell still needs a placeholder for each column it covers");
   }
 
-  // Two columns: a report has no flow, so the body width divides and blocks
-  // are placed left to right.
+  // A report has no flow, so the body width divides and blocks are placed left to right.
   {
     NSString *twoCol = @"";
     for (int i = 0; i < 8; i++)
@@ -1106,8 +1016,6 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
                                                  columnWidth, r.width]);
   }
 
-  // The whole point: it has to reopen. Write it, read it back, and check that
-  // the geometry and the expressions survived.
   {
     NSString *xml = [RDLWriter XMLStringFromReport:report];
     RDLReport *back = [RDLParser reportFromXMLString:xml error:&err];
@@ -1133,8 +1041,6 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
 - (void)testFixture {
   NSError *err = nil;
 
-  // A two-column A4 invoice: placeholders, a table with a repeating header row
-  // and merged cells, and the rectangle Word draws a signature rule with.
   {
     NSData *docx = [self fixtureNamed:@"invoice-two-column.docx"];
     NSArray<NSString *> *notes = nil;
@@ -1149,7 +1055,6 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
       if ([ds.fields count] != 7)
         XCTFail(@"%@", [NSString stringWithFormat:@"expected 7 placeholders, got %lu",
                                                    (unsigned long)[ds.fields count]]);
-      // The two-column section: items in both columns, none full width.
       CGFloat leftmost = CGFLOAT_MAX, rightmost = 0;
       for (RDLItem *it in r.body.items) {
         leftmost = MIN(leftmost, it.left);
@@ -1181,8 +1086,6 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
     }
   }
 
-  // A letter whose layout is done with tabs: 38 of them, all but a handful
-  // padding, and a right-hand addressee block that only tab stops put there.
   {
     NSData *docx = [self fixtureNamed:@"letter-with-tabs.docx"];
     RDLReport *r = docx ? [RDLImporter reportFromDocxData:docx error:&err] : nil;
@@ -1190,13 +1093,10 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
       XCTFail(@"%@", [NSString stringWithFormat:@"tabbed letter did not import: %@",
                                                  [err localizedDescription]]);
     } else {
-      // Nothing should still carry a tab: a tab is a position, and by this
-      // point every one has become a box or been dropped.
       for (RDLItem *it in r.body.items)
         if ([it isKindOfClass:[RDLTextbox class]] &&
-            [[(RDLTextbox *)it value] rangeOfString:@"\t"].location != NSNotFound)
+            [[(RDLTextbox *)it textAsWritten] rangeOfString:@"\t"].location != NSNotFound)
           XCTFail(@"%@", [NSString stringWithFormat:@"a tab survived into %@", it.name]);
-      // The addressee block sits in the right half because tabs put it there.
       NSUInteger placed = 0;
       for (RDLItem *it in r.body.items)
         if (it.left > 3.0)
@@ -1214,8 +1114,6 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
     }
   }
 
-  // An invoice with a logo in its page header, and table cells holding several
-  // paragraphs each.
   {
     NSData *docx = [self fixtureNamed:@"invoice-header-image.docx"];
     NSArray<NSString *> *notes = nil;
@@ -1231,9 +1129,8 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
       if (logo == nil) {
         XCTFail(@"%@", @"the header logo should become an image in the page header");
       } else {
-        // The relationship is resolved against header1.xml.rels, not the
-        // document's own, which is the whole point of this fixture.
-        RDLEmbeddedImage *embedded = [r embeddedImageNamed:logo.value];
+        // Resolved against header1.xml.rels, not the document's own: the point of this fixture.
+        RDLEmbeddedImage *embedded = [r embeddedImageNamed:logo.value.source];
         if (embedded == nil)
           XCTFail(@"%@", @"the logo should be embedded in the report");
         else if (![embedded.mimeType isEqualToString:@"image/jpeg"])
@@ -1241,7 +1138,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
         else if ([embedded.imageData length] < 500)
           XCTFail(@"%@", @"the logo bytes look truncated");
       }
-      // A full-page rectangle is a page border, not a rule, and is left out.
+      // A full-page rectangle is a page border, not a rule.
       BOOL dropped = NO;
       for (NSString *note in notes)
         if ([note rangeOfString:@"was left out"].location != NSNotFound)
@@ -1251,8 +1148,6 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
       for (RDLItem *it in r.body.items)
         if ([it isKindOfClass:[RDLLine class]])
           XCTFail(@"%@", @"a full-page rectangle must not be approximated by a rule");
-      // Multi-paragraph cells: the separator has to be a newline, not the two
-      // characters a backslash and an n, which is how it read on a real page.
       BOOL sawBreak = NO;
       for (RDLItem *it in r.body.items) {
         if (![it isKindOfClass:[RDLTablix class]])
@@ -1260,7 +1155,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
         for (RDLTablixRow *row in [(RDLTablix *)it tablixBody].rows)
           for (RDLTablixCell *cell in row.cells) {
             NSString *value = [cell.item isKindOfClass:[RDLTextbox class]]
-                                  ? [(RDLTextbox *)cell.item value]
+                                  ? [(RDLTextbox *)cell.item textAsWritten]
                                   : @"";
             if ([value rangeOfString:@"\\n"].location != NSNotFound)
               XCTFail(@"%@", [NSString stringWithFormat:@"a literal \\n reached a cell: '%@'",
@@ -1279,20 +1174,13 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
   }
 }
 
-// The picker must not offer a function this evaluator does not have. The
-// catalogue was taken from RDLExec's dispatch, and this checks it still
-// matches: the source is read rather than trusted, because the two drift in
-// opposite directions -- a function added to the evaluator is merely absent
-// from the picker, but one removed from it makes the picker lie.
+// A function removed from the evaluator would make the picker lie.
 - (void)testExpressionCatalogMatchesTheEvaluator {
   NSArray<RDLFunctionInfo *> *functions = [RDLExpressionCatalog functions];
   if ([functions count] < 100)
     XCTFail(@"%@", @"the catalogue is suspiciously short");
 
-  // Asked of the evaluator rather than read out of its source. What matters is
-  // that a name the picker offers is one the evaluator answers to; how it
-  // dispatches -- a chain, a table, something faster later -- is its own
-  // business, and a check that reads the source has to be taught each one.
+  // Asked of the evaluator rather than read from its source, whatever way it dispatches.
   RDLEvalScope *scope = [[RDLEvalScope alloc] init];
   for (RDLFunctionInfo *f in functions) {
     id result = [RDLExpression evaluate:[NSString stringWithFormat:@"=%@()", f.name] scope:scope];
@@ -1310,9 +1198,7 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
   }
 }
 
-// The tokens come from the lexer that parses, not a second one written for the
-// editor, and they tile the source end to end -- trivia included -- so an
-// editor can attribute the whole string in one pass with nothing left over.
+// The editor's tokens come from the parsing lexer and tile the source, trivia included.
 - (void)testExpressionTokens {
   NSString *source = @"=IIf(Fields!Due.Value < 0, \"late\", Sum(Fields!Paid.Value))";
   NSArray<RDLExprToken *> *runs = [RDLExpr tokensForSource:source];
@@ -1321,7 +1207,6 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
     return;
   }
 
-  // End to end, in order, no gaps and no overlaps.
   NSUInteger at = 0;
   for (RDLExprToken *h in runs) {
     if (h.range.location != at)
@@ -1336,7 +1221,6 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
     XCTFail(@"%@", [NSString stringWithFormat:@"the runs cover %lu of %lu characters",
                                               (unsigned long)at, (unsigned long)[source length]]);
 
-  // The kinds an editor colours differently.
   NSMutableDictionary *byKind = [NSMutableDictionary dictionary];
   for (RDLExprToken *h in runs) {
     byKind[@(h.kind)] = ([byKind[@(h.kind)] ?: @[] arrayByAddingObject:h.text]);
@@ -1351,13 +1235,11 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
   if (![byKind[@(RDLExprTokenKindNumber)] containsObject:@"0"])
     XCTFail(@"%@", @"0 should read as a number");
 
-  // A name that is not a function is not coloured as one, however it is spelled.
   NSArray<RDLExprToken *> *plain = [RDLExpr tokensForSource:@"=Frobnicate(1)"];
   for (RDLExprToken *h in plain)
     if (h.kind == RDLExprTokenKindFunction)
       XCTFail(@"%@", @"Frobnicate is not a function this evaluator has");
 
-  // Variables! is a collection like Fields!, and is coloured as one.
   BOOL variablesIsReference = NO;
   for (RDLExprToken *h in [RDLExpr tokensForSource:@"=Variables!Rate.Value * 2"])
     if (h.kind == RDLExprTokenKindReference && [h.text isEqualToString:@"Variables"])
@@ -1365,18 +1247,13 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
   if (!variablesIsReference)
     XCTFail(@"%@", @"Variables! should read as a reference");
 
-  // Text that is not an expression is one run, so an editor can show a literal
-  // through the same path.
+  // So an editor can show a literal through the same path.
   NSArray<RDLExprToken *> *literal = [RDLExpr tokensForSource:@"#336699"];
   if ([literal count] != 1 || [literal[0] kind] != RDLExprTokenKindTrivia)
     XCTFail(@"%@", @"a literal should be a single token of trivia");
 }
 
-// Row groups nest as deep as they are given. Two was the limit the scaffolding
-// had; the shape is the same at three, which is what this checks -- the
-// hierarchy nested innermost-last, a subtotal per group, and the body rows in
-// the order the hierarchy's leaves come out depth-first, because a tablix whose
-// rows and leaves disagree renders its totals against the wrong groups.
+// Body rows must follow the hierarchy's leaves depth-first, or totals render against the wrong groups.
 - (void)testTablixNestsManyRowGroups {
   RDLTablix *t = [[RDLTablix alloc] init];
   t.name = @"Sales";
@@ -1384,14 +1261,12 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
   t.rowHeight = 0.22;
   t.width = 7.5;
   t.columnSpecs = @[
-    @{ @"width" : @2.0, @"header" : @"Item", @"value" : @"=Fields!Item.Value" },
-    @{ @"width" : @1.2, @"header" : @"Amount", @"value" : @"=Fields!Amount.Value",
-       @"aggregate" : @"Sum" },
+    RDLTestColumn(2.0, @"Item", @"=Fields!Item.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(1.2, @"Amount", @"=Fields!Amount.Value", @"Sum", RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
   ];
   t.rowGroups = @[ @"Region", @"Country", @"City" ];
   [t rebuildTablix];
 
-  // Nested innermost-last: Region > Country > City > details.
   RDLTablixMember *outer = [t.rowHierarchy.members lastObject];
   NSUInteger depth = 0;
   RDLTablixMember *at = outer;
@@ -1418,24 +1293,17 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
   if (![names[0] hasSuffix:@"Region"])
     XCTFail(@"%@", [NSString stringWithFormat:@"the outermost group is %@", names[0]]);
 
-  // The header and details rows, then one subtotal per group -- five for three
-  // groups, where an ungrouped table has two.
   if ([t.tablixBody.rows count] != 5)
     XCTFail(@"%@", [NSString stringWithFormat:@"%lu body rows; expected header, details and "
                                               @"three subtotals",
                                               (unsigned long)[t.tablixBody.rows count]]);
 
-  // The corner names every group, and the region is wide enough for a header
-  // column each.
   RDLTablixCell *corner = [[t.cornerRows firstObject] firstObject];
   RDLTextbox *cornerBox = (RDLTextbox *)corner.item;
-  if (![cornerBox.value isEqualToString:@"Region / Country / City"])
+  if (![cornerBox.value.source isEqualToString:@"Region / Country / City"])
     XCTFail(@"%@", [NSString stringWithFormat:@"the corner reads %@", cornerBox.value]);
 
-  // And all three come back. The hierarchy is the only place the groups are
-  // written -- rowGroups is scaffolding and never reaches the file -- so what
-  // the parser recovers is however deep it walks. It used to stop at two,
-  // which turned a three-level report into a two-level one on the next save.
+  // The hierarchy is the only place groups are written (rowGroups never reaches the file); the parser once stopped at two.
   RDLReport *report = [RDLReport emptyReportNamed:@"Nested"];
   [report.body.items addObject:t];
   NSString *xml = [RDLWriter XMLStringFromReport:report];
@@ -1457,21 +1325,17 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
     XCTFail(@"%@", [NSString stringWithFormat:@"the round-trip recovered %@", chain]);
 }
 
-// A crosstab nests on both axes. Rows were generalised first; this is the
-// column side, and the pair of them is what Report Builder's two lists produce.
 - (void)testTablixNestsManyColumnGroups {
   RDLTablix *t = [[RDLTablix alloc] init];
   t.name = @"Sales";
   t.headerHeight = 0.25;
   t.rowHeight = 0.22;
-  t.columnSpecs = @[ @{ @"width" : @1.4, @"header" : @"Amount",
-                        @"value" : @"=Fields!Amount.Value", @"aggregate" : @"Sum" } ];
+  t.columnSpecs = @[ RDLTestColumn(1.4, @"Amount", @"=Fields!Amount.Value", @"Sum", RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
   t.rowGroups = @[ @"Region", @"City" ];
   t.columnGroups = @[ @"Year", @"Quarter" ];
   t.width = 7.5;
   [t rebuildTablix];
 
-  // Both axes come back from the file, to the depth they were written.
   RDLReport *report = [RDLReport emptyReportNamed:@"Nested"];
   [report.body.items addObject:t];
   NSError *err = nil;
@@ -1506,18 +1370,15 @@ static NSData *RDLDocxWithBody(NSString *bodyXML) {
     XCTFail(@"%@", [NSString stringWithFormat:@"the row hierarchy nests %lu deep, not 2",
                                               (unsigned long)depthOf(t.rowHierarchy)]);
 
-  // The body stays one cell: in a matrix it is the leaves of the two
-  // hierarchies that multiply, not the rows written here.
+  // In a matrix the leaves of the two hierarchies multiply, not the rows written here.
   if ([t.tablixBody.rows count] != 1 || [[t.tablixBody.rows firstObject] cells].count != 1)
     XCTFail(@"%@", @"a matrix body should hold the one measure cell");
 
-  // The corner names both axes, rows before columns.
   RDLTablixCell *corner = [[t.cornerRows firstObject] firstObject];
-  if (![[(RDLTextbox *)corner.item value] isEqualToString:@"Region / City \\ Year / Quarter"])
+  if (![[(RDLTextbox *)corner.item value].source isEqualToString:@"Region / City \\ Year / Quarter"])
     XCTFail(@"%@", [NSString stringWithFormat:@"the corner reads %@",
                                               [(RDLTextbox *)corner.item value]]);
 
-  // Two row groups means two header columns before the data starts.
   if (t.width < 2 * 1.2)
     XCTFail(@"%@", [NSString stringWithFormat:@"%.2fin is too narrow for two row headers",
                                               t.width]);

@@ -2,31 +2,22 @@
 #import <AppKit/AppKit.h>
 #import "RDLKit.h"
 
-/* RDLKitUI's own: exported where it is built for Windows (its GNUmakefile),
-   imported everywhere else, as FOUNDATION_EXPORT. */
+// Exported where RDLKitUI is built for Windows, imported elsewhere.
 #ifndef RDLKITUI_EXPORT
 #define RDLKITUI_EXPORT FOUNDATION_EXPORT
 #endif
 
-// An ordered list of values, one a row, each a constant or an expression --
-// a custom palette's colours, say -- added, removed and reordered.
-//
-// Modal, like the other panels here, and returning a fresh array, so an edit
-// is one undoable step and Cancel leaves the report as it was.
+// Modal ordered-list editor (e.g. a custom palette); returns a new array so an edit is one undo step.
 @interface RDLValueListEditor : NSObject
 
-// The edited values, or nil if the user cancelled. `title` names the panel,
-// `heading` says what a row is, and `context` is what the expression editor
-// offers for a row.
+// nil if cancelled. `context` is what the expression editor offers.
 + (NSArray<RDLValue *> *)runForValues:(NSArray<RDLValue *> *)values
                                 title:(NSString *)title
                               heading:(NSString *)heading
                               context:(RDLExpressionContext)context
                                report:(RDLReport *)report;
 
-// The same, with a label beside each value -- `labels` in step with `values`,
-// NSNull where a value has none. NO if the user cancelled; otherwise the
-// edited values and labels, in step, come back through the last two.
+// `labels` in step with `values`, NSNull for none. NO if cancelled; else results come back through the last two.
 + (BOOL)runForValues:(NSArray<RDLValue *> *)values
               labels:(NSArray *)labels
                title:(NSString *)title
@@ -36,8 +27,7 @@
         editedValues:(NSArray<RDLValue *> **)editedValues
         editedLabels:(NSArray **)editedLabels;
 
-// Built but not shown, for checking what it does without a modal session.
-// `labels` nil for a list of values alone.
+// Built but not shown, for checks. `labels` nil for values alone.
 + (instancetype)editorForValues:(NSArray<RDLValue *> *)values
                           title:(NSString *)title
                         heading:(NSString *)heading
@@ -50,23 +40,19 @@
                         context:(RDLExpressionContext)context
                          report:(RDLReport *)report;
 
-// The values as the table holds them. A row left empty is left out -- and its
-// label with it, so `labels` stays in step: NSNull where a value has none, and
-// nil for a list without labels.
+// Empty rows are dropped with their labels; labels nil for a list without them.
 @property (nonatomic, readonly, copy) NSArray<RDLValue *> *values;
 @property (nonatomic, readonly, copy) NSArray *labels;
 
-// The buttons' actions, declared so they can be driven without a click. A
-// value is added after the selected row, and selected to be typed into.
+// A value is added after the selected row.
 - (void)addValue:(id)sender;
 - (void)removeValue:(id)sender;
 - (void)moveValueUp:(id)sender;
 - (void)moveValueDown:(id)sender;
-// What the table does when a row is typed into.
 - (void)setText:(NSString *)text atRow:(NSUInteger)row;
 - (void)setLabel:(NSString *)label atRow:(NSUInteger)row;
 - (void)selectRow:(NSInteger)row;
 @end
 
-// Two lists the same, value for value, as written.
+// Compared as written.
 RDLKITUI_EXPORT BOOL RDLValueListsEqual(NSArray<RDLValue *> *a, NSArray<RDLValue *> *b);

@@ -13,10 +13,7 @@
   NSFont *font = [style.fontFamily length] ? [NSFont fontWithName:style.fontFamily
                                                              size:pt * s]
                                            : nil;
-  // A report names whatever font its author had. On another machine that font
-  // is usually absent, so fall back rather than carry nil: a nil font in the
-  // attributes is not "no font", it is a text system with nothing to measure
-  // with, and GNUstep's does not survive it.
+  // A report's font is often absent here; a nil font attribute leaves GNUstep's text system nothing to measure with.
   if (font == nil)
     font = [NSFont userFontOfSize:pt * s];
   if (font == nil)
@@ -26,8 +23,7 @@
   if (font == nil)
     return nil; // a machine with no fonts at all; the caller omits the attribute
   NSFontManager *fm = [NSFontManager sharedFontManager];
-  // RDL allows a range of weight names, not just "Bold"; anything at or above
-  // semibold reads as bold on screen.
+  // RDL allows a range of weight names; semibold and up read as bold.
   if (RDLFontWeightIsBold(style.fontWeight)) {
     NSFont *b = [fm convertFont:font toHaveTrait:NSBoldFontMask];
     if (b)
@@ -71,16 +67,12 @@
                       paragraphAlign:(RDLTextAlign)paragraphAlign
                                scale:(CGFloat)scale {
   NSMutableDictionary *attrs = [NSMutableDictionary dictionary];
-  // Assigning nil through the subscript removes the key, which is right: an
-  // absent font attribute is handled, a nil one is not.
+  // An absent font attribute is handled, a nil one is not; assigning nil removes the key.
   NSFont *font = [self fontForStyle:style scale:scale];
   if (font)
     attrs[NSFontAttributeName] = font;
   attrs[NSForegroundColorAttributeName] = RDLColorFromHex(style.color);
-  // TextEffect. Shadow is drawn in ShadowColor, down and to the right by
-  // ShadowOffset; Emboss and Embed are a one-point light or dark shadow that
-  // makes the text stand out of the page or sink into it; Frame outlines it.
-  // Shadow offsets are in the unflipped sense, so down is negative.
+  // Emboss and Embed are a one-point light or dark shadow; shadow offsets are unflipped, so down is negative.
   CGFloat unit = scale > 0 ? scale : 1;
   if (style.textEffect == RDLTextEffectShadow) {
     NSShadow *shadow = [[NSShadow alloc] init];
@@ -113,11 +105,8 @@
       paragraphAlign != RDLTextAlignUnspecified ? paragraphAlign : style.textAlign;
   ps.alignment = [self textAlignmentForAlign:align];
   ps.lineBreakMode = NSLineBreakByWordWrapping;
-  // Direction RTL: the line starts at the right, and bidirectional text is laid
-  // out from there.
   if (style.direction == RDLLayoutDirectionRTL)
     ps.baseWritingDirection = NSWritingDirectionRightToLeft;
-  // LineHeight: the distance from one line to the next, when the style says.
   CGFloat lineHeight = style.lineHeight ? [style.lineHeight points] * (scale > 0 ? scale : 1) : 0;
   if (lineHeight > 0) {
     ps.minimumLineHeight = lineHeight;
@@ -138,13 +127,12 @@
 NSString *const RDLListMarkerAttributeName = @"RDLListMarker";
 NSString *const RDLParagraphLayoutAttributeName = @"RDLParagraphLayout";
 
-// How far in each list level's text starts, and the room its marker takes.
 static const CGFloat kRDLListIndentPoints = 18.0;
 
-+ (NSArray<NSString *> *)listMarkersForParagraphs:(NSArray<RDLParagraph *> *)paragraphs {
++ (NSArray<NSString *> *)listMarkersForParagraphs:(NSArray<RDLParagraphLayout *> *)paragraphs {
   NSMutableArray<NSString *> *markers = [NSMutableArray array];
   NSMutableDictionary<NSNumber *, NSNumber *> *counts = [NSMutableDictionary dictionary];
-  for (RDLParagraph *para in paragraphs) {
+  for (RDLParagraphLayout *para in paragraphs) {
     BOOL numbered = para.listStyle == RDLListStyleNumbered;
     BOOL bulleted = para.listStyle == RDLListStyleBulleted;
     if (!numbered && !bulleted) {
@@ -169,7 +157,7 @@ static const CGFloat kRDLListIndentPoints = 18.0;
   return markers;
 }
 
-+ (void)indentsForParagraph:(RDLParagraph *)paragraph
++ (void)indentsForParagraph:(RDLParagraphLayout *)paragraph
                   firstLine:(CGFloat *)firstLine
                   otherLines:(CGFloat *)otherLines {
   CGFloat left = paragraph.leftIndent ? [paragraph.leftIndent points] : 0;
@@ -177,8 +165,6 @@ static const CGFloat kRDLListIndentPoints = 18.0;
   CGFloat first = left + MAX(-hanging, 0);
   CGFloat others = left + MAX(hanging, 0);
   if (paragraph.listStyle == RDLListStyleNumbered || paragraph.listStyle == RDLListStyleBulleted) {
-    // The marker sits where the level starts; the text, first line included,
-    // starts one list indent further in.
     NSInteger level = MAX(paragraph.listLevel, 1);
     first = left + (level - 1) * kRDLListIndentPoints;
     others = left + level * kRDLListIndentPoints;
@@ -189,7 +175,7 @@ static const CGFloat kRDLListIndentPoints = 18.0;
     *otherLines = others;
 }
 
-+ (NSAttributedString *)attributedStringForParagraphs:(NSArray<RDLParagraph *> *)paragraphs
++ (NSAttributedString *)attributedStringForParagraphs:(NSArray<RDLLaidOutParagraph *> *)paragraphs
                                             baseStyle:(RDLStyle *)baseStyle
                                                 scale:(CGFloat)scale {
   NSMutableAttributedString *out = [[NSMutableAttributedString alloc] init];
@@ -198,11 +184,10 @@ static const CGFloat kRDLListIndentPoints = 18.0;
   NSArray<NSString *> *markers = [self listMarkersForParagraphs:paragraphs];
   NSMutableArray<NSNumber *> *starts = [NSMutableArray array];
   NSUInteger paraIndex = 0;
-  for (RDLParagraph *para in paragraphs) {
+  for (RDLLaidOutParagraph *para in paragraphs) {
     RDLTextAlign align = para.style.textAlign;
     if (!first) {
-      // The newline belongs to the paragraph it ends, so give it that
-      // paragraph's alignment rather than the next one's.
+      // The newline belongs to the paragraph it ends, so it takes that paragraph's alignment.
       [out appendAttributedString:
                [[NSAttributedString alloc]
                    initWithString:@"\n"
@@ -215,7 +200,6 @@ static const CGFloat kRDLListIndentPoints = 18.0;
     [starts addObject:@([out length])];
     NSString *marker = markers[paraIndex++];
     if ([marker length]) {
-      // The marker, then a tab to where the item's text starts.
       NSString *shown = [marker stringByAppendingString:@"\t"];
       NSMutableDictionary *attrs =
           [[self attributesForStyle:baseStyle paragraphAlign:align scale:scale] mutableCopy];
@@ -223,31 +207,27 @@ static const CGFloat kRDLListIndentPoints = 18.0;
       [out appendAttributedString:[[NSAttributedString alloc] initWithString:shown
                                                                   attributes:attrs]];
     }
-    for (RDLTextRun *run in para.runs) {
+    for (RDLLaidOutRun *run in para.runs) {
       RDLStyle *merged = [RDLStyle styleByMerging:run.style over:baseStyle];
-      // LineHeight belongs to the paragraph, and its runs take it from there.
       if (para.style.lineHeight)
         merged.lineHeight = para.style.lineHeight;
       [out appendAttributedString:
                [[NSAttributedString alloc]
-                   initWithString:run.value ?: @""
+                   initWithString:run.text ?: @""
                        attributes:[self attributesForStyle:merged
                                             paragraphAlign:align
                                                      scale:scale]]];
     }
   }
-  // Each paragraph's own layout -- indents, the space around it, and the tab
-  // its marker leads to -- over the whole paragraph, the newline that ends it
-  // included, on top of what its runs already set.
   CGFloat unit = scale > 0 ? scale : 1;
   for (NSUInteger i = 0; i < [paragraphs count] && i < [starts count]; i++) {
-    RDLParagraph *para = paragraphs[i];
+    RDLLaidOutParagraph *para = paragraphs[i];
     NSUInteger start = [starts[i] unsignedIntegerValue];
     NSUInteger end = i + 1 < [starts count] ? [starts[i + 1] unsignedIntegerValue] : [out length];
     NSRange range = NSMakeRange(start, end - start);
     if (range.length == 0 || ![para hasOwnLayout])
       continue;
-    RDLParagraph *layout = [[RDLParagraph alloc] init];
+    RDLParagraphLayout *layout = [[RDLParagraphLayout alloc] init];
     [layout takeLayoutFrom:para];
     [out addAttribute:RDLParagraphLayoutAttributeName value:layout range:range];
     CGFloat firstLine = 0, otherLines = 0;
@@ -257,12 +237,7 @@ static const CGFloat kRDLListIndentPoints = 18.0;
     CGFloat after = para.spaceAfter ? [para.spaceAfter points] : 0;
     if (firstLine == 0 && otherLines == 0 && right == 0 && before == 0 && after == 0)
       continue;
-    // Run by run over the existing paragraph styles. Not
-    // -enumerateAttribute:inRange:options:usingBlock:, a Cocoa addition
-    // GNUstep's NSAttributedString does not declare (RDLRichTextFormatter
-    // has the same note); -attribute:atIndex:longestEffectiveRange:inRange:
-    // is on both. Each run is rewritten in place, and the next lookup
-    // starts past it, so the new style is never re-read.
+    // Not -enumerateAttribute:inRange:options:usingBlock:, which GNUstep's NSAttributedString does not declare.
     NSUInteger at = range.location, stopAt = NSMaxRange(range);
     while (at < stopAt) {
       NSRange sub = NSMakeRange(at, 0);
@@ -303,8 +278,7 @@ static const CGFloat kRDLListIndentPoints = 18.0;
   if (NSMinY(drawn) >= NSMinY(box) && NSMaxY(drawn) <= NSMaxY(box)) {
     [text drawInRect:drawn];
   } else {
-    // Laid out as -drawInRect: lays it out (no leading, no padding at the
-    // line ends), and only the lines that reach into the box drawn.
+    // Laid out as -drawInRect: lays it out (no leading, no line-end padding).
     NSTextStorage *storage = [[NSTextStorage alloc] initWithAttributedString:text];
     NSLayoutManager *layout = [[NSLayoutManager alloc] init];
     [layout setUsesFontLeading:NO];

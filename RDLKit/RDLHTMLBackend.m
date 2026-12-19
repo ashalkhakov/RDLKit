@@ -38,9 +38,7 @@ static NSString *RDLCSSAlign(RDLTextAlign a) {
   return @"left";
 }
 
-// An RDL colour as CSS: #rrggbb, or rgba() when it is not opaque -- CSS reads
-// #aarrggbb's alpha from the end, so the text cannot be passed through. Names
-// resolve to their value. `fallback` stands in for what is not a colour.
+// rgba() when not opaque: CSS reads #aarrggbb's alpha from the end. `fallback` stands in for what is not a colour.
 static NSString *RDLCSSColor(NSString *color, NSString *fallback) {
   if (RDLColorIsTransparent(color))
     return fallback;
@@ -80,9 +78,6 @@ static void RDLAppendCSSBorder(NSMutableString *st, NSString *side, RDLBorder *b
                    RDLCSSBorderStyle(use.style), RDLCSSColor(use.color, @"#1a1916")];
 }
 
-// TextEffect and UnicodeBiDi as CSS. A shadow runs down and to the right by
-// ShadowOffset in ShadowColor; Emboss and Embed a light and a dark edge, the
-// other way round from each other; Frame an outline.
 static void RDLAppendCSSTextEffect(NSMutableString *st, RDLStyle *s) {
   switch (s.textEffect) {
   case RDLTextEffectShadow: {
@@ -111,8 +106,6 @@ static void RDLAppendCSSTextEffect(NSMutableString *st, RDLStyle *s) {
     [st appendString:@"unicode-bidi:bidi-override;"];
 }
 
-// Style/BackgroundImage as CSS: the image as a data URL or its own path or URL,
-// tiled, placed once or stretched, at its position.
 static void RDLAppendCSSBackgroundImage(NSMutableString *st, RDLLaidOutItem *it) {
   NSString *url = nil;
   if ([it.backgroundImageData length])
@@ -170,8 +163,7 @@ static void RDLAppendCSSBackgroundImage(NSMutableString *st, RDLLaidOutItem *it)
   [st appendFormat:@"background-position:%@;", position];
 }
 
-// BackgroundGradientType as CSS, running from the background colour to the end
-// colour the same ways the PDF draws it. nil when there is no gradient.
+// nil when there is no gradient.
 static NSString *RDLCSSGradient(RDLStyle *s, NSString *background) {
   RDLGradientType type = s.backgroundGradientType;
   NSString *end = RDLCSSColor(s.backgroundGradientEndColor, nil);
@@ -234,9 +226,7 @@ static NSString *RDLCSSTextDecoration(RDLTextDecoration d) {
   return nil;
 }
 
-// The geometry comes from RDLChartRenderer, shared with the PDF backend and
-// the designer canvas, so all three draw the same chart. This only has to turn
-// shapes into SVG.
+// Geometry is RDLChartRenderer's, shared with the PDF and the canvas; this only turns shapes into SVG.
 static NSString *RDLSVGEsc(NSString *s) {
   NSMutableString *o = [s mutableCopy] ?: [NSMutableString string];
   [o replaceOccurrencesOfString:@"&" withString:@"&amp;" options:0 range:NSMakeRange(0, [o length])];
@@ -245,14 +235,14 @@ static NSString *RDLSVGEsc(NSString *s) {
   return o;
 }
 
-// Degrees clockwise from twelve, to a point on the circle.
+// Degrees clockwise from twelve.
 static NSPoint RDLWedgePoint(NSRect r, CGFloat degrees, CGFloat radius) {
   CGFloat a = degrees * (CGFloat)M_PI / 180.0f;
   return NSMakePoint(NSMidX(r) + sinf(a) * radius, NSMidY(r) - cosf(a) * radius);
 }
 
 static NSString *RDLChartSVG(RDLLaidOutChart *it) {
-  CGFloat W = MAX(it.w, 0.01) * 96.0, H = MAX(it.h, 0.01) * 96.0;
+  CGFloat W = MAX(it.w, 0.01) * RDLPixelsPerInch, H = MAX(it.h, 0.01) * RDLPixelsPerInch;
   NSArray<RDLChartShape *> *shapes =
       [RDLChartRenderer shapesForChart:it inRect:NSMakeRect(0, 0, W, H)];
   NSMutableString *svg = [NSMutableString string];
@@ -394,9 +384,7 @@ static NSString *RDLChartSVG(RDLLaidOutChart *it) {
       NSMutableString *st = [NSMutableString string];
       [st appendFormat:@"left:%.4fin;top:%.4fin;width:%.4fin;height:%.4fin;",
                        it.x, it.y, it.w, it.h];
-      // A body item that runs past the body band is cut there, as on paper,
-      // rather than drawn over the page footer or under the header.
-      // Part of a row split across pages is cut to its piece instead.
+      // Cut at the body band, as on paper, rather than drawn over the footer or under the header.
       CGFloat cutTop = MAX((it.inPiece ? it.pieceTop : page.bodyTop) - it.y, 0);
       CGFloat cutBottom = MAX(it.y + it.h - (it.inPiece ? it.pieceBottom : page.bodyBottom), 0);
       if ((it.region == RDLLaidOutRegionBody || it.inPiece) && (cutTop > 0 || cutBottom > 0))
@@ -416,14 +404,13 @@ static NSString *RDLChartSVG(RDLLaidOutChart *it) {
       if (it.style.writingMode == RDLWritingModeVertical)
         [st appendString:@"writing-mode:vertical-rl;"];
       else if (it.style.writingMode == RDLWritingModeRotate270)
-        // Vertical writing turned half round, so it reads bottom to top.
         [st appendString:@"writing-mode:vertical-rl;transform:rotate(180deg);"];
       RDLAppendCSSTextEffect(st, it.style);
       NSString *deco = RDLCSSTextDecoration(it.style.textDecoration);
       if (deco)
         [st appendFormat:@"text-decoration:%@;", deco];
       if ([it isKindOfClass:[RDLLaidOutLine class]]) {
-        // General line: SVG so vertical and sloped lines work too.
+        // SVG so vertical and sloped lines work too.
         RDLBorder *b = it.style.border;
         NSString *lw = [b.width stringValue] ?: @"1pt";
         NSString *dash = @"";
@@ -473,10 +460,7 @@ static NSString *RDLChartSVG(RDLLaidOutChart *it) {
         }
         [html appendFormat:@"<div class=\"rdl-item\" data-kind=\"Image\" style=\"%@\">", RDLHTMLEsc(st)];
         if (src) {
-          // AutoSize, the default, has laid the box out at the image's own size,
-          // so the image fills it, as Fit does; Clip is the image at its own size
-          // from the top left, cut off by the box; FitProportional as large as
-          // fits unstretched.
+          // AutoSize has already sized the box to the image, so it fills it as Fit does.
           RDLImageSizing sizing =
               img.sizing != RDLImageSizingUnspecified ? img.sizing : RDLImageSizingAutoSize;
           NSString *size = @"width:100%;height:100%;object-fit:fill;";
@@ -503,7 +487,6 @@ static NSString *RDLChartSVG(RDLLaidOutChart *it) {
         [html appendString:@"</div>\n"];
         continue;
       }
-      // Textbox
       RDLLaidOutTextbox *tb = (RDLLaidOutTextbox *)it;
       RDLAppendCSSPadding(st, it.style);
       RDLVerticalAlign va = it.style.verticalAlign;
@@ -513,19 +496,16 @@ static NSString *RDLChartSVG(RDLLaidOutChart *it) {
         [st appendString:@"display:flex;flex-direction:column;justify-content:flex-end;"];
       NSString *body;
       if ([tb.spans count]) {
-        // Rich text: one div per paragraph, one span per styled run.
         NSMutableString *rich = [NSMutableString string];
         NSArray<NSString *> *markers = [RDLTextAttributes listMarkersForParagraphs:tb.spans];
         NSUInteger paraIndex = 0;
-        for (RDLParagraph *para in tb.spans) {
+        for (RDLLaidOutParagraph *para in tb.spans) {
           NSString *marker = markers[paraIndex++];
           NSMutableString *ps = [NSMutableString string];
           if (para.style.textAlign != RDLTextAlignUnspecified)
             [ps appendFormat:@"text-align:%@;", RDLCSSAlign(para.style.textAlign)];
           if (para.style.lineHeight)
             [ps appendFormat:@"line-height:%@;", [para.style.lineHeight stringValue]];
-          // The paragraph's own layout: lines start at padding-left, the first
-          // one text-indent further; right indent and the space around it.
           CGFloat firstLine = 0, otherLines = 0;
           [RDLTextAttributes indentsForParagraph:para firstLine:&firstLine otherLines:&otherLines];
           if (firstLine != 0 || otherLines != 0)
@@ -544,7 +524,7 @@ static NSString *RDLChartSVG(RDLLaidOutChart *it) {
             [rich appendFormat:@"<span class=\"rdl-list-marker\" style=\"display:inline-block;"
                                @"width:%gpt;text-indent:0;\">%@</span>",
                                otherLines - firstLine, RDLHTMLEsc(marker)];
-          for (RDLTextRun *run in para.runs) {
+          for (RDLLaidOutRun *run in para.runs) {
             NSMutableString *rs = [NSMutableString string];
             RDLStyle *s = run.style;
             if ([s.color length])
@@ -563,16 +543,15 @@ static NSString *RDLChartSVG(RDLLaidOutChart *it) {
               [rs appendFormat:@"text-decoration:%@;", rdeco];
             NSString *runHTML =
                 [rs length] ? [NSString stringWithFormat:@"<span style=\"%@\">%@</span>",
-                                                         RDLHTMLEsc(rs), RDLHTMLEsc(run.value ?: @"")]
-                            : RDLHTMLEsc(run.value ?: @"");
-            // The run's tooltip, and its link -- unless the whole box is a
-            // link already, since one link cannot hold another.
-            if ([run.toolTip.literal length])
+                                                         RDLHTMLEsc(rs), RDLHTMLEsc(run.text ?: @"")]
+                            : RDLHTMLEsc(run.text ?: @"");
+            // No run link inside a linked box: one link cannot hold another.
+            if ([run.toolTip length])
               runHTML = [NSString stringWithFormat:@"<span title=\"%@\">%@</span>",
-                                                   RDLHTMLEsc(run.toolTip.literal), runHTML];
-            if ([run.hyperlink.literal length] && ![it.hyperlink length])
+                                                   RDLHTMLEsc(run.toolTip), runHTML];
+            if ([run.hyperlink length] && ![it.hyperlink length])
               runHTML = [NSString stringWithFormat:@"<a href=\"%@\" style=\"color:inherit;\">%@</a>",
-                                                   RDLHTMLEsc(run.hyperlink.literal), runHTML];
+                                                   RDLHTMLEsc(run.hyperlink), runHTML];
             [rich appendString:runHTML];
           }
           [rich appendString:@"</div>"];

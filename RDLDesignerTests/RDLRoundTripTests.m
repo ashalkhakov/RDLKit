@@ -1,12 +1,5 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// Round trip: what a report is when it comes back. Opening a file, saving it
-// and opening it again has to give the same report -- including the parts the
-// designer never shows, which are the ones nobody notices going missing until
-// the file is opened somewhere else.
-//
-// These are the cases RND-01 to RND-03 of RDL-DESIGNER-USE-CASES.md, which
-// were on the hand-checked list.
+// Open, save and reopen give the same report, including what the designer never shows.
 #import "RDLDesignerTestSupport.h"
 #import "RDLGroupsView.h"
 #import "RDLTablixStructure.h"
@@ -17,8 +10,7 @@
 
 @implementation RDLRoundTripTests
 
-// A scratch file of its own for each save, so nothing a test writes is read by
-// another.
+// One file per save, so nothing a test writes is read by another.
 static NSURL *RDLScratchURL(NSString *name) {
   NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:
                        [NSString stringWithFormat:@"rdl-roundtrip-%@", [[NSUUID UUID] UUIDString]]];
@@ -29,13 +21,11 @@ static NSURL *RDLScratchURL(NSString *name) {
   return [NSURL fileURLWithPath:[dir stringByAppendingPathComponent:name]];
 }
 
-// The report a file holds, opened the way the designer opens one.
 static RDLDocument *RDLOpen(NSURL *url) {
   RDLDocument *doc = [[RDLDocument alloc] initWithReport:nil];
   return [doc openURL:url error:NULL] ? doc : nil;
 }
 
-// Saved, then opened again: the document that comes back.
 static RDLDocument *RDLSaveAndOpen(RDLDocument *doc, NSString *name) {
   NSURL *url = RDLScratchURL(name);
   if (![doc saveToURL:url error:NULL])
@@ -43,7 +33,6 @@ static RDLDocument *RDLSaveAndOpen(RDLDocument *doc, NSString *name) {
   return RDLOpen(url);
 }
 
-// The first table of a report, which is what most of these edit.
 static RDLTablix *RDLFirstTablix(RDLReport *report) {
   for (RDLItem *item in [report allItemsIncludingNested])
     if ([item isKindOfClass:[RDLTablix class]])
@@ -51,7 +40,6 @@ static RDLTablix *RDLFirstTablix(RDLReport *report) {
   return nil;
 }
 
-// What a report holds, in the terms a person would count it in.
 static NSDictionary<NSString *, NSNumber *> *RDLTally(RDLReport *report) {
   NSUInteger cells = 0, groups = 0;
   for (RDLItem *item in [report allItemsIncludingNested]) {
@@ -73,9 +61,7 @@ static NSDictionary<NSString *, NSNumber *> *RDLTally(RDLReport *report) {
   };
 }
 
-// RND-01. Every sample, opened and saved with nothing touched: what comes back
-// is the same report, and saving it again writes the same file -- so a report
-// does not drift a little further from itself each time it is opened.
+// Saving again must write the same file, so a report does not drift each time it is opened.
 - (void)testEverySampleSurvivesOpenAndSave {
   for (NSDictionary *entry in [RDLSamples catalog]) {
     NSString *sampleId = entry[@"id"];
@@ -96,14 +82,11 @@ static NSDictionary<NSString *, NSNumber *> *RDLTally(RDLReport *report) {
     if (![RDLTally(again.report) isEqualToDictionary:RDLTally(first.report)])
       XCTFail(@"%@ lost something: %@ became %@", sampleId, RDLTally(first.report),
               RDLTally(again.report));
-    // And a saved file is one the kit is happy with, not merely one it wrote.
     if ([[RDLChecker checkReport:again.report] count] != [[RDLChecker checkReport:first.report] count])
       XCTFail(@"%@ has problems after a round trip that it did not have before", sampleId);
   }
 }
 
-// RND-02. One edit of each kind the designer makes, then a save and an open:
-// each edit is there, and nothing else moved.
 - (void)testAnEditOfEachKindSurvivesSaveAndReopen {
   RDLDocument *doc = RDLOpen([RDLSamples URLForSampleWithId:@"manifest"]);
   if (doc == nil) {
@@ -125,16 +108,14 @@ static NSDictionary<NSString *, NSNumber *> *RDLTally(RDLReport *report) {
     return;
   }
 
-  // A property, a measurement, a style, a rename, a new item, a new dataset,
-  // a new parameter, and a structural edit of the table.
-  [ctx.editor setValue:@"Round tripped" forKeyPath:@"value" ofItem:box];
+  [ctx.editor setValue:RDLV(@"Round tripped") forKeyPath:@"value" ofItem:box];
   [ctx.editor moveItem:box toLeft:1.25 top:0.75];
   [ctx.editor setValue:@"#c0392b" forKeyPath:@"style.backgroundColor" ofItem:box];
   [ctx.editor renameItem:box to:@"TheBox"];
 
   RDLTextbox *added = [[RDLTextbox alloc] init];
   added.name = @"Added";
-  added.value = @"=Globals!PageNumber";
+  added.value = RDLV(@"=Globals!PageNumber");
   added.left = 0.5;
   added.top = 2.5;
   added.width = 1.5;
@@ -180,7 +161,7 @@ static NSDictionary<NSString *, NSNumber *> *RDLTally(RDLReport *report) {
   }
   if (theBox == nil)
     XCTFail(@"%@", @"the renamed text box should be in the file");
-  if (![[theBox.value description] isEqualToString:@"Round tripped"])
+  if (![theBox.value.source isEqualToString:@"Round tripped"])
     XCTFail(@"its value should be what was typed, it is %@", theBox.value);
   if (fabs(theBox.left - 1.25) > 0.001 || fabs(theBox.top - 0.75) > 0.001)
     XCTFail(@"it should be where it was moved to, it is at %.3f, %.3f", theBox.left, theBox.top);
@@ -209,9 +190,6 @@ static NSDictionary<NSString *, NSNumber *> *RDLTally(RDLReport *report) {
     XCTFail(@"the table should still be sound: %@", [theTablix structuralProblems]);
 }
 
-// TBL-16, reported as "filters not being saved, no rows message doesn't
-// save". What a region's settings do between the inspector and the file:
-// typed in, applied through the editor, written, read back.
 - (void)testARegionsSettingsSurviveTheInspectorAndTheFile {
   RDLDocument *doc = RDLOpen([RDLSamples URLForSampleWithId:@"manifest"]);
   RDLEditingContext *ctx = doc ? [[RDLEditingContext alloc] initWithDocument:doc] : nil;
@@ -225,14 +203,12 @@ static NSDictionary<NSString *, NSNumber *> *RDLTally(RDLReport *report) {
                                                                 context:ctx];
   [inspector reload];
 
-  // The no-rows message, typed where a person types it.
   NSTextField *noRows = [inspector valueForKey:@"noRowsMessageField"];
   [noRows setStringValue:@"Nothing shipped"];
   [inspector changed:noRows];
   if (![tablix.noRowsMessage isEqualToString:@"Nothing shipped"])
     XCTFail(@"the message should reach the table, it is %@", tablix.noRowsMessage);
 
-  // Filters, as the panel hands them back.
   RDLFilter *filter = [[RDLFilter alloc] init];
   filter.expression = [RDLValue valueWithSource:@"=Fields!Port.Value"];
   filter.oper = RDLFilterOperatorEqual;
@@ -241,7 +217,6 @@ static NSDictionary<NSString *, NSNumber *> *RDLTally(RDLReport *report) {
   if ([tablix.filters count] != 1)
     XCTFail(@"%@", @"the filter should reach the table");
 
-  // Sorting, the same way.
   RDLSortExpression *sort = [[RDLSortExpression alloc] init];
   sort.expression = [RDLValue valueWithSource:@"=Fields!Port.Value"];
   sort.direction = RDLSortDirectionDescending;
@@ -269,7 +244,6 @@ static NSDictionary<NSString *, NSNumber *> *RDLTally(RDLReport *report) {
     XCTFail(@"the sort should be in the file, there are %lu",
             (unsigned long)[back.sortExpressions count]);
 
-  // And undo takes each of them off again.
   [[ctx.document undoManager] undo];
   [[ctx.document undoManager] undo];
   [[ctx.document undoManager] undo];
@@ -279,10 +253,7 @@ static NSDictionary<NSString *, NSNumber *> *RDLTally(RDLReport *report) {
             tablix.noRowsMessage);
 }
 
-// RND-03. What the designer cannot show is what a round trip loses most
-// quietly: an element from someone else's namespace, which this kit keeps as
-// written rather than reading. It has to survive a save, an edit somewhere
-// else entirely, and the save after that.
+// An element in a foreign namespace is kept as written: what a round trip loses most quietly.
 - (void)testWhatTheDesignerDoesNotShowSurvivesAnEdit {
   NSURL *url = [RDLSamples URLForSampleWithId:@"letter"];
   NSString *xml = url ? [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:NULL] : nil;
@@ -290,8 +261,6 @@ static NSDictionary<NSString *, NSNumber *> *RDLTally(RDLReport *report) {
     XCTFail(@"%@", @"the letter sample should be readable as a file");
     return;
   }
-  // A namespace of its own and a piece under the report: what a tool that
-  // writes more than this kit reads would leave in the file.
   xml = [xml stringByReplacingOccurrencesOfString:@"<Report "
                                        withString:@"<Report xmlns:am=\"urn:rdlkit:test\" "
                                           options:0
@@ -315,14 +284,13 @@ static NSDictionary<NSString *, NSNumber *> *RDLTally(RDLReport *report) {
     XCTFail(@"the kept piece should be written back: %@",
             [[doc XMLString] substringToIndex:MIN((NSUInteger)200, [[doc XMLString] length])]);
 
-  // An edit somewhere else: the kept pieces are found again by where they sit,
-  // so an edit that moves nothing must not move them either.
+  // Kept pieces are found again by where they sit, so an edit that moves nothing must not move them.
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithDocument:doc];
   RDLTextbox *box = nil;
   for (RDLItem *item in [doc.report allItemsIncludingNested])
     if (box == nil && [item isKindOfClass:[RDLTextbox class]])
       box = (RDLTextbox *)item;
-  [ctx.editor setValue:@"Edited elsewhere" forKeyPath:@"value" ofItem:box];
+  [ctx.editor setValue:RDLV(@"Edited elsewhere") forKeyPath:@"value" ofItem:box];
 
   RDLDocument *again = RDLSaveAndOpen(doc, @"kept.rdl");
   if (again == nil) {
@@ -337,7 +305,7 @@ static NSDictionary<NSString *, NSNumber *> *RDLTally(RDLReport *report) {
       [written rangeOfString:@"not ours to read"].location == NSNotFound ||
       [written rangeOfString:@"Who=\"theirs\""].location == NSNotFound)
     XCTFail(@"%@", @"the kept piece, its attribute and its text should all still be there");
-  // Kept once, not once per save: this is how a file grows a copy of itself.
+  // Kept once, not once per save.
   NSUInteger copies = 0;
   NSRange from = NSMakeRange(0, [written length]);
   while (from.length > 0) {
@@ -350,8 +318,7 @@ static NSDictionary<NSString *, NSNumber *> *RDLTally(RDLReport *report) {
   if (copies != 1)
     XCTFail(@"the kept piece should be written once, it is written %lu times", (unsigned long)copies);
 
-  // And what is kept is data, not a node borrowed from a document that has
-  // since gone: reading it after the parse is over is what used to be unsafe.
+  // Read after the parse is over: the kept piece must not borrow a node from the parsed document.
   for (RDLPreservedNode *piece in again.report.preservedNodes) {
     if (piece.kind != NSXMLElementKind)
       continue;

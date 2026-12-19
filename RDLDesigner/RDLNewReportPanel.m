@@ -21,9 +21,6 @@
 
 #pragma mark - State
 
-// The panel has one rule: Create is available when the chosen source can
-// actually produce a report. Blank always can; a document only once one has
-// been picked and read.
 - (void)syncControls {
   BOOL fromDocument = _source == RDLNewReportSourceWordDocument;
   [_blankCard setState:fromDocument ? NSOffState : NSOnState];
@@ -37,7 +34,6 @@
   NSString *details = _outcome ? [_outcome details] : @"";
   [_detailsView setString:details];
   [_detailsScroll setHidden:[details length] == 0];
-  // Red only for a failure; the notes are ordinary information.
   [_summaryLabel setTextColor:(_outcome.error ? [NSColor systemRedColor] : [NSColor labelColor])];
 }
 
@@ -53,8 +49,6 @@
 - (void)chooseDocument:(id)sender {
   (void)sender;
   _source = RDLNewReportSourceWordDocument;
-  // Picking the source without a file yet is not an error; it is just not
-  // finished, so Create stays off until one is read.
   _outcome = nil;
   [_fileLabel setStringValue:@"No document chosen"];
   [self syncControls];
@@ -74,8 +68,7 @@
   NSURL *url = [panel URL];
   [_fileLabel setStringValue:[url lastPathComponent] ?: @""];
   _source = RDLNewReportSourceWordDocument;
-  // The import runs now rather than on Create, so what it made of the file is
-  // on screen before anything is committed to.
+  // Imported now, not on Create, so the result shows before committing.
   _outcome = [RDLNewReport reportFromWordDocumentAtURL:url];
   [self syncControls];
 }
@@ -100,8 +93,6 @@
                                         bundle:[NSBundle bundleForClass:[self class]]];
   [nib instantiateWithOwner:panel topLevelObjects:NULL];
   RDLOwnWindow(panel.window);
-  // Escape cannot be written as a key equivalent in a XIB -- XML has no way to
-  // carry U+001B -- so Cancel gets it here, as the other panels do.
   [panel.detailsView setEditable:NO];
   [panel chooseBlank:nil];
   [panel.window center];

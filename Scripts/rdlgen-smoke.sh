@@ -1,13 +1,7 @@
 #!/bin/bash
-# rdlgen on a sample report: --check, --contract, HTML and PDF, each under a
-# timeout, so a stall reports as one (GNUstep renders PDF through its print
-# machinery, which invents a default printer when none is configured, and
-# that path was once reported to hang headless). make check runs it, on
-# GNUstep and on the Mac, from the repository's root:
-#
+# Smoke-tests rdlgen on a sample, each step under a timeout since headless PDF
+# printing on GNUstep has hung before. XVFB, when set, supplies a display.
 #   Scripts/rdlgen-smoke.sh <rdlgen>
-#
-# XVFB, when set (xvfb-run -a), runs it under a display of its own.
 set -euo pipefail
 tool=$1
 sample=Examples/majorsilence/ReportTests/Reports/MatrixExample.rdl

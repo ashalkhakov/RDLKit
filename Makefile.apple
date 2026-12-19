@@ -1,53 +1,15 @@
-# RDLKit on macOS, the familiar way (gnustep-release-actions' macos.yml runs
-# the same):
-#
-#   make -f Makefile.apple            RDLKit.framework, RDLKitUI.framework, rdlgen and
-#                                     RDLDesigner.app, universal (Release), and the two
-#                                     frameworks as XCFrameworks (build/*.xcframework)
-#   make -f Makefile.apple check      no macOS-only imports; the Debug builds;
-#                                     the two suites and the designer's UI
-#                                     tests (hosted in RDLDesigner.app, so a
-#                                     session that can show windows); the parser over the
-#                                     Majorsilence corpus (at least 79 of its 86
-#                                     reports, and none silently empty); rdlgen
-#                                     on a sample report; the example host
-#                                     (Examples/ReportHost) embedding the viewer and
-#                                     the designer, --self-test
-#   make -f Makefile.apple install DESTDIR=<dir>       RDLDesigner.app, RDLKit.xcframework,
-#                                                      RDLKitUI.xcframework and bin/rdlgen (what
-#                                                      an app pins: the release's
-#                                                      rdlkit-<v>-apple.zip)
-#   make -f Makefile.apple installcheck DESTDIR=<dir>  the app's signature holds; a program and
-#                                                      the example host compiled against the
-#                                                      installed XCFrameworks, and run;
-#                                                      bin/rdlgen, universal, run where a build
-#                                                      that pins RDLKit unpacks it (.deps/bin)
-#
-# An app links them as -F <the XCFramework's macos-arm64_x86_64 slice> -framework
-# RDLKitUI -framework RDLKit (or adds the XCFrameworks to its Xcode project).
-#
-# bin/rdlgen finds RDLKit.framework beside it in a build's products, and in
-# the zip as unpacked into .deps/ (its runpath search paths:
-# @executable_path/../RDLKit.xcframework/macos-arm64_x86_64).
-#
-# Sparkle's XCFramework is in .deps/, by the version .github/pins.env names
-# (gnustep-release-actions' scripts/deps.sh apple). GNUstep: GNUmakefile.
-
+# macOS build (xcodebuild): all, check, install DESTDIR=<dir>, installcheck DESTDIR=<dir>.
 BUILD = build
 DERIVED = $(BUILD)/DerivedData
 RELEASE = $(DERIVED)/Build/Products/Release
 DEBUG = $(DERIVED)/Build/Products/Debug
-# Where a failed test's result bundle is kept (CI uploads it from there).
 RESULTS ?= $(or $(RUNNER_TEMP),$(BUILD))
 XCODEBUILD = xcodebuild -project RDLKit.xcodeproj -derivedDataPath $(DERIVED)
-# The corpus: how many of its 86 reports parse (it was 79).
+# Majorsilence corpus reports that must parse, of 86.
 CORPUS_OK = 79
 
-# The libraries an application builds on, as XCFrameworks: macOS, arm64 and
-# x86_64, made from the Release frameworks.
 FRAMEWORKS = RDLKit RDLKitUI
-# UDCode's RDL extension, where UDCode's SDK is in .deps (.github/pins.env's
-# UDCODEKIT_VERSION): its bundle, which Scripts/udcx.sh packages, and its tests.
+# UDCode's RDL extension, only where UDCode's SDK is in .deps.
 RDL = $(if $(wildcard .deps/UDCodeKit.xcframework),RDL)
 
 all:

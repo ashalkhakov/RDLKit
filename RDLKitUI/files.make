@@ -1,6 +1,4 @@
-# RDLKitUI's sources and XIBs, relative to RDLKitUI/: the library's
-# (GNUmakefile), and those UDCode's RDL extension compiles into its bundle
-# (../UDCodeExtension/GNUmakefile).
+# RDLKitUI's sources and XIBs, shared by the library and UDCode's RDL extension.
 RDLKITUI_OBJC_FILES = \
   RDLBordersEditor.m \
   RDLCanvasInteraction.m \
@@ -19,6 +17,9 @@ RDLKITUI_OBJC_FILES = \
   RDLDocument.m \
   RDLEditingContext.m \
   RDLEditor.m \
+  RDLEditorData.m \
+  RDLEditorArrange.m \
+  RDLEditorStructure.m \
   RDLEmbeddedImages.m \
   RDLEmbeddedImagesEditor.m \
   RDLExpressionCell.m \
@@ -35,12 +36,17 @@ RDLKITUI_OBJC_FILES = \
   RDLInsertPalette.m \
   RDLInspectorFields.m \
   RDLInspectorView.m \
+  RDLInspectorBindings.m \
+  RDLInspectorFill.m \
+  RDLInspectorApply.m \
+  RDLInspectorPaper.m \
   RDLItemFactory.m \
   RDLKitUIBundle.m \
   RDLOutlineDataSource.m \
   RDLOutlineView.m \
   RDLPageGeometry.m \
   RDLPane.m \
+  RDLMenuTemplates.m \
   RDLParameterInspectorView.m \
   RDLParameterNavigator.m \
   RDLParameterPrompts.m \
@@ -49,6 +55,9 @@ RDLKITUI_OBJC_FILES = \
   RDLProblemsView.m \
   RDLRenderInputsEditor.m \
   RDLReportDesigner.m \
+  RDLReportDesignerSplit.m \
+  RDLReportDesignerElements.m \
+  RDLReportDesignerPanes.m \
   RDLReportDesignerWindowController.m \
   RDLReportViewController.m \
   RDLReportViewerWindowController.m \
@@ -70,8 +79,6 @@ RDLKITUI_OBJC_FILES = \
   ThirdParty/DMTabBar/DMTabBar.m \
   ThirdParty/DMTabBar/DMTabBarItem.m
 
-# Every window, panel and pane is a XIB: Xcode compiles them into the
-# framework, gnustep-gui reads them as they are, from the library's resources.
 RDLKITUI_RESOURCE_FILES = \
   RDLAddElementPanel.xib \
   RDLBordersEditor.xib \
@@ -89,6 +96,9 @@ RDLKITUI_RESOURCE_FILES = \
   RDLFilterEditor.xib \
   RDLGroupPropertiesEditor.xib \
   RDLGroupsView.xib \
+  RDLReportDesignerCommands.xib \
+  RDLDataView.xib \
+  RDLCanvasMenus.xib \
   RDLInsertPalette.xib \
   RDLInspectorSections.xib \
   RDLParameterInspectorView.xib \

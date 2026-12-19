@@ -1,9 +1,7 @@
 #import "RDLZipArchive.h"
 #import <zlib.h>
 
-// Signatures and the field offsets they introduce, from the PKWARE
-// specification. Named rather than spelled inline, because an off-by-two in a
-// magic number reads as a corrupt file rather than as a bug.
+// From the PKWARE specification.
 static const uint32_t kRDLEndOfCentralDirectorySig = 0x06054b50;
 static const uint32_t kRDLCentralFileHeaderSig = 0x02014b50;
 static const uint32_t kRDLLocalFileHeaderSig = 0x04034b50;
@@ -30,8 +28,7 @@ static const NSUInteger kRDLMaxCommentLength = 0xFFFF;
 
 #pragma mark - Reading little-endian fields safely
 
-// Every read is bounds-checked against the archive: a truncated or hostile
-// file must fail, not walk off the end of the buffer.
+// Bounds-checked: a truncated or hostile file must fail, not walk off the buffer.
 static BOOL RDLReadU16(NSData *data, NSUInteger at, uint16_t *out) {
   if (at + 2 > [data length])
     return NO;
@@ -63,8 +60,7 @@ static NSError *RDLZipError(NSString *why) {
   return zip;
 }
 
-// The end-of-central-directory record is last, but a trailing comment can push
-// it back by up to 64 KB, so it has to be searched for backwards.
+// Searched backwards: a trailing comment can push it back by up to 64 KB.
 - (BOOL)findEndOfCentralDirectoryIn:(NSData *)data at:(NSUInteger *)outAt {
   NSUInteger length = [data length];
   if (length < kRDLEOCDMinimumLength)
@@ -104,9 +100,7 @@ static NSError *RDLZipError(NSString *why) {
       *error = RDLZipError(@"the end-of-central-directory record is truncated");
     return NO;
   }
-  // Zip64 puts 0xFFFF / 0xFFFFFFFF here and the real values in an extra
-  // record. Nothing writes a .docx that large, so say so rather than
-  // misreading it.
+  // Zip64 puts these markers here; nothing writes a .docx that large.
   if (entryCount == 0xFFFF || directoryOffset == 0xFFFFFFFF) {
     if (error)
       *error = RDLZipError(@"Zip64 archives are not supported");
@@ -169,9 +163,7 @@ static NSError *RDLZipError(NSString *why) {
 
 #pragma mark - Reading one entry
 
-// The central directory says where the local header is; the local header says
-// how much padding sits between it and the data. The two disagree about name
-// and extra lengths often enough that the local header is the one to trust.
+// The local header is trusted for name and extra lengths: the central directory often disagrees.
 - (NSData *)compressedBytesFor:(RDLZipEntry *)entry {
   uint32_t sig = 0;
   if (!RDLReadU32(_data, entry.localHeaderOffset, &sig) || sig != kRDLLocalFileHeaderSig)
@@ -186,8 +178,7 @@ static NSError *RDLZipError(NSString *why) {
   return [_data subdataWithRange:NSMakeRange(start, entry.compressedSize)];
 }
 
-// Raw deflate: a ZIP member has no zlib wrapper, which is what the negative
-// window size tells inflateInit2.
+// Raw deflate: a ZIP member has no zlib wrapper, hence the negative window size.
 static NSData *RDLInflate(NSData *input, uint32_t expectedSize) {
   if ([input length] == 0)
     return [NSData data];

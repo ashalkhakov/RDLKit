@@ -54,8 +54,7 @@
     [report.dataSets addObject:ds];
   }
   ds.rows = rows;
-  // Only infer when nothing is declared: allKeys is unordered, so inferring
-  // over an existing schema would silently reorder the report's columns.
+  // Only infer when nothing is declared: allKeys is unordered and would reorder the columns.
   NSDictionary *first = [rows firstObject];
   if ([ds.fields count] == 0 && [first isKindOfClass:[NSDictionary class]])
     [ds setFieldNames:[first allKeys]];

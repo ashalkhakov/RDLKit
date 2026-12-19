@@ -1,12 +1,7 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-// RDL 2008 to RDL 2010: a report became a list of sections, each with its own
-// body, width and page.
 #import "RDLUpgraderSupport.h"
 
-// Body, Width and Page belong to a ReportSection in 2010 and later; 2008 and
-// earlier put them straight under Report, as did this kit's own writer. The
-// page bands go under Page, where 2008 already put them and 2003 did not.
-// Everything is moved rather than copied, so nothing is read twice.
+// 2010 moved Body, Width and Page under a ReportSection; moved, not copied, so nothing is read twice.
 void RDLMigrate2008To2010(NSXMLElement *root) {
   if (RDLKid(root, @"ReportSections") != nil)
     return;
@@ -17,7 +12,7 @@ void RDLMigrate2008To2010(NSXMLElement *root) {
   NSXMLElement *header = RDLKid(root, @"PageHeader");
   NSXMLElement *footer = RDLKid(root, @"PageFooter");
   if (body == nil && width == nil && page == nil)
-    return;  // nothing that belongs in a section; leave the file as it is
+    return;
 
   // Columns and ColumnSpacing were the Body's in 2005; 2008 made them the Page's.
   NSXMLElement *columns = RDLKid(body, @"Columns");

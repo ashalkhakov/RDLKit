@@ -1,8 +1,5 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-// The designer window, by the name RDLDesigner and its checks have always used
-// for it: RDLReportDesignerWindowController, which hosts an RDLReportDesigner
-// and answers for it -- its methods and its keys reach the designer -- so that
-// what a check reads off "the window" is still there.
+// The old "designer window" name for RDLReportDesignerWindowController, kept for RDLDesigner and its checks.
 #import "RDLReportDesignerWindowController.h"
 #import "RDLReportDesignerInternal.h"
 
@@ -11,13 +8,12 @@
 @compatibility_alias RDLDesignerWindow RDLReportDesignerWindowController;
 
 @interface RDLReportDesignerWindowController ()
-// The session, for a document that already exists -- what -[RDLDocument
-// makeWindowControllers] builds when the document architecture opens a file.
+// What -[RDLDocument makeWindowControllers] builds.
 - (instancetype)initWithContext:(RDLEditingContext *)context;
 @property (nonatomic, readonly, strong) RDLEditingContext *context;
 @end
 
-// What the window used to do itself and now hands to its designer.
+// Forwarded to the hosted designer.
 @interface RDLReportDesignerWindowController (RDLDesignerForwarding) <RDLDataSourceNavigatorDelegate,
     RDLDatasetNavigatorDelegate, RDLParameterNavigatorDelegate, RDLDatasetFieldsViewDelegate>
 + (NSString *)openingNotesForReport:(RDLReport *)report;

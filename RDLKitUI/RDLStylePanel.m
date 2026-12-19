@@ -7,26 +7,22 @@
 #import "RDLInspectorFields.h"
 #import "RDLPane.h"
 
-// What a row of the panel edits.
 typedef NS_ENUM(NSInteger, RDLStyleRowKind) {
   RDLStyleRowKindUnspecified = 0,
-  // A popup over an enumeration, "Not set" first.
+  // "Not set" first.
   RDLStyleRowKindChoice,
-  // Text, or an expression in its place.
+  // Or an expression in its place.
   RDLStyleRowKindText,
-  // A length, or an expression in its place.
+  // Or an expression in its place.
   RDLStyleRowKindLength,
 };
 
-// One row: its control, the style's key, and for a choice the values it offers
-// and what each is called.
 @interface RDLStyleRow : NSObject
 @property (nonatomic, copy) NSString *control;
 @property (nonatomic, copy) NSString *key;
 @property (nonatomic, assign) RDLStyleRowKind kind;
 @property (nonatomic, assign) NSInteger first, last;
 @property (nonatomic, copy) NSString *(^name)(NSInteger value);
-// Whether the style keeps an expression for it beside the literal.
 @property (nonatomic, assign) BOOL takesExpression;
 @end
 
@@ -54,7 +50,7 @@ static RDLStyleRow *RDLTypedRow(NSString *control, NSString *key, RDLStyleRowKin
   return row;
 }
 
-// Every row but the background picture's, which is an object of its own.
+// The background image is an object of its own, edited elsewhere.
 static NSArray<RDLStyleRow *> *RDLStyleRows(void) {
   static NSArray<RDLStyleRow *> *rows;
   if (rows == nil)
@@ -86,7 +82,7 @@ static NSString *RDLTrimmed(NSString *text) {
   return [text ?: @"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
 }
 
-// A length as RDL writes one: a number and one of its units.
+// A number with an RDL unit.
 static BOOL RDLIsLength(NSString *text) {
   NSScanner *scanner = [NSScanner scannerWithString:text];
   [scanner setLocale:[NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"]];
@@ -115,11 +111,9 @@ static BOOL RDLSameValue(id a, id b) {
 @property (nonatomic, strong) IBOutlet NSPopUpButton *imageSourcePop, *imageRepeatPop, *imagePositionPop;
 @property (nonatomic, strong) IBOutlet NSPopUpButton *imageMimePop;
 @property (nonatomic, strong) IBOutlet NSTextField *imageValueField, *messageLabel;
-// The rows' controls, reached by name from RDLStyleRows().
 @property (nonatomic, strong) IBOutlet NSTextField *lineHeightField, *shadowColorField, *shadowOffsetField;
 @property (nonatomic, strong) IBOutlet NSTextField *numeralLanguageField, *gradientEndField;
-// The colour rows get a well beside the field, as every other colour in this
-// designer does; the field still holds the colour, or the expression it is.
+// The field still holds the colour, or an expression.
 @property (nonatomic, strong) IBOutlet NSColorWell *shadowColorWell, *gradientEndWell;
 @property (nonatomic, strong) IBOutlet NSPopUpButton *directionPop, *writingModePop, *bidiPop, *textEffectPop;
 @property (nonatomic, strong) IBOutlet NSPopUpButton *calendarPop, *numeralVariantPop, *gradientPop;
@@ -188,7 +182,6 @@ static NSInteger RDLChosen(NSPopUpButton *pop, NSInteger first) {
   return at > 0 ? first + at - 1 : 0;
 }
 
-// The text a row shows: its expression, or its literal.
 - (NSString *)textOfRow:(RDLStyleRow *)row inStyle:(RDLStyle *)style {
   RDLExpr *expression = row.takesExpression ? [style.expressions valueForKey:row.key] : nil;
   if (expression != nil)
@@ -212,19 +205,15 @@ static NSInteger RDLChosen(NSPopUpButton *pop, NSInteger first) {
   RDLSelectChoice(_imageSourcePop, RDLImageSourceExternal, RDLImageSourceDatabase, image.source);
   RDLSelectChoice(_imageRepeatPop, RDLBackgroundRepeatRepeat, RDLBackgroundRepeatClip, image.repeat);
   RDLSelectChoice(_imagePositionPop, RDLBackgroundPositionDefault, RDLBackgroundPositionBottomLeft, image.position);
-  [_imageValueField setStringValue:image.value ?: @""];
+  [_imageValueField setStringValue:image.value.source ?: @""];
   NSUInteger mime = image.mimeType ? [RDLImageMIMETypes() indexOfObject:image.mimeType] : NSNotFound;
   [_imageMimePop selectItemAtIndex:mime == NSNotFound ? 0 : (NSInteger)mime + 1];
 }
 
-// The wells and the fields they belong to. Two rows hold a colour; the rest
-// hold lengths, names and numbers, which no well can choose.
 - (NSArray<NSArray<id> *> *)colorPairs {
   return @[ @[ _shadowColorWell, _shadowColorField ], @[ _gradientEndWell, _gradientEndField ] ];
 }
 
-// A colour chosen goes into the field beside it, which is what the panel
-// applies from: a colour picked and a colour typed in are the same thing.
 - (void)colorWellPicked:(id)sender {
   for (NSArray<id> *pair in [self colorPairs])
     if (pair[0] == sender)
@@ -236,7 +225,7 @@ static NSInteger RDLChosen(NSPopUpButton *pop, NSInteger first) {
 - (BOOL)apply {
   [_window makeFirstResponder:nil];
   RDLStyle *style = _item.style;
-  // What each row asks for: a literal and an expression, one of them nil.
+  // A literal and an expression per row, one of them nil.
   NSMutableDictionary<NSString *, id> *literals = [NSMutableDictionary dictionary];
   NSMutableDictionary<NSString *, id> *expressions = [NSMutableDictionary dictionary];
   for (RDLStyleRow *row in RDLStyleRows()) {
@@ -289,7 +278,7 @@ static NSInteger RDLChosen(NSPopUpButton *pop, NSInteger first) {
   if (needsExpressions && _item.style.expressions == nil)
     [editor setValue:[[RDLStyleExpressions alloc] init] forKeyPath:@"style.expressions" ofItem:_item];
   for (NSArray *change in changes) {
-    // Clearing an expression the style has no place for is nothing to do.
+    // Clearing an expression the style has no place for is a no-op.
     if ([change[0] hasPrefix:@"style.expressions."] && _item.style.expressions == nil)
       continue;
     [editor setValue:change[1] == [NSNull null] ? nil : change[1] forKeyPath:change[0] ofItem:_item];
@@ -302,21 +291,19 @@ static NSInteger RDLChosen(NSPopUpButton *pop, NSInteger first) {
   return YES;
 }
 
-// The background picture as the panel has it -- a new object, so undo keeps
-// the old -- in a one-item array; NSNull there for none; nil when it is as
-// it was.
+// A new object, so undo keeps the old; NSNull in the array for none; nil when unchanged.
 - (NSArray *)backgroundImageChangesFrom:(RDLBackgroundImage *)was {
   NSString *value = RDLTrimmed([_imageValueField stringValue]);
   if ([value length] == 0)
     return was == nil ? nil : @[ [NSNull null] ];
   RDLBackgroundImage *image = [[RDLBackgroundImage alloc] init];
-  image.value = value;
+  image.value = [RDLValue valueWithSource:value];
   image.source = (RDLImageSource)RDLChosen(_imageSourcePop, RDLImageSourceExternal);
   image.repeat = (RDLBackgroundRepeat)RDLChosen(_imageRepeatPop, RDLBackgroundRepeatRepeat);
   image.position = (RDLBackgroundPosition)RDLChosen(_imagePositionPop, RDLBackgroundPositionDefault);
   image.mimeType = [_imageMimePop indexOfSelectedItem] > 0 ? [_imageMimePop titleOfSelectedItem] : nil;
   image.transparentColor = was.transparentColor;
-  BOOL same = was != nil && [was.value isEqualToString:image.value] && was.source == image.source &&
+  BOOL same = was != nil && [was.value isEqual:image.value] && was.source == image.source &&
               was.repeat == image.repeat && was.position == image.position &&
               (was.mimeType == image.mimeType || [was.mimeType isEqualToString:image.mimeType]);
   return same ? nil : @[ image ];

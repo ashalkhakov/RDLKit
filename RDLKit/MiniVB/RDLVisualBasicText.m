@@ -1,15 +1,10 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// Visual Basic's formatting and text functions: FormatNumber and its kin,
-// FormatDateTime, Format, InStr and Replace.
 #import "RDLRuntimeLibrary.h"
 
-// The digits FormatNumber and the others take: -1 for the culture's, up to 99.
+// -1 for the culture's, up to 99.
 static const NSInteger kRDLCultureDigits = -1;
 static const NSInteger kRDLFormatDigitsLimit = 99;
 
-// A TriState argument, or in `error` the error VB throws for one that is not a
-// number.
 static RDLVisualBasicTriState RDLVisualBasicTriStateOfValue(id value, id *error) {
   if (RDLIsNothing(value))
     return RDLVisualBasicTriStateUseDefault;
@@ -24,10 +19,7 @@ static RDLVisualBasicTriState RDLVisualBasicTriStateOfValue(id value, id *error)
   return n == kRDLTriStateTrueValue ? RDLVisualBasicTriStateTrue : n == kRDLTriStateFalseValue ? RDLVisualBasicTriStateFalse : RDLVisualBasicTriStateUseDefault;
 }
 
-// FormatNumber, FormatCurrency and FormatPercent: N, C or P with this many
-// decimals (the culture's for -1), a leading zero or not, negatives in
-// parentheses or not, and digits grouped or not -- each of the last three the
-// culture's own when UseDefault. Text reads as a Double, and Nothing is "".
+// Text reads as a Double, and Nothing is "".
 id RDLVisualBasicNumberText(id value, RDLVisualBasicNumberStyle style, NSArray *options, NSString *language) {
   if (RDLIsError(value))
     return value;
@@ -65,8 +57,7 @@ id RDLVisualBasicNumberText(id value, RDLVisualBasicNumberStyle style, NSArray *
                                         culture:[RDLNumberCulture cultureForLocale:RDLLocaleForLanguage(language)]];
 }
 
-// FormatDateTime: GeneralDate as CStr writes a date, LongDate D, ShortDate d,
-// LongTime T, ShortTime a 24-hour HH:mm; any other name is #Error.
+// ShortTime is a 24-hour HH:mm; any other name is #Error.
 id RDLFormatDateTime(id value, id name, NSString *language) {
   id date = RDLConvertToDate(value);
   if (RDLIsError(date))
@@ -95,11 +86,7 @@ id RDLFormatDateTime(id value, id name, NSString *language) {
   }
 }
 
-// VB's Format, which is not the Format property: Nothing is ""; no style is
-// CStr; VB's named formats -- General Number, Currency, Fixed, Standard,
-// Percent, Scientific, Yes/No, True/False, On/Off, and the General, Long,
-// Medium and Short Date and Time -- read the value as a Double or a date; any
-// other style is .NET's.
+// VB's Format, not the Format property: VB's named formats read the value as a Double or a date, any other style is .NET's.
 id RDLVisualBasicFormat(id value, id style, NSString *language) {
   if (RDLIsError(value))
     return value;
@@ -138,8 +125,7 @@ id RDLVisualBasicFormat(id value, id style, NSString *language) {
   return RDLFormatted(value, text, language);
 }
 
-// A Compare argument, Binary when it is left out; the error VB throws for one
-// that is neither.
+// Binary when left out.
 id RDLCompareMethodOfValue(id value, RDLCompareMethod *method) {
   *method = RDLCompareMethodBinary;
   if (RDLIsNothing(value))
@@ -158,7 +144,6 @@ NSStringCompareOptions RDLSearchOptions(RDLCompareMethod method) {
   return method == RDLCompareMethodText ? NSCaseInsensitiveSearch : NSLiteralSearch;
 }
 
-// A whole-number argument, or the error VB throws for one that is not a number.
 id RDLIntegerArgument(id value, NSInteger fallback, NSInteger *out) {
   *out = fallback;
   if (RDLIsNothing(value))
@@ -170,9 +155,7 @@ id RDLIntegerArgument(id value, NSInteger fallback, NSInteger *out) {
   return nil;
 }
 
-// InStr(start, text, find, compare), or InStr(text, find, compare): where find
-// first is in text from start, counting from 1, as an Integer; 0 where it is not
-// or text is empty, start itself for an empty find. A start below 1 is #Error.
+// 1-based; 0 when not found or text is empty, start itself for an empty find. A start below 1 is #Error.
 id RDLInStr(NSArray *vals) {
   id (^arg)(NSUInteger) = ^id(NSUInteger i) {
     id v = i < [vals count] ? vals[i] : nil;
@@ -201,8 +184,7 @@ id RDLInStr(NSArray *vals) {
   return RDLInt(r.location == NSNotFound ? 0 : (int)r.location + 1);
 }
 
-// InStrRev(text, find, start, compare): where find last is in text, ending at
-// or before start (-1 for the end), counting from 1; 0 where it is not.
+// 1-based; start -1 means the end; 0 when not found.
 id RDLInStrRev(NSArray *vals) {
   id (^arg)(NSUInteger) = ^id(NSUInteger i) {
     id v = i < [vals count] ? vals[i] : nil;
@@ -227,8 +209,7 @@ id RDLInStrRev(NSArray *vals) {
   return RDLInt(r.location == NSNotFound ? 0 : (int)r.location + 1);
 }
 
-// Replace(text, find, replacement, start, count, compare): the text from start
-// on, with at most count (-1 for all) of find replaced, as VB returns it.
+// count -1 replaces all; returns the text from start on, as VB does.
 id RDLReplace(NSArray *vals) {
   id (^arg)(NSUInteger) = ^id(NSUInteger i) {
     id v = i < [vals count] ? vals[i] : nil;

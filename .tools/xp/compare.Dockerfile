@@ -1,6 +1,4 @@
-# One rasterizer and text extractor for both sides' PDFs, for running
-# compare.py on a machine that has neither (the CI job installs the same
-# packages on its runner instead).
+# poppler and ImageMagick for running compare.py.
 FROM ubuntu:22.04
 ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \

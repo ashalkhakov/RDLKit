@@ -88,7 +88,7 @@ static NSString *RDLTrimmed(NSString *text) {
   [valueColumn setDataCell:cell];
   NSTableColumn *writableColumn = [_table tableColumnWithIdentifier:@"writable"];
   if (!_writable) {
-    // A group's variable is worked out for each instance and nothing writes it.
+    // A group's variables are computed per instance and never written, so no Writable column.
     [valueColumn setWidth:[valueColumn width] + [writableColumn width]];
     [_table removeTableColumn:writableColumn];
     return;
@@ -132,15 +132,7 @@ static NSString *RDLTrimmed(NSString *text) {
 - (void)addVariable:(id)sender {
   (void)sender;
   [self commitEditing];
-  NSMutableSet<NSString *> *taken = [NSMutableSet set];
-  for (RDLVariable *variable in _rows)
-    if (variable.name)
-      [taken addObject:[variable.name lowercaseString]];
-  NSString *name = @"Variable1";
-  for (NSUInteger n = 2; [taken containsObject:[name lowercaseString]]; n++)
-    name = [NSString stringWithFormat:@"Variable%lu", (unsigned long)n];
-  RDLVariable *variable = [[RDLVariable alloc] init];
-  variable.name = name;
+  RDLVariable *variable = [RDLVariable newVariableBesides:_rows];
   NSInteger selected = [_table selectedRow];
   NSUInteger at = selected >= 0 && selected < (NSInteger)[_rows count] ? (NSUInteger)selected + 1 : [_rows count];
   [_rows insertObject:variable atIndex:at];
@@ -157,7 +149,7 @@ static NSString *RDLTrimmed(NSString *text) {
   [self selectRow:MIN(row, (NSInteger)[_rows count] - 1)];
 }
 
-// A variable may read those before it, so the order is theirs to change.
+// A variable may read those before it.
 - (void)moveBy:(NSInteger)step {
   [self commitEditing];
   NSInteger row = [_table selectedRow];
@@ -198,7 +190,7 @@ static NSString *RDLTrimmed(NSString *text) {
   for (RDLVariable *variable in _rows) {
     NSString *name = RDLTrimmed(variable.name);
     NSString *problem = [name length] == 0 ? @"Every variable needs a name."
-                        : ![RDLItemFactory isValidName:name]
+                        : ![RDLReport isValidName:name]
                             ? [NSString stringWithFormat:@"“%@” is not a name a report can use.", name]
                         : [names containsObject:[name lowercaseString]]
                             ? [NSString stringWithFormat:@"Two variables are called %@.", name]

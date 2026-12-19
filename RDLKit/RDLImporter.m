@@ -4,73 +4,51 @@
 #import "RDLTextAttributes.h"
 #import <AppKit/AppKit.h>
 
-// The dataset the placeholders become fields of. One dataset, because the
-// document says nothing about where its data comes from -- only what it needs.
+// One dataset: the document says only what it needs, not where it comes from.
 static NSString *const kRDLImportDataSetName = @"Data";
 
 #pragma mark - Units and tuning
 
-// Word measures type in points and RDL measures the page in inches, so this
-// conversion runs through everything the importer does: a paragraph's spacing,
-// a font's size and every height that comes back from text measurement arrive
-// in points and have to be placed in inches.
-static const CGFloat kRDLPointsPerInch = 72.0;
+// Word measures type in points, RDL the page in inches.
 
 static inline CGFloat RDLPointsToInches(CGFloat points) {
-  return points / kRDLPointsPerInch;
+  return points / RDLPointsPerInch;
 }
 
 static inline CGFloat RDLInchesToPoints(CGFloat inches) {
-  return inches * kRDLPointsPerInch;
+  return inches * RDLPointsPerInch;
 }
 
-// The narrowest column text will be measured in. Measuring against a width of
-// nothing -- which happens when padding is wider than the box -- returns a
-// height of one character per line and a box hundreds of inches tall.
+// Measuring against no width (padding wider than the box) makes a box hundreds of inches tall.
 static const CGFloat kRDLMinimumTextWidthPoints = 8.0;
 
-// An empty paragraph is vertical space the document asked for, and this is how
-// much: roughly one line of ordinary text. Word would give it the height of
-// whatever font the paragraph mark carries, which is more precision than a
-// scaffold needs.
+// About one line of ordinary text.
 static const CGFloat kRDLEmptyParagraphHeight = 0.14;
 
-// No textbox is emitted shorter than this. A box a few thousandths of an inch
-// tall is invisible and impossible to grab in the designer, and the user is
-// expected to drag these into place.
+// Thinner boxes cannot be grabbed in the designer.
 static const CGFloat kRDLMinimumBoxHeight = 0.16;
 
-// The vertical space a rule takes. A rule is a line rather than a box, so its
-// own thickness is all the room it needs.
 static const CGFloat kRDLRuleHeight = 0.02;
 
-// A header or footer band is given at least this much, so that a band holding
-// one short line is still a band a person can drop something else into.
+// Room enough to drop something else into.
 static const CGFloat kRDLMinimumBandHeight = 0.25;
 
-// A stand-in row height, used only to decide where to break a multi-column
-// section. It never reaches the output -- the rows are measured properly when
-// the tablix is built -- so being approximately right is enough.
+// Only for deciding column breaks; rows are measured properly later.
 static const CGFloat kRDLNominalRowHeight = 0.25;
 
-// A segment either side of a tab is given at least this much width, so that a
-// tab landing almost at the next stop still leaves something selectable.
+// So a tab landing almost at the next stop still leaves something selectable.
 static const CGFloat kRDLMinimumSegmentWidth = 0.2;
 
-// The shortest table row. Word draws an empty row as a thin band; a report row
-// that thin cannot be clicked.
+// A thinner report row cannot be clicked.
 static const CGFloat kRDLMinimumRowHeight = 0.2;
 
-// A body is never emitted shorter than this, so that a one-line document still
-// opens as a page rather than as a sliver.
+// So a one-line document opens as a page, not a sliver.
 static const CGFloat kRDLMinimumBodyHeight = 1.0;
 
 
 #pragma mark - Measuring
 
-// A block's text as an attributed string, so it can be measured the way it
-// will be drawn. The item's own style supplies whatever a run left unsaid,
-// which is the same rule the layout engine follows.
+// The item's style supplies what a run left unsaid, as in layout.
 static NSAttributedString *RDLAttributedRuns(NSArray<RDLImportRun *> *runs, RDLStyle *base,
                                               RDLTextAlign alignment) {
   NSMutableAttributedString *out = [[NSMutableAttributedString alloc] init];
@@ -93,14 +71,7 @@ static CGFloat RDLPoints(RDLLength *length, CGFloat fallback) {
   return length ? [length points] : fallback;
 }
 
-// How tall a textbox has to be to hold `text` at `width` inches.
-//
-// The measurement has to allow for the padding the renderer will inset by,
-// twice over: the text wraps inside `width` minus the horizontal padding, and
-// the box has to be taller than the text by the vertical padding. Measuring
-// the bare text against the bare width -- which is the obvious thing to do --
-// makes every box a few points too short and one line too narrow, and since
-// nothing grows afterwards, that clips the last line of almost everything.
+// Allows for the padding both ways; nothing grows afterwards, so a short box clips its last line.
 static CGFloat RDLBoxHeight(NSAttributedString *text, CGFloat width, RDLStyle *style) {
   if ([text length] == 0 || width <= 0)
     return 0;
@@ -110,77 +81,56 @@ static CGFloat RDLBoxHeight(NSAttributedString *text, CGFloat width, RDLStyle *s
   NSRect box = [text boundingRectWithSize:NSMakeSize(usable, CGFLOAT_MAX)
                                   options:NSStringDrawingUsesLineFragmentOrigin |
                                           NSStringDrawingUsesFontLeading];
-  // Round up to a whole point: a fractional shortfall still clips.
+  // A fractional shortfall still clips.
   return RDLPointsToInches(ceil(NSHeight(box)) + padY);
 }
 
 #pragma mark - Runs to a textbox
 
-// A run that is a placeholder becomes an expression; everything else stays the
-// text it was.
-//
-// The expression names its dataset -- First(Fields!x.Value, "Data") rather
-// than a bare Fields!x.Value -- because a textbox that is not inside a data
-// region has no rows in scope, and RDL says so. Scaffolded boxes sit loose in
-// the body and in the page footer, so the bare form would be invalid
-// everywhere the import puts it. It stays correct if the user later moves the
-// box into a region.
-static NSString *RDLRunExpression(RDLImportRun *run) {
+// Names its dataset (First(Fields!x.Value, "Data")): a box outside a data region has no rows in scope.
+static RDLValue *RDLRunValue(RDLImportRun *run) {
   if (run.fieldName)
-    return [NSString stringWithFormat:@"=First(Fields!%@.Value, \"%@\")", run.fieldName,
-                                      kRDLImportDataSetName];
-  return run.text ?: @"";
+    return [RDLValue valueWithSource:[RDLValue sourceAggregating:@"First"
+                                                            field:run.fieldName
+                                                            scope:kRDLImportDataSetName]];
+  return [RDLValue literal:run.text ?: @""];
 }
 
-// What a person reads where a placeholder was: the placeholder itself. Used
-// for the flattened `value` beside Paragraphs, which must be text rather than
-// a run of concatenated expressions.
 static NSString *RDLRunDisplayText(RDLImportRun *run) {
   if (run.fieldName)
     return [NSString stringWithFormat:@"{%@}", run.fieldName];
   return run.text ?: @"";
 }
 
-// Plain text with one voice becomes a plain Value; anything else needs
-// Paragraphs, because that is the only way RDL can say "this word differs
-// from that one".
+// Paragraphs only when runs differ: the only way RDL can style one word apart from another.
 static void RDLFillTextbox(RDLTextbox *box, NSArray<RDLImportRun *> *runs, RDLTextAlign alignment) {
   box.canGrow = NO;
-  if ([runs count] == 0) {
-    box.value = @"";
+  if ([runs count] == 0)
     return;
-  }
   BOOL uniform = [runs count] == 1;
   if (uniform) {
     RDLImportRun *only = [runs firstObject];
-    box.value = RDLRunExpression(only);
+    box.value = RDLRunValue(only);
     if (only.style)
       box.style = only.style;
     if (alignment != RDLTextAlignUnspecified)
       box.style.textAlign = alignment;
     return;
   }
-  // Several runs: the textbox keeps the first run's style as its own, and each
-  // run says only how it differs.
+  // The textbox keeps the first run's style; each run says only how it differs.
   RDLParagraph *para = [[RDLParagraph alloc] init];
   if (alignment != RDLTextAlignUnspecified) {
     para.style = [[RDLStyle alloc] init];
     para.style.textAlign = alignment;
     box.style.textAlign = alignment;
   }
-  NSMutableString *flattened = [NSMutableString string];
   for (RDLImportRun *run in runs) {
     RDLTextRun *out = [[RDLTextRun alloc] init];
-    out.value = RDLRunExpression(run);
+    out.value = RDLRunValue(run);
     out.style = run.style;
     [para.runs addObject:out];
-    [flattened appendString:RDLRunDisplayText(run)];
   }
   box.paragraphs = [NSMutableArray arrayWithObject:para];
-  // `value` is what a reader that ignores Paragraphs falls back to, so it is
-  // the text a person would read -- not the run expressions strung together,
-  // which would parse as one nonsensical expression.
-  box.value = flattened;
 }
 
 #pragma mark - Naming
@@ -195,7 +145,7 @@ static void RDLFillTextbox(RDLTextbox *box, NSArray<RDLImportRun *> *runs, RDLTe
     _counts = [NSMutableDictionary dictionary];
   return self;
 }
-// Legible and unique: Text1, Text2, Table1.
+// Text1, Text2, Table1.
 - (NSString *)nameFor:(NSString *)prefix {
   NSInteger next = [_counts[prefix] integerValue] + 1;
   _counts[prefix] = @(next);
@@ -205,13 +155,7 @@ static void RDLFillTextbox(RDLTextbox *box, NSArray<RDLImportRun *> *runs, RDLTe
 
 #pragma mark - Naming a table's columns
 
-// A field name derived from a column heading, or nil when the heading gives
-// nothing to work with.
-//
-// Only Latin headings are used. A Ukrainian or Greek heading would have to be
-// transliterated to make an identifier, and a wrong transliteration is worse
-// than an honest ColumnN: the name is what the person binding data has to type,
-// so it should either say something or say nothing.
+// Latin headings only: a wrong transliteration is worse than an honest ColumnN. nil when it gives nothing.
 static NSString *RDLFieldNameFromHeading(NSString *heading) {
   NSMutableString *name = [NSMutableString string];
   BOOL startOfWord = YES, sawLetter = NO;
@@ -220,8 +164,7 @@ static NSString *RDLFieldNameFromHeading(NSString *heading) {
     BOOL letter = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
     BOOL digit = c >= '0' && c <= '9';
     if (!letter && !digit) {
-      // Any non-Latin letter disqualifies the whole heading rather than being
-      // silently dropped, which would turn "Τιμή (EUR)" into "EUR".
+      // A non-Latin letter disqualifies the heading rather than being dropped ("Τιμή (EUR)" is not "EUR").
       if ([[NSCharacterSet letterCharacterSet] characterIsMember:c])
         return nil;
       startOfWord = YES;
@@ -240,7 +183,6 @@ static NSString *RDLFieldNameFromHeading(NSString *heading) {
   return sawLetter && [name length] ? name : nil;
 }
 
-// The text of a cell, as a person reads it.
 static NSString *RDLCellText(RDLImportCell *cell) {
   NSMutableString *text = [NSMutableString string];
   for (RDLImportRun *run in cell.runs)
@@ -248,9 +190,7 @@ static NSString *RDLCellText(RDLImportCell *cell) {
   return [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
 }
 
-// One name per grid column, from the heading row where it says something and
-// Column1..N where it does not. Names are made unique, since two columns
-// headed "Amount" are perfectly ordinary in a real document.
+// Column1..N where the heading says nothing; made unique, as two "Amount" columns are ordinary.
 static NSArray<NSString *> *RDLFieldNamesForHeader(RDLImportRow *header, NSUInteger columnCount) {
   NSMutableArray<NSString *> *names = [NSMutableArray array];
   NSMutableSet<NSString *> *taken = [NSMutableSet set];
@@ -265,8 +205,7 @@ static NSArray<NSString *> *RDLFieldNamesForHeader(RDLImportRow *header, NSUInte
     }
     cellIndex++;
     for (NSUInteger i = 0; i < span && [names count] < columnCount; i++) {
-      // A merged heading names only the first column it covers; it says
-      // nothing about the rest, so they fall back like an empty heading.
+      // A merged heading names only its first column.
       NSString *candidate =
           (i == 0 && heading)
               ? heading
@@ -283,15 +222,11 @@ static NSArray<NSString *> *RDLFieldNamesForHeader(RDLImportRow *header, NSUInte
 
 #pragma mark - Placement context
 
-// What placing blocks needs throughout. These used to be nine parameters
-// threaded through every call; a table that declares a dataset would have made
-// it ten, which is past the point where a reader can tell what is being passed
-// where.
 @interface RDLPlacement : NSObject
 @property (nonatomic, strong) RDLNamer *namer;
-// The report's own style, which supplies whatever a run left unsaid.
+// Supplies whatever a run left unsaid.
 @property (nonatomic, strong) RDLStyle *base;
-// The regular tab interval, from the document's settings.
+// From the document's settings.
 @property (nonatomic, assign) CGFloat tabInterval;
 @property (nonatomic, strong) NSMutableArray<RDLEmbeddedImage *> *images;
 @property (nonatomic, strong) NSMutableArray<RDLDataSet *> *dataSets;
@@ -303,15 +238,13 @@ static NSArray<NSString *> *RDLFieldNamesForHeader(RDLImportRow *header, NSUInte
 
 #pragma mark - Tables
 
-// A Word table becomes a Tablix with static rows and columns and no dataset:
-// the content is literal, and making it data-driven is the user's next move.
-// A row Word marked to repeat becomes a member that repeats on every page.
+// Static rows and columns, no dataset: making it data-driven is the user's next move.
 static RDLTablix *RDLTablixForTable(RDLImportBlock *block, RDLNamer *namer, RDLStyle *base,
                                      CGFloat availableWidth, CGFloat *outHeight) {
   RDLTablix *tablix = [[RDLTablix alloc] init];
   tablix.name = [namer nameFor:@"Table"];
 
-  // Word's grid, scaled to fit if the document's own widths overflow the body.
+  // Scaled to fit if the document's widths overflow the body.
   NSMutableArray<NSNumber *> *widths =
       [block.columnWidths mutableCopy] ?: [NSMutableArray array];
   NSUInteger columnCount = [widths count];
@@ -353,7 +286,7 @@ static RDLTablix *RDLTablixForTable(RDLImportBlock *block, RDLNamer *namer, RDLS
       RDLFillTextbox(box, importCell.runs, RDLTextAlignUnspecified);
       cell.item = box;
       [row.cells addObject:cell];
-      // The columns a merged cell covers, which RDL expects as placeholders.
+      // RDL expects the covered columns as placeholders.
       CGFloat cellWidth = 0;
       for (NSInteger s = 0; s < span && columnIndex + (NSUInteger)s < [widths count]; s++)
         cellWidth += [widths[columnIndex + (NSUInteger)s] doubleValue];
@@ -369,7 +302,6 @@ static RDLTablix *RDLTablixForTable(RDLImportBlock *block, RDLNamer *namer, RDLS
     tableHeight += row.height;
 
     RDLTablixMember *member = [[RDLTablixMember alloc] init];
-    // "Repeat as header row at the top of each page", as Word calls it.
     member.repeatOnNewPage = importRow.isHeader;
     if (importRow.isHeader)
       member.keepWithGroup = RDLKeepWithGroupAfter;
@@ -391,28 +323,7 @@ static RDLTablix *RDLTablixForTable(RDLImportBlock *block, RDLNamer *namer, RDLS
   return tablix;
 }
 
-// Every scaffolded tablix gets a dataset of its own, and one with rows in it
-// gets columns too.
-//
-// A tablix scaffolded as static rows opens in the designer with no columns at
-// all, because the designer edits `columnSpecs` and a static tablix has none.
-// Giving it columns means giving it a dataset, since a column's value is an
-// expression over fields -- so the import declares one, with every field typed
-// String. That is a starting point rather than an answer: the names come from
-// the headings where the headings are Latin, and the types are all wrong for
-// anything but text. Both are meant to be edited.
-//
-// A table of one row is layout -- the address block and the totals block in a
-// real invoice are both one row of two cells -- so its cells are left as the
-// literal text they are. It still gets a dataset, empty, because a data region
-// pointing at nothing is a trap: the designer falls back to whatever dataset
-// happens to be first, which is some other table's. Binding it costs nothing
-// at render time, since a region with no rows still lays its body out once.
-// A dataset reads from a source of its own: one source shared by several
-// datasets is a report that says all of them read the same document, which is
-// not what a scaffold means -- each table came from somewhere different, and
-// the person points each at its own file. The source is an empty JSON
-// document, which reads as no rows until they do.
+// Each scaffolded dataset gets its own empty JSON source: each table came from somewhere different.
 static NSString *RDLFreshSourceFor(NSString *dataSetName, RDLPlacement *placement) {
   RDLDataSource *source = [[RDLDataSource alloc] init];
   source.name = [placement.namer nameFor:[NSString stringWithFormat:@"%@Source", dataSetName ?: @"Data"]];
@@ -448,16 +359,14 @@ static void RDLGiveTableADataSet(RDLTablix *tablix, RDLImportBlock *block,
     RDLField *field = [[RDLField alloc] init];
     field.name = name;
     field.dataField = name;
-    // Always String: the import cannot tell a quantity from a part number, and
-    // a wrong type is a check failure the person did not cause.
+    // Always String: the import cannot tell a quantity from a part number.
     field.dataType = RDLFieldDataTypeString;
     [fields addObject:field];
   }
   dataSet.fields = fields;
 
-  // Headings keep the words the document used; only the field names are
-  // invented.
-  NSMutableArray<NSDictionary *> *specs = [NSMutableArray array];
+  // Headings keep the document's words; only field names are invented.
+  NSMutableArray<RDLTablixColumnSpec *> *specs = [NSMutableArray array];
   NSUInteger cellIndex = 0;
   for (NSUInteger i = 0; i < columnCount; i++) {
     NSString *heading = @"";
@@ -466,11 +375,9 @@ static void RDLGiveTableADataSet(RDLTablix *tablix, RDLImportBlock *block,
       heading = RDLCellText(cell);
       cellIndex += (NSUInteger)MAX(cell.columnSpan, 1);
     }
-    [specs addObject:@{
-      @"width" : @(tablix.tablixBody.columns[i].width),
-      @"header" : heading,
-      @"value" : [NSString stringWithFormat:@"=Fields!%@.Value", names[i]]
-    }];
+    [specs addObject:[RDLTablixColumnSpec columnWithHeader:heading
+                                                     value:[RDLValue sourceReadingField:names[i]]
+                                                     width:tablix.tablixBody.columns[i].width]];
   }
 
   RDLTablixRow *first = [tablix.tablixBody.rows firstObject];
@@ -478,8 +385,7 @@ static void RDLGiveTableADataSet(RDLTablix *tablix, RDLImportBlock *block,
   tablix.headerHeight = first.height;
   tablix.rowHeight = second.height;
   tablix.columnSpecs = specs;
-  // Assigning the specs has no side effect by design; the projection onto the
-  // MS-RDL structures is this call.
+  // Setting the specs has no side effect; this projects them onto the MS-RDL structures.
   [tablix rebuildTablix];
   tablix.height = tablix.headerHeight + tablix.rowHeight;
   if (outHeight)
@@ -497,7 +403,6 @@ static void RDLGiveTableADataSet(RDLTablix *tablix, RDLImportBlock *block,
 
 #pragma mark - Laying the blocks out
 
-// One column of one section: where it starts and how wide it is.
 @interface RDLColumnBox : NSObject
 @property (nonatomic, assign) CGFloat x, width;
 @end
@@ -518,32 +423,21 @@ static NSArray<RDLColumnBox *> *RDLColumnsOf(RDLImportSection *section, CGFloat 
   return out;
 }
 
-// Turn one run of blocks into items stacked from `y`, and answer how tall they
-// came to. Used for the body, and for the header and footer bands.
 #pragma mark - Tabs
 
-// A paragraph split at its tabs.
-//
-// A report has no tab stops, so a tab can only become a position: the text
-// after it starts at the stop the tab advanced to, which is a second textbox.
-// Tabs that advance past nothing -- the trailing padding that both sample
-// templates are full of -- produce no segment at all and are simply dropped,
-// because a box holding "\t\t\t" would be measured, positioned and invisible.
+// A report has no tab stops, so text after a tab is a second box; tabs advancing past nothing are dropped.
 @interface RDLSegment : NSObject
 @property (nonatomic, copy) NSArray<RDLImportRun *> *runs;
-// nil until the tab that introduced this segment has been resolved against the
-// paragraph's stops; the first segment always starts at the paragraph indent.
+// The first segment starts at the paragraph indent.
 @property (nonatomic, assign) CGFloat left;
 @property (nonatomic, assign) RDLImportTabAlignment alignment;
-// Padding: nothing but whitespace. It still takes part in working out where
-// the tabs land, and is dropped only when the boxes are emitted.
+// Kept until emission: it still advances the pen.
 @property (nonatomic, assign) BOOL isBlank;
 @end
 @implementation RDLSegment
 @end
 
-// The next stop strictly beyond `pen`, from the paragraph's own stops if it has
-// any and the document's regular interval otherwise.
+// Strictly beyond `pen`; the document's regular interval when the paragraph has no stops.
 static RDLImportTabStop *RDLNextTabStop(RDLImportBlock *block, CGFloat interval, CGFloat pen,
                                          CGFloat limit) {
   RDLImportTabStop *best = nil;
@@ -594,11 +488,7 @@ static NSArray<RDLSegment *> *RDLSegmentsOfBlock(RDLImportBlock *block, CGFloat 
   }
   // Trailing tabs advance past the end of the text and are dropped with it.
 
-  // A segment of nothing but spaces is padding in a flow document and an empty
-  // box in a report. It is marked rather than removed, because the tabs around
-  // it still advance the pen -- dropping it here moved the segment after it a
-  // whole tab stop to the left. Note that this is about a *whole* segment: the
-  // space between two differently styled words is a run inside one, and stays.
+  // Marked rather than removed: dropping it moved the following segment a whole tab stop left.
   NSCharacterSet *space = [NSCharacterSet whitespaceAndNewlineCharacterSet];
   for (RDLSegment *segment in segments) {
     BOOL anything = NO;
@@ -639,8 +529,7 @@ static CGFloat RDLPlaceBlocks(NSArray<RDLImportBlock *> *blocks, NSMutableArray<
     if (block.kind == RDLImportBlockTable) {
       CGFloat height = 0;
       RDLTablix *tablix = RDLTablixForTable(block, namer, base, width, &height);
-      // Every table gets a dataset; one with rows in it also gets columns the
-      // designer can edit.
+      // One with rows also gets columns the designer can edit.
       RDLGiveTableADataSet(tablix, block, placement, &height);
       tablix.left = x;
       tablix.top = cursor;
@@ -648,8 +537,7 @@ static CGFloat RDLPlaceBlocks(NSArray<RDLImportBlock *> *blocks, NSMutableArray<
         tablix.pageBreak = RDLPageBreakLocationStart;
       [into addObject:tablix];
       cursor += height;
-      // A placeholder inside a table is a separate hint: it says the author
-      // already had data in mind for it.
+      // A placeholder in a table says the author already had data in mind.
       BOOL hasField = NO;
       for (RDLImportRow *row in block.rows)
         for (RDLImportCell *cell in row.cells)
@@ -667,17 +555,15 @@ static CGFloat RDLPlaceBlocks(NSArray<RDLImportBlock *> *blocks, NSMutableArray<
     if (block.kind == RDLImportBlockImage) {
       RDLImage *image = [[RDLImage alloc] init];
       image.name = [namer nameFor:@"Image"];
-      // The picture is embedded rather than referenced: a scaffold that points
-      // at a file on the machine it was imported on is no use to anyone else.
+      // Embedded: a path on the importing machine is no use elsewhere.
       RDLEmbeddedImage *embedded = [[RDLEmbeddedImage alloc] init];
       embedded.name = image.name;
       embedded.mimeType = block.imageMIME;
       embedded.imageData = block.imageData;
       [placement.images addObject:embedded];
       image.source = RDLImageSourceEmbedded;
-      image.value = embedded.name;
-      // Word has already decided how big it should be; keep that and let the
-      // picture fit inside it rather than restating its aspect ratio.
+      image.value = [RDLValue literal:embedded.name];
+      // Word has already sized it.
       image.sizing = RDLImageSizingFitProportional;
       image.left = x;
       image.top = cursor;
@@ -702,7 +588,6 @@ static CGFloat RDLPlaceBlocks(NSArray<RDLImportBlock *> *blocks, NSMutableArray<
     cursor += RDLPointsToInches(block.spaceBefore);
     NSAttributedString *text = RDLAttributedRuns(block.runs, base, block.alignment);
     if ([text length] == 0) {
-      // An empty paragraph is vertical space, and the document meant it.
       cursor += MAX(RDLPointsToInches(block.spaceAfter), kRDLEmptyParagraphHeight);
       continue;
     }
@@ -714,8 +599,7 @@ static CGFloat RDLPlaceBlocks(NSArray<RDLImportBlock *> *blocks, NSMutableArray<
       RDLSegment *segment = segments[i];
       if (segment.isBlank)
         continue;
-      // Each segment runs to the next one's left edge, so a tabbed line keeps
-      // its columns instead of every box overlapping the one after it.
+      // Each segment runs to the next one's left edge, so boxes do not overlap.
       CGFloat right = width;
       for (NSUInteger j = i + 1; j < [segments count]; j++)
         if (!segments[j].isBlank) {
@@ -726,8 +610,7 @@ static CGFloat RDLPlaceBlocks(NSArray<RDLImportBlock *> *blocks, NSMutableArray<
       RDLTextbox *box = [[RDLTextbox alloc] init];
       box.name = [namer nameFor:kind];
       RDLFillTextbox(box, segment.runs, block.alignment);
-      // A right or decimal stop puts the text's *end* at the stop; a report
-      // can express that as a right-aligned box ending there.
+      // A right or decimal stop becomes a right-aligned box ending there.
       if (segment.alignment == RDLImportTabRight || segment.alignment == RDLImportTabDecimal) {
         box.style.textAlign = RDLTextAlignRight;
       } else if (segment.alignment == RDLImportTabCenter) {
@@ -744,7 +627,7 @@ static CGFloat RDLPlaceBlocks(NSArray<RDLImportBlock *> *blocks, NSMutableArray<
       tallest = MAX(tallest, box.height);
     }
     if (tallest == 0) {
-      // Every segment was dropped -- a paragraph of nothing but tabs.
+      // A paragraph of nothing but tabs.
       cursor += MAX(RDLPointsToInches(block.spaceAfter), kRDLEmptyParagraphHeight);
       continue;
     }
@@ -770,9 +653,7 @@ static CGFloat RDLPlaceBlocks(NSArray<RDLImportBlock *> *blocks, NSMutableArray<
   RDLReport *report = [RDLReport emptyReportNamed:@"Imported"];
   RDLNamer *namer = [[RDLNamer alloc] init];
 
-  // RDL has one page setup for the whole report, so the first section decides
-  // it. A document whose sections differ in page size cannot be honoured, and
-  // saying so is better than picking one silently.
+  // RDL has one page setup, so the first section decides; differing sections are reported.
   RDLImportSection *first = [document.sections firstObject] ?: [[RDLImportSection alloc] init];
   report.page.pageWidth = first.pageWidth;
   report.page.pageHeight = first.pageHeight;
@@ -793,10 +674,7 @@ static CGFloat RDLPlaceBlocks(NSArray<RDLImportBlock *> *blocks, NSMutableArray<
 
   RDLStyle *base = report.body.style ?: [RDLStyle defaultStyle];
 
-  // A dataset naming no source is not a report anyone can run -- MS-RDL
-  // requires Query/DataSourceName, and Report Builder will not let you make
-  // one -- so every dataset this scaffolds gets a source, and its own: see
-  // RDLFreshSourceFor.
+  // MS-RDL requires Query/DataSourceName, so every scaffolded dataset gets its own source.
   RDLPlacement *placement = [[RDLPlacement alloc] init];
   placement.namer = namer;
   placement.base = base;
@@ -806,7 +684,6 @@ static CGFloat RDLPlaceBlocks(NSArray<RDLImportBlock *> *blocks, NSMutableArray<
   placement.dataSources = report.dataSources;
   placement.notes = notes;
 
-  // The placeholders become a dataset, so the report says what it needs.
   if ([document.fieldNames count]) {
     RDLDataSet *dataSet = [[RDLDataSet alloc] init];
     dataSet.name = kRDLImportDataSetName;
@@ -827,11 +704,8 @@ static CGFloat RDLPlaceBlocks(NSArray<RDLImportBlock *> *blocks, NSMutableArray<
                                                 kRDLImportDataSetName,
                                                 [document.fieldNames componentsJoinedByString:@", "]]];
   }
-  // What the reader saw and could not convert. Said plainly, because the
-  // alternative is a scaffold that is quietly missing something.
   [notes addObjectsFromArray:document.unsupported ?: @[]];
 
-  // Header and footer, when the document had them.
   if ([document.headerBlocks count]) {
     NSMutableArray *items = [NSMutableArray array];
     CGFloat height = RDLPlaceBlocks(document.headerBlocks, items, 0, 0, bodyWidth, placement);
@@ -849,9 +723,7 @@ static CGFloat RDLPlaceBlocks(NSArray<RDLImportBlock *> *blocks, NSMutableArray<
     report.pageFooter.height = 0;
   }
 
-  // The body, section by section. A multi-column section is laid out by
-  // balancing its blocks across the columns -- Word balances too, and a
-  // report has no flow to do it for us.
+  // Multi-column sections are balanced across columns, as Word does: a report has no flow.
   NSMutableArray<RDLItem *> *items = [NSMutableArray array];
   CGFloat cursor = 0;
   NSUInteger index = 0;
@@ -872,7 +744,6 @@ static CGFloat RDLPlaceBlocks(NSArray<RDLImportBlock *> *blocks, NSMutableArray<
       continue;
     }
 
-    // Measure once, then split so each column carries about the same height.
     NSMutableArray<NSNumber *> *heights = [NSMutableArray array];
     CGFloat totalHeight = 0;
     for (RDLImportBlock *block in run) {

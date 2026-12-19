@@ -27,8 +27,6 @@ RDLCodeType RDLCodeTypeNamed(NSString *name) {
   return RDLCodeTypeUnspecified;
 }
 
-// A value as a variable of that type holds it, and what one holds before
-// anything is put in it.
 static RDLConversionTarget RDLCodeConversionTarget(RDLCodeType type) {
   switch (type) {
   case RDLCodeTypeByte:
@@ -59,8 +57,7 @@ static RDLConversionTarget RDLCodeConversionTarget(RDLCodeType type) {
 }
 
 id RDLCodeConverted(id value, RDLCodeType type) {
-  // An error is not converted: it ends the function it arose in, and the
-  // expression that called that function gets it back.
+  // An error ends the function it arose in and is the caller's result.
   if ([value isKindOfClass:[RDLExprError class]])
     return value;
   RDLConversionTarget number = RDLCodeConversionTarget(type);
@@ -87,14 +84,12 @@ id RDLCodeStartingValue(RDLCodeType type) {
 
 #pragma mark - The module
 
-// One of the module's functions, compiled: its statements, what each missing
-// argument defaults to, and the frame a call of it needs.
 @interface RDLCompiledFunction : NSObject
 @property (nonatomic, strong) RDLCodeFunction *function;
 @property (nonatomic, strong) RDLChunk *body;
-@property (nonatomic, copy) NSArray *defaults;          // a chunk, or NSNull, for each parameter
+@property (nonatomic, copy) NSArray *defaults;          // a chunk, or NSNull
 @property (nonatomic, copy) NSArray<NSNumber *> *parameterSlots;  // -1 for a parameter with no name
-@property (nonatomic, assign) NSInteger nameSlot;        // the function's own name; -1 for a Sub
+@property (nonatomic, assign) NSInteger nameSlot;        // -1 for a Sub
 @property (nonatomic, assign) NSUInteger slotCount;
 @property (nonatomic, assign) NSUInteger registerCount;
 @end
@@ -105,12 +100,10 @@ id RDLCodeStartingValue(RDLCodeType type) {
 @implementation RDLCodeModule {
   NSDictionary<NSString *, RDLCompiledFunction *> *_functions;
   NSArray<RDLCodeDeclarator *> *_declarators;
-  // What each declarator's starting value compiles to (NSNull for none), and
-  // which variable it sets up. Two declarators of one name share a variable.
+  // NSNull for none; two declarators of one name share a variable.
   NSArray *_initializers;
   NSArray<NSNumber *> *_declaratorIndex;
   NSDictionary<NSString *, NSNumber *> *_variableIndex;
-  // The module's variables for this render, the unset marker until set up;
   // nil until something first reads one.
   NSMutableArray *_variables;
   NSMutableArray<NSNumber *> *_variableTypes;
@@ -208,9 +201,7 @@ id RDLCodeStartingValue(RDLCodeType type) {
   _variableTypes = nil;
 }
 
-// The module's variables, set up the first time anything reads one: each
-// declarator's starting value, in order. While that runs, a variable not yet
-// set up reads as not there.
+// While this runs, a variable not yet set up reads as not there.
 - (void)setUpVariablesInScope:(RDLEvalScope *)scope {
   if (_variables != nil)
     return;

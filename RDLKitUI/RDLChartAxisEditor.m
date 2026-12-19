@@ -19,7 +19,6 @@
 @property (nonatomic, strong) IBOutlet NSButton *majorGridCheck, *minorGridCheck, *oppositeCheck;
 @end
 
-// The choices of each popup, in the order they are listed.
 static NSArray<NSNumber *> *RDLTitlePositions(void) {
   return @[ @(RDLChartAxisTitlePositionCenter), @(RDLChartAxisTitlePositionNear), @(RDLChartAxisTitlePositionFar) ];
 }
@@ -33,8 +32,7 @@ static NSArray<NSNumber *> *RDLTickMarks(void) {
             @(RDLChartTickMarksCross) ];
 }
 
-// Which of `choices` the popup shows for `value`: an unspecified value is the
-// first, which is what each defaults to.
+// An unspecified value shows the first choice, each popup's default.
 static void RDLSelectChoice(NSPopUpButton *pop, NSArray<NSNumber *> *choices, NSInteger value) {
   NSUInteger at = [choices indexOfObject:@(value)];
   [pop selectItemAtIndex:at == NSNotFound ? 0 : (NSInteger)at];
@@ -54,9 +52,7 @@ static NSString *RDLTrimmed(NSString *text) {
   return [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
 }
 
-// A range or an interval as typed: nothing for Auto, an expression, or a
-// number in the file's own invariant spelling. NO for anything else, which a
-// file cannot hold there.
+// Empty for Auto, an expression, or an invariant number; NO otherwise.
 static BOOL RDLAxisNumber(NSString *typed, RDLValue **out) {
   NSString *text = RDLTrimmed(typed);
   *out = nil;
@@ -140,7 +136,6 @@ static BOOL RDLAxisNumber(NSString *typed, RDLValue **out) {
   [_messageLabel setStringValue:@""];
 }
 
-// The axis's values into the controls.
 - (void)show:(NSUInteger)index {
   _shown = index;
   [_axisPop selectItemAtIndex:(NSInteger)index];
@@ -163,8 +158,7 @@ static BOOL RDLAxisNumber(NSString *typed, RDLValue **out) {
   [_oppositeCheck setState:axis.location == RDLChartAxisLocationOpposite ? NSOnState : NSOffState];
 }
 
-// The controls into the axis. NO, leaving the axis as it was, when a range or
-// an interval is not a number, and the panel says which.
+// NO, leaving the axis unchanged, when a range or interval is not a number.
 - (BOOL)store {
   [_window makeFirstResponder:nil];
   RDLChartAxis *axis = [self shownAxis];
@@ -195,7 +189,7 @@ static BOOL RDLAxisNumber(NSString *typed, RDLValue **out) {
   axis.showMinorGridLines = [_minorGridCheck state] == NSOnState;
   axis.majorTickMarks = (RDLChartTickMarks)RDLChosen(_majorTicksPop, RDLTickMarks());
   axis.minorTickMarks = (RDLChartTickMarks)RDLChosen(_minorTicksPop, RDLTickMarks());
-  // Default is what an axis is without saying, so it is left unsaid.
+  // Default is left unsaid.
   BOOL opposite = [_oppositeCheck state] == NSOnState;
   if (opposite)
     axis.location = RDLChartAxisLocationOpposite;
@@ -204,8 +198,7 @@ static BOOL RDLAxisNumber(NSString *typed, RDLValue **out) {
   return YES;
 }
 
-// The labels' format lives in the axis's sparse style, as a literal or an
-// expression; a style made only to hold it is made here.
+// Stored in the axis's sparse style, made here if needed.
 - (void)storeFormat:(NSString *)format into:(RDLChartAxis *)axis {
   BOOL isExpression = [RDLExpr isExpressionSource:format];
   NSString *was = axis.style.expressions.format ? [axis.style.expressions.format source] : axis.style.format;
@@ -227,7 +220,6 @@ static BOOL RDLAxisNumber(NSString *typed, RDLValue **out) {
   if (chosen < 0 || (NSUInteger)chosen == _shown)
     return;
   if (![self store]) {
-    // Stay on the axis whose value is wrong, so it can be put right.
     [_axisPop selectItemAtIndex:(NSInteger)_shown];
     NSBeep();
     return;

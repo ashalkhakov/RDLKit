@@ -17,13 +17,9 @@
 
 @implementation RDLPreviewWindow {
   RDLEditingContext *_context;
-  // The page being read. Remembered rather than worked out from how far down
-  // the view is: the last pages of a report are shorter than the window, so
-  // scrolling stops with several of them showing and "the last page" would
-  // otherwise report whichever one happens to be at the top.
+  // Remembered, not derived from scroll position: the last pages are shorter than the window.
   NSUInteger _page;
-  // Set while scrolling to a page, so the scroll that follows is not read back
-  // as the reader having scrolled somewhere else.
+  // So the scroll that follows isn't read back as the reader's.
   BOOL _scrollingThere;
 }
 
@@ -37,8 +33,6 @@
   if (![nib instantiateWithOwner:self topLevelObjects:NULL])
     return nil;
   RDLOwnWindow(_window);
-  // Which page is showing follows the scrolling, so the bar keeps up with the
-  // wheel as well as with its own buttons.
   NSClipView *clip = [_scroll contentView];
   [clip setPostsBoundsChangedNotifications:YES];
   [[NSNotificationCenter defaultCenter] addObserver:self
@@ -51,52 +45,18 @@
 
 #pragma mark - Asking for the parameters
 
-// A report server asks for a report's parameters before it renders it, and so
-// does this -- in a panel, not along the top of the window. A real report asks
-// for seven or eight, and more than two or three is more than a bar can hold
-// without becoming the window; laying one out here by hand also put the button
-// somewhere GNUstep did not draw it. So the way in is a button in the bar the
-// nib already has, beside Print, and what this render is using is its tool
-// tip.
-//
-// The data sources are in the same panel, because in this kit they are the
-// same kind of thing: a report that names `invoices.json` is asking the reader
-// for a file on this machine, exactly as a parameter asks for a value.
+// Parameters and data documents are asked for in a panel: a bar can't hold seven or eight, and GNUstep didn't draw the hand-placed button.
 - (void)syncInputsButton {
   BOOL any = [_context.report.parameters count] > 0 || [_context.report.dataSources count] > 0;
   [_inputsButton setHidden:!any];
   [_inputsButton setToolTip:[self inputsSummary]];
 }
 
-// What this render is using, parameter by parameter: the tool tip, and what a
-// check reads to see that the panel's values reached the render.
 - (NSString *)inputsSummary {
-  RDLReport *report = _context.report;
-  RDLDocument *document = _context.document;
-  NSMutableArray<NSString *> *said = [NSMutableArray array];
-  for (RDLParameter *p in report.parameters) {
-    if (p.hidden || p.prompt == nil)
-      continue;
-    NSString *value = document.paramValues[p.name];
-    if (value == nil) {
-      NSArray<NSString *> *several = document.multiParamValues[p.name];
-      value = [several count] ? [several componentsJoinedByString:@", "] : nil;
-    }
-    if (value == nil) {
-      RDLParameterValue *worked = [[document parameterValues] valueNamed:p.name];
-      value = worked.value ? [RDLExpression formatValue:worked.value format:nil language:nil] : nil;
-    }
-    [said addObject:[NSString stringWithFormat:@"%@: %@", [p.prompt length] ? p.prompt : p.name,
-                                               [value length] ? value : @"—"]];
-  }
-  for (RDLDataSource *source in report.dataSources)
-    [said addObject:[NSString stringWithFormat:@"%@ reads %@", source.name ?: @"",
-                                               source.connectString ?: @"nothing"]];
-  return [said componentsJoinedByString:@"\n"];
+  return [_context.document renderInputsSummary];
 }
 
-// The panel, and a render with what it was left holding. Cancel changes
-// nothing, so nothing is rendered again.
+// Cancel changes nothing, so nothing is rendered again.
 - (void)editInputs:(id)sender {
   RDL_UNUSED(sender);
   if ([RDLRenderInputsEditor runForContext:_context])
@@ -117,12 +77,8 @@
 - (void)refresh {
   NSUInteger was = [self pageIndex];
   RDLDocument *document = _context.document;
-  // What it is being rendered with, said on the button that changes it.
   [self syncInputsButton];
-  // A render reads data: the report's own sources, and the subreports it names
-  // with theirs. Remote documents only if this document was already allowed to
-  // fetch them -- a preview is not the place to start reaching out to the
-  // network on its own.
+  // Remote documents only if this document was already allowed to fetch them.
   NSArray<NSString *> *notes = nil;
   [document bindDataSourcesFetchingRemote:document.fetchesRemoteDocuments notes:&notes error:NULL];
   _notes = [[notes componentsJoinedByString:@"  "] copy] ?: @"";
@@ -133,7 +89,6 @@
   _view.documentBinder = [document dataBinder];
   _view.userLanguage = document.previewLanguage;
   [_view reloadLayout];
-  // Back to the page that was being read, as far as the report still has one.
   self.pageIndex = was;
   [self sayWhereWeAre];
 }
@@ -156,16 +111,13 @@
   _page = to;
   NSRect page = [_view rectOfPageAtIndex:to];
   _scrollingThere = YES;
-  // The top of the page at the top of the view: a page is read from its top,
-  // and scrolling its rect into view would leave a tall one showing its bottom.
+  // Scrolling the page's rect into view would leave a tall page showing its bottom.
   [_view scrollPoint:NSMakePoint(0, NSMinY(page))];
   [_scroll reflectScrolledClipView:[_scroll contentView]];
   _scrollingThere = NO;
   [self sayWhereWeAre];
 }
 
-// Scrolled by hand: the page at the top of what is showing is the one being
-// read, so the bar keeps up with the wheel as well as with its own buttons.
 - (void)scrolled:(NSNotification *)note {
   RDL_UNUSED(note);
   if (_scrollingThere)
@@ -209,9 +161,7 @@
 
 #pragma mark - Printing
 
-// The document's print, not a second one of this window's own: a report is a
-// document, and printing one is what NSDocument's printDocument: does -- which
-// is also what the File menu and Cmd-P reach.
+// NSDocument's print, which the File menu and Cmd-P also reach.
 - (void)printReport:(id)sender {
   [_context.document printDocument:sender];
 }

@@ -15,8 +15,7 @@
 
 @implementation RDLParameterNavigator {
   RDLEditingContext *_context;
-  // Set while this pane is putting the selection back after a reload; see the
-  // dataset navigator, which guards its reselection for the same reason.
+  // Guards reselection after a reload, as the dataset navigator does.
   BOOL _reselecting;
 }
 
@@ -69,19 +68,7 @@
 
 - (void)addParameter:(id)sender {
   (void)sender;
-  RDLParameter *parameter = [[RDLParameter alloc] init];
-  NSUInteger n = 0;
-  NSString *name;
-  do {
-    name = [NSString stringWithFormat:@"Parameter%lu", (unsigned long)++n];
-  } while ([_context.report parameterNamed:name]);
-  parameter.name = name;
-  // Asked for by its name, as Report Builder starts one: a parameter with no
-  // Prompt is one nobody may give a value.
-  parameter.prompt = name;
-  // String, because that is what a parameter is until someone says otherwise,
-  // and because every other type reads from text anyway.
-  parameter.dataType = RDLParameterDataTypeString;
+  RDLParameter *parameter = [_context.report newParameter];
   [_context.editor addParameter:parameter];
   [self reload];
   NSUInteger i = [_context.report.parameters indexOfObject:parameter];
@@ -91,9 +78,7 @@
   }
 }
 
-// Removing one leaves any expression that referred to it unresolved, which is
-// what the checker reports: an unknown parameter is a real defect, not
-// something to fix up silently behind the report.
+// References to it are left for the checker to report, not fixed up silently.
 - (void)removeParameter:(id)sender {
   (void)sender;
   RDLParameter *parameter = [self selectedParameter];
@@ -109,8 +94,7 @@
   NSInteger to = (NSInteger)[_context.report.parameters indexOfObjectIdenticalTo:parameter] + step;
   if (parameter == nil || to < 0 || ![_context.editor moveParameter:parameter toIndex:(NSUInteger)to])
     return;
-  // The row chosen is where the parameter was, which another now fills: the
-  // parameter moved stays chosen.
+  // The moved parameter stays chosen.
   [_table reloadData];
   [self selectRow:(NSUInteger)to];
   [self syncButtons];

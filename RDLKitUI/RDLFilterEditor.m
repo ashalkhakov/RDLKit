@@ -5,14 +5,11 @@
 #import "RDLExpressionEditor.h"
 #import "RDLPane.h"
 
-// One row of the table, and the one place a filter's parts are named. Kept as
-// its own object rather than as an RDLFilter under edit, so cancelling costs
-// nothing: the report's filters are only replaced when the panel is accepted.
+// A copy, so cancelling costs nothing: the report's filters are replaced only on accept.
 @interface RDLFilterRow : NSObject
 @property (nonatomic, copy) NSString *expression;
 @property (nonatomic, assign) RDLFilterOperator oper;
-// What the operator is compared against, written the way a person types it:
-// one value for most, two for Between, a comma-separated list for In.
+// As typed: one value, two for Between, a comma-separated list for In.
 @property (nonatomic, copy) NSString *values;
 @end
 
@@ -32,25 +29,15 @@
   RDLReport *_report;
 }
 
-// The last entry in the field popup, which is how a filter escapes the list of
-// columns and becomes an arbitrary expression.
 static NSString * const kRDLFilterExpressionItem = @"Expression…";
 
-// The reference an expression is, when it is nothing but one: the field of
-// "=Fields!Amount.Value", the parameter of "=Parameters!Finishes.Value".
-//
-// Asked of the parsed tree rather than of the text. RDLKit parses these, so
-// there is no reason for a second, worse reader here: the parser already knows
-// that "=fields!Amount.value" is the same reference whatever its case, that
-// "=Fields!Amount.Value + 1" is an operator rather than a field, and that
-// "=Sum(Fields!Amount.Value)" is a call -- none of which a prefix and a suffix
-// check can tell apart.
+// Asked of the parsed tree: case, operators and calls are told apart as text checks can't.
 static NSString *RDLReferenceName(NSString *source, RDLExprNodeKind wanted) {
   RDLExpr *expr = [RDLExpr expressionWithSource:source];
   RDLExprNode *root = [expr root];
   if (expr == nil || ![expr parsedCompletely] || root == nil || root.kind != wanted)
     return nil;
-  // Fields!X.Value is the field; Fields!X.IsMissing is a question about it.
+  // Fields!X.IsMissing is a question about the field, not the field.
   if ([root.prop length] && [root.prop caseInsensitiveCompare:@"Value"] != NSOrderedSame)
     return nil;
   return [root.name length] ? root.name : nil;
@@ -60,15 +47,12 @@ static NSString *RDLReferenceName(NSString *source, RDLExprNodeKind wanted) {
   return RDLReferenceName(source, RDLExprNodeKindField);
 }
 
-// The parameter a plain "=Parameters!X.Value" refers to, or nil.
+// nil unless it is a plain "=Parameters!X.Value".
 + (NSString *)parameterNameInExpression:(NSString *)source {
   return RDLReferenceName(source, RDLExprNodeKindParameter);
 }
 
-// The report's multi-value parameters, by name. A filter on a list of things
-// is written against one of these rather than against typed-in constants --
-// which is how SSRS does it, and it is the difference between a report whose
-// list is chosen when it runs and one whose list is baked into the file.
+// A list filter is written against these, as SSRS does, so the list is chosen at run time.
 - (NSArray<NSString *> *)multiValueParameterNames {
   NSMutableArray *names = [NSMutableArray array];
   for (RDLParameter *p in _report.parameters)
@@ -77,15 +61,10 @@ static NSString *RDLReferenceName(NSString *source, RDLExprNodeKind wanted) {
   return names;
 }
 
-// What the popup shows for one row: every field, then the row's own expression
-// when that is not one of them, then the way out to the expression editor.
 - (NSArray<NSString *> *)itemsForRow:(RDLFilterRow *)row {
   NSMutableArray *items = [NSMutableArray arrayWithArray:_fields];
   NSString *field = [[self class] fieldNameInExpression:row.expression];
-  // Whatever the row filters on has to be in the list, or the popup falls back
-  // to the first entry and the panel says the filter is on a column it has
-  // nothing to do with. A field the dataset does not list is still the field
-  // this filter uses -- a report may name one the dataset has not declared.
+  // The row's own field must be listed even if the dataset doesn't declare it, or the popup shows the wrong one.
   if (field != nil && ![items containsObject:field])
     [items addObject:field];
   if (field == nil && [row.expression length])
@@ -94,9 +73,6 @@ static NSString *RDLReferenceName(NSString *source, RDLExprNodeKind wanted) {
   return items;
 }
 
-// The operators a filter can use, in the order the picker shows them: the
-// comparisons first, then the ones that take a list or a range, then the four
-// that rank the rows against each other.
 + (NSArray<NSNumber *> *)operators {
   return @[
     @(RDLFilterOperatorEqual), @(RDLFilterOperatorNotEqual),
@@ -109,13 +85,7 @@ static NSString *RDLReferenceName(NSString *source, RDLExprNodeKind wanted) {
   ];
 }
 
-// What the value column means for this operator, so the panel can say it
-// rather than leave the user to find out by running the report.
-//
-// The forms are spelled out because a value is read the same way on every
-// machine, not the way the machine happens to be set: a number is written with
-// a dot and no thousands separators, and a date is written the ISO way. That
-// is what makes a report mean one thing everywhere -- "07.09.2026" would not.
+// Values are read culture-invariantly: numbers with a dot and no separators, dates ISO.
 - (NSString *)valueHintForOperator:(RDLFilterOperator)op {
   switch (op) {
     case RDLFilterOperatorIn:
@@ -146,9 +116,7 @@ static NSString *RDLReferenceName(NSString *source, RDLExprNodeKind wanted) {
   return [parts componentsJoinedByString:@", "];
 }
 
-// One expression, or a comma-separated list of literals. Whether the text is
-// an expression is the kit's question to answer, not ours -- and once it is
-// one it is taken whole, because the commas inside IIf(x, 1, 2) belong to it.
+// An expression is taken whole: its commas, as in IIf(x, 1, 2), are its own.
 + (NSArray<RDLValue *> *)valuesFromString:(NSString *)text {
   NSString *trimmed =
       [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
@@ -171,7 +139,7 @@ static NSString *RDLReferenceName(NSString *source, RDLExprNodeKind wanted) {
   for (RDLFilterRow *row in _rows) {
     if ([[row.expression stringByTrimmingCharactersInSet:
                              [NSCharacterSet whitespaceCharacterSet]] length] == 0)
-      continue;  // a row with nothing to filter on is not a filter
+      continue;
     RDLFilter *f = [[RDLFilter alloc] init];
     f.expression = [RDLValue valueWithSource:row.expression];
     f.oper = row.oper != RDLFilterOperatorUnspecified ? row.oper : RDLFilterOperatorEqual;
@@ -220,31 +188,23 @@ static NSString *RDLReferenceName(NSString *source, RDLExprNodeKind wanted) {
     return nil;
   [ed.window center];
   NSInteger code = [NSApp runModalForWindow:ed.window];
-  [[ed.table window] makeFirstResponder:nil];  // commit whatever cell was being typed in
+  [[ed.table window] makeFirstResponder:nil];
   NSArray *edited = [ed filters];
   [ed.window orderOut:nil];
   return code == NSModalResponseOK ? edited : nil;
 }
 
 - (void)prepareTable {
-  // The columns of the dataset, by name. Typing "=Fields!Amount.Value" into a
-  // text cell with no labels anywhere was the confusing part; picking Amount
-  // from a list is not.
   NSPopUpButtonCell *fieldPop = [[NSPopUpButtonCell alloc] initTextCell:@"" pullsDown:NO];
   [fieldPop setBordered:NO];
   [[_table tableColumnWithIdentifier:@"expression"] setDataCell:fieldPop];
 
-  // The operators, from the enumeration rather than from a list typed twice.
   NSPopUpButtonCell *pop = [[NSPopUpButtonCell alloc] initTextCell:@"" pullsDown:NO];
   [pop setBordered:NO];
   for (NSNumber *op in [[self class] operators])
     [pop addItemWithTitle:RDLStringFromFilterOperator((RDLFilterOperator)[op integerValue])];
   [[_table tableColumnWithIdentifier:@"operator"] setDataCell:pop];
 
-  // The value a filter compares against is as much an expression as the thing
-  // it filters -- "=Parameters!Season.Value" is the ordinary case -- so it gets
-  // the cell the tablix editor gives its Value column: coloured, with f(x) for
-  // the row. Typing in it still works; the panel is the other way in.
   NSTableColumn *values = [_table tableColumnWithIdentifier:@"values"];
   RDLExpressionCell *valueCell = [[RDLExpressionCell alloc] init];
   [valueCell setEditable:YES];
@@ -254,14 +214,7 @@ static NSString *RDLReferenceName(NSString *source, RDLExprNodeKind wanted) {
   [values setDataCell:valueCell];
 }
 
-// The popup's items depend on the row, since a row filtering on something
-// that is not a plain field shows that expression among them.
-// In is the operator that takes a list, and a list comes from a multi-value
-// parameter -- so on those rows the value column is a combo box: still text,
-// with the report's multi-value parameters offered in it. A popup would have
-// been tidier and wrong, because it leaves no way to type an expression, and
-// opening the expression editor from inside a cell edit runs a modal session
-// underneath a table that is still editing.
+// For In, a combo box: a popup couldn't take an expression, and a modal editor inside a cell edit misbehaves.
 - (id)tableView:(NSTableView *)tableView
     dataCellForTableColumn:(NSTableColumn *)column
                        row:(NSInteger)row {
@@ -269,16 +222,14 @@ static NSString *RDLReferenceName(NSString *source, RDLExprNodeKind wanted) {
   if (column == nil || row < 0 || row >= (NSInteger)[_rows count])
     return nil;
   if (![[column identifier] isEqualToString:@"values"])
-    return nil;  // the column's own cell
+    return nil;
   if (_rows[(NSUInteger)row].oper != RDLFilterOperatorIn)
     return nil;
   NSComboBoxCell *combo = [[NSComboBoxCell alloc] initTextCell:@""];
   [combo setEditable:YES];
   [combo setBordered:NO];
   [combo setCompletes:YES];
-  // The whole expression, not the bare name: what is picked is what is stored,
-  // and nothing has to guess later whether "Finishes" meant a parameter or a
-  // value that happens to be spelled like one.
+  // The whole expression is stored, so nothing later guesses whether a name meant a parameter.
   for (NSString *name in [self multiValueParameterNames])
     [combo addItemWithObjectValue:[NSString stringWithFormat:@"=Parameters!%@.Value", name]];
   return combo;
@@ -298,10 +249,7 @@ static NSString *RDLReferenceName(NSString *source, RDLExprNodeKind wanted) {
   [pop addItemsWithTitles:[self itemsForRow:_rows[(NSUInteger)row]]];
 }
 
-// f(x) in a value cell: the expression editor for that row's value, written
-// back into the row the table is showing. The cell edit is ended first --
-// running a modal panel while a table is still editing a cell leaves the field
-// editor behind the panel, which is a hang rather than a bug you can see.
+// The cell edit ends first: a modal panel over an editing table leaves the field editor behind it and hangs.
 - (void)editValueExpression:(id)sender {
   (void)sender;
   NSInteger row = [_table clickedRow];
@@ -421,14 +369,13 @@ static NSString *RDLReferenceName(NSString *source, RDLExprNodeKind wanted) {
                            ? items[(NSUInteger)index]
                            : nil;
     if ([chosen isEqualToString:kRDLFilterExpressionItem]) {
-      // The way out of the list: write the expression itself.
       [_table selectRowIndexes:[NSIndexSet indexSetWithIndex:(NSUInteger)row]
           byExtendingSelection:NO];
       [self editExpression:nil];
     } else if ([_fields containsObject:chosen]) {
-      r.expression = [NSString stringWithFormat:@"=Fields!%@.Value", chosen];
+      r.expression = [RDLValue sourceReadingField:chosen];
     } else if (chosen != nil) {
-      r.expression = chosen;  // its own expression, chosen again
+      r.expression = chosen;
     }
   } else if ([identifier isEqualToString:@"operator"]) {
     NSInteger index = [value integerValue];

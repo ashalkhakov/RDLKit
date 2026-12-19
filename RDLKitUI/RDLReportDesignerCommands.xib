@@ -1,0 +1,217 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.Cocoa.XIB" version="3.0" toolsVersion="24127" targetRuntime="MacOSX.Cocoa" propertyAccessControl="none" useAutolayout="YES" customObjectInstantitationMethod="direct">
+    <dependencies>
+        <deployment identifier="macosx"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.CocoaPlugin" version="24127"/>
+    </dependencies>
+    <objects>
+        <customObject id="-2" userLabel="File's Owner" customClass="NSObject"/>
+        <customObject id="-1" userLabel="First Responder" customClass="FirstResponder"/>
+        <customObject id="-3" userLabel="Application" customClass="NSObject"/>
+        <!-- The designer's commands, as RDLDesigner's menu bar has them: a
+             submenu a group, its items going to the first responder.
+             +[RDLReportDesigner commands] reads them from here, and a host
+             builds its own menus from that. An upper-case key is that key
+             with Shift. -->
+        <menu title="Commands" id="designerCommands">
+            <items>
+                <menuItem title="Edit" id="editGroup">
+                    <menu key="submenu" title="Edit" id="editMenu">
+                        <items>
+                            <menuItem title="Cut" keyEquivalent="x" id="cmd1">
+                                <connections>
+                                    <action selector="cut:" target="-1" id="cmd1Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Copy" keyEquivalent="c" id="cmd2">
+                                <connections>
+                                    <action selector="copy:" target="-1" id="cmd2Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Paste" keyEquivalent="v" id="cmd3">
+                                <connections>
+                                    <action selector="paste:" target="-1" id="cmd3Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Select All" keyEquivalent="a" id="cmd4">
+                                <connections>
+                                    <action selector="selectAll:" target="-1" id="cmd4Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Duplicate" keyEquivalent="d" id="cmd5">
+                                <connections>
+                                    <action selector="duplicate:" target="-1" id="cmd5Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Add Element…" keyEquivalent="A" id="cmd6">
+                                <connections>
+                                    <action selector="addElement:" target="-1" id="cmd6Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Delete" keyEquivalent="" id="cmd7">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="delete:" target="-1" id="cmd7Action"/>
+                                </connections>
+                            </menuItem>
+                        </items>
+                    </menu>
+                </menuItem>
+                <menuItem title="Arrange" id="arrangeGroup">
+                    <menu key="submenu" title="Arrange" id="arrangeMenu">
+                        <items>
+                            <menuItem title="Bring to Front" keyEquivalent="F" id="cmd8">
+                                <connections>
+                                    <action selector="bringToFront:" target="-1" id="cmd8Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Bring Forward" keyEquivalent="f" id="cmd9">
+                                <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
+                                <connections>
+                                    <action selector="bringForward:" target="-1" id="cmd9Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Send Backward" keyEquivalent="b" id="cmd10">
+                                <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
+                                <connections>
+                                    <action selector="sendBackward:" target="-1" id="cmd10Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Send to Back" keyEquivalent="B" id="cmd11">
+                                <connections>
+                                    <action selector="sendToBack:" target="-1" id="cmd11Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Align Left Edges" keyEquivalent="" id="cmd12">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="alignLeftEdges:" target="-1" id="cmd12Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Align Horizontal Centers" keyEquivalent="" id="cmd13">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="alignHorizontalCenters:" target="-1" id="cmd13Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Align Right Edges" keyEquivalent="" id="cmd14">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="alignRightEdges:" target="-1" id="cmd14Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Align Top Edges" keyEquivalent="" id="cmd15">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="alignTopEdges:" target="-1" id="cmd15Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Align Vertical Centers" keyEquivalent="" id="cmd16">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="alignVerticalCenters:" target="-1" id="cmd16Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Align Bottom Edges" keyEquivalent="" id="cmd17">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="alignBottomEdges:" target="-1" id="cmd17Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Make Same Width" keyEquivalent="" id="cmd18">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="makeSameWidth:" target="-1" id="cmd18Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Make Same Height" keyEquivalent="" id="cmd19">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="makeSameHeight:" target="-1" id="cmd19Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Make Same Size" keyEquivalent="" id="cmd20">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="makeSameSize:" target="-1" id="cmd20Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Distribute Horizontally" keyEquivalent="" id="cmd21">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="distributeHorizontally:" target="-1" id="cmd21Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Distribute Vertically" keyEquivalent="" id="cmd22">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="distributeVertically:" target="-1" id="cmd22Action"/>
+                                </connections>
+                            </menuItem>
+                        </items>
+                    </menu>
+                </menuItem>
+                <menuItem title="View" id="viewGroup">
+                    <menu key="submenu" title="View" id="viewMenu">
+                        <items>
+                            <menuItem title="Toggle Grid" keyEquivalent="g" id="cmd23">
+                                <connections>
+                                    <action selector="toggleGrid:" target="-1" id="cmd23Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Zoom In" keyEquivalent="=" id="cmd24">
+                                <connections>
+                                    <action selector="zoomIn:" target="-1" id="cmd24Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Zoom Out" keyEquivalent="-" id="cmd25">
+                                <connections>
+                                    <action selector="zoomOut:" target="-1" id="cmd25Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Row and Column Groups" keyEquivalent="G" id="cmd26">
+                                <connections>
+                                    <action selector="toggleGroupsPane:" target="-1" id="cmd26Action"/>
+                                </connections>
+                            </menuItem>
+                        </items>
+                    </menu>
+                </menuItem>
+                <menuItem title="Report" id="reportGroup">
+                    <menu key="submenu" title="Report" id="reportMenu">
+                        <items>
+                            <menuItem title="Preview" keyEquivalent="P" id="cmd27">
+                                <connections>
+                                    <action selector="preview:" target="-1" id="cmd27Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Export PDF…" keyEquivalent="e" id="cmd28">
+                                <connections>
+                                    <action selector="exportPDF:" target="-1" id="cmd28Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Export HTML…" keyEquivalent="" id="cmd29">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="exportHTML:" target="-1" id="cmd29Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Print Report…" keyEquivalent="" id="cmd30">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="printReport:" target="-1" id="cmd30Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Edit Subreport" keyEquivalent="" id="cmd31">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="editSubreport:" target="-1" id="cmd31Action"/>
+                                </connections>
+                            </menuItem>
+                        </items>
+                    </menu>
+                </menuItem>
+            </items>
+        </menu>
+    </objects>
+</document>

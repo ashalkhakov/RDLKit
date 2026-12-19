@@ -14,20 +14,14 @@
 @property (nonatomic, strong) IBOutlet NSTextField *nameField;
 @property (nonatomic, strong) IBOutlet NSTextField *dataFieldField;
 @property (nonatomic, strong) IBOutlet NSTextField *dataFieldLabel;
-// The two kinds of field, said out loud: a query field reads a column, a
-// calculated field is an expression the report evaluates. RDL gives a Field
-// either a DataField or a Value and never both, so this is a choice and not a
-// pair of boxes to fill in as you like.
+// RDL gives a Field a DataField or a Value, never both, so this is a choice.
 @property (nonatomic, strong) IBOutlet NSPopUpButton *kindPop;
 @property (nonatomic, strong) IBOutlet NSTextField *kindLabel;
 @property (nonatomic, strong) IBOutlet NSTextField *kindHint;
 @property (nonatomic, strong) IBOutlet NSTextField *valueLabel;
 @property (nonatomic, strong) IBOutlet NSPopUpButton *typePop;
-// A calculated field: the expression that produces it, instead of a column
-// read from the data.
 @property (nonatomic, strong) IBOutlet RDLExpressionField *valueField;
 @property (nonatomic, strong) IBOutlet NSButton *valueExprButton;
-// What the pane says when nothing is selected.
 @property (nonatomic, strong) IBOutlet NSTextField *empty;
 @end
 
@@ -45,8 +39,7 @@
   if (!RDLLoadPaneNib(self, @"RDLFieldInspectorView"))
     return nil;
   RDLFillHost(self, _content);
-  // The types are the enumeration's, which the XIB has no way to know -- the
-  // same reason the page sizes are filled in code in the other inspector.
+  // Filled from the enumeration, which the XIB can't know.
   for (RDLFieldDataType t = RDLFieldDataTypeBoolean; t <= RDLFieldDataTypeString; t++)
     [_typePop addItemWithTitle:RDLStringFromFieldDataType(t)];
   for (NSInteger calculated = 0; calculated <= 1; calculated++)
@@ -70,10 +63,7 @@
   if (any) {
     [_nameField setStringValue:field.name ?: @""];
     [_dataFieldField setStringValue:field.dataField ?: @""];
-    // A field that names no column reads the one named after it -- which is
-    // what the writer writes and what the dataset table shows in its Source
-    // column. Saying so here stops the box looking empty when it is not
-    // undecided.
+    // A field naming no column reads the one named after it.
     [[_dataFieldField cell] setPlaceholderString:field.name ?: @""];
     NSString *type = RDLStringFromFieldDataType(field.dataType) ?: @"String";
     if ([_typePop itemWithTitle:type])
@@ -85,10 +75,6 @@
   _filling = NO;
 }
 
-// A field is read one way or the other, so the pane shows one way or the
-// other: the column box for a query field, the expression box for a calculated
-// one. Showing both, with one of them permanently empty, is what left the two
-// kinds looking like one kind with an optional extra.
 - (void)syncKind {
   BOOL any = _field != nil;
   BOOL calculated = any && [_kindPop indexOfSelectedItem] == 1;
@@ -100,10 +86,7 @@
                                        : [self columnHint]];
 }
 
-// What a column is depends on what the query reads: in XML it is an XPath from
-// the row's own element, and a field that says only "Total" is the short way
-// of writing a child of that name. Saying so here is the difference between a
-// pane that looks like it took the path and a report that comes out empty.
+// In XML a column is an XPath from the row's own element.
 - (NSString *)columnHint {
   if (RDLDataProviderKindFromString(_dataSet.dataSource.dataProvider) == RDLDataProviderKindXML)
     return @"A column of the query: a child or attribute of the row's element, "
@@ -111,11 +94,7 @@
   return @"A column of the query, read as it comes.";
 }
 
-// Changing the kind rewrites the field as the other kind, because that is what
-// the choice means in the file: the Value goes and a DataField appears, or the
-// other way round. A calculated field that has not been written yet starts as
-// Nothing -- an empty expression is not a calculated field at all, and would
-// come back from the writer as a query field.
+// A new calculated field starts as Nothing: an empty Value would be written back as a query field.
 - (void)kindChanged:(id)sender {
   (void)sender;
   if (_filling || _field == nil || _dataSet == nil)
@@ -142,8 +121,7 @@
   [_context.editor setFields:[[_dataSet fields] mutableCopy] ofDataSet:_dataSet];
 }
 
-// The whole field list goes back, as the table's own edits do: it is the unit
-// the editor writes and the unit the inverse restores.
+// The whole field list: the unit the editor writes and undo restores.
 - (void)changed:(id)sender {
   (void)sender;
   if (_filling || _field == nil || _dataSet == nil)
@@ -152,9 +130,7 @@
   NSUInteger index = [fields indexOfObject:_field];
   if (index == NSNotFound)
     return;
-  // What is edited is a copy, put in the list in the field's place: the field
-  // the report holds stays as it was until the editor is told, and that is
-  // what the editor keeps for undo.
+  // A copy, so the report's field stays intact for undo until the editor is told.
   RDLField *edited = [_field copy];
   fields[index] = edited;
   NSString *name = [[_nameField stringValue]
@@ -164,9 +140,7 @@
   RDLFieldDataType type = RDLFieldDataTypeFromString([_typePop titleOfSelectedItem]);
   if (type != RDLFieldDataTypeUnknown)
     edited.dataType = type;
-  // Whichever kind it is, only that kind's box is written back: the other one
-  // is not on screen, and a stale value left in it would change the field
-  // behind the user.
+  // Only the visible kind's box is written, or a stale hidden value would change the field.
   if ([_kindPop indexOfSelectedItem] == 1) {
     NSString *value = [_valueField stringValue];
     edited.value = [RDLValue valueWithSource:[value length] ? value : @"=Nothing"];
@@ -177,7 +151,6 @@
     edited.value = nil;
   }
   [_context.editor setFields:fields ofDataSet:_dataSet];
-  // The pane goes on editing the field the dataset now holds.
   _field = edited;
 }
 

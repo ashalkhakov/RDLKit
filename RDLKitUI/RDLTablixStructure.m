@@ -2,20 +2,18 @@
 #import "RDLItemFactory.h"
 #import "RDLPageGeometry.h"
 
-// The narrowest a column can be made, in inches, and the lowest a row.
+// In inches; also the lowest a row can be.
 static const CGFloat kRDLMinimumColumnWidth = 0.2;
 static const CGFloat kRDLMinimumRowHeight = 0.1;
-// A new group's header, in inches: as wide as Report Builder makes a row
-// group's header column, and as tall as it makes a column group's header row.
+// In inches, as Report Builder sizes a new group's header.
 static const CGFloat kRDLNewRowGroupHeaderWidth = 1.0;
 static const CGFloat kRDLNewColumnGroupHeaderHeight = 0.25;
-// What a group is named after when its expression reads no one field.
+// Used when the group expression reads no single field.
 static NSString *const kRDLDefaultGroupName = @"Group";
 static NSString *const kRDLTotalLabel = @"Total";
-// The catalog's category for the functions that aggregate over a scope.
 static NSString *const kRDLAggregateCategory = @"Aggregate";
 
-// How many rows or columns a cell's span covers: 0 or 1 is itself.
+// 0 or 1 is itself.
 static NSUInteger RDLSpan(NSInteger span) {
   return span > 1 ? (NSUInteger)span : 1;
 }
@@ -24,7 +22,6 @@ static BOOL RDLIsConsistent(RDLTablix *tablix) {
   return tablix != nil && [[tablix structuralProblems] count] == 0;
 }
 
-// The members `member` is one of: its parent's, or the hierarchy's own list.
 static NSMutableArray<RDLTablixMember *> *RDLSiblingsOf(RDLTablixMember *member, RDLTablixHierarchy *hierarchy) {
   NSArray<RDLTablixMember *> *path = [hierarchy pathToMember:member];
   if ([path count] == 0)
@@ -34,16 +31,15 @@ static NSMutableArray<RDLTablixMember *> *RDLSiblingsOf(RDLTablixMember *member,
 
 static RDLTextbox *RDLNewTextbox(NSString *prefix, NSString *value, RDLTablix *tablix, RDLReport *report) {
   RDLTextbox *box = [[RDLTextbox alloc] init];
-  box.name = [RDLItemFactory uniqueNameWithPrefix:prefix inReport:report besides:tablix];
-  box.value = value;
+  box.name = [report itemNameWithPrefix:prefix besides:tablix];
+  box.value = [RDLValue valueWithSource:value];
   [RDLItemFactory applyTextboxPaddingTo:box];
   return box;
 }
 
 #pragma mark - The body along an axis
 
-// Along the row axis the body's lines are its rows, and a cell's place across a
-// line is its column; along the column axis, the other way about.
+// Along the row axis lines are rows and places are columns; along the column axis, the reverse.
 
 static RDLTablixAxis RDLAcross(RDLTablixAxis axis) {
   return axis == RDLTablixAxisRows ? RDLTablixAxisColumns : RDLTablixAxisRows;
@@ -59,7 +55,6 @@ static RDLTablixCell *RDLCellAt(RDLTablix *tablix, RDLTablixAxis axis, NSUIntege
   return axis == RDLTablixAxisRows ? rows[line].cells[place] : rows[place].cells[line];
 }
 
-// How many lines a cell covers along the axis.
 static NSUInteger RDLLineSpan(RDLTablixCell *cell, RDLTablixAxis axis) {
   return RDLSpan(axis == RDLTablixAxisRows ? cell.rowSpan : cell.colSpan);
 }
@@ -89,7 +84,6 @@ static CGFloat RDLLineSize(RDLTablix *tablix, RDLTablixAxis axis, NSUInteger lin
   return axis == RDLTablixAxisRows ? body.rows[line].height : body.columns[line].width;
 }
 
-// The tablix is as tall as its rows and as wide as its columns.
 static void RDLGrowAlong(RDLTablix *tablix, RDLTablixAxis axis, CGFloat delta) {
   if (delta == 0)
     return;
@@ -99,15 +93,12 @@ static void RDLGrowAlong(RDLTablix *tablix, RDLTablixAxis axis, CGFloat delta) {
     tablix.width = MAX(kRDLMinimumColumnWidth, tablix.width + delta);
 }
 
-// A line at `index`, `size` high or wide, with a cell at every place: an empty
-// textbox, or where a merged cell from before reaches over the place, more of
-// that cell.
+// Places under a merged cell from before get more of that cell rather than a new textbox.
 static void RDLInsertLine(RDLTablix *tablix, RDLTablixAxis axis, NSUInteger index, CGFloat size,
                           RDLReport *report) {
   RDLTablixBody *body = tablix.tablixBody;
   NSUInteger lines = RDLLineCount(tablix, axis), places = RDLLineCount(tablix, RDLAcross(axis));
-  // Decided before anything moves: the places under a merged cell from
-  // before, and those cells, each once.
+  // Decided before anything moves.
   NSMutableIndexSet *covered = [NSMutableIndexSet indexSet];
   NSMutableArray<RDLTablixCell *> *widen = [NSMutableArray array];
   for (NSUInteger place = 0; index < lines && place < places; place++) {
@@ -132,8 +123,7 @@ static void RDLInsertLine(RDLTablix *tablix, RDLTablixAxis axis, NSUInteger inde
     for (RDLTablixRow *row in body.rows)
       [row.cells insertObject:[[RDLTablixCell alloc] init] atIndex:index];
   }
-  // Filled once they are in the tablix, one after another, so no two textboxes
-  // get the same name.
+  // Filled after insertion, one at a time, so textbox names stay unique.
   for (NSUInteger place = 0; place < places; place++)
     if (![covered containsIndex:place])
       RDLCellAt(tablix, axis, index, place).item = RDLNewTextbox(@"Textbox", @"", tablix, report);
@@ -142,9 +132,7 @@ static void RDLInsertLine(RDLTablix *tablix, RDLTablixAxis axis, NSUInteger inde
   RDLGrowAlong(tablix, axis, RDLLineSize(tablix, axis, index));
 }
 
-// The line at `index` goes: a merged cell that started in it carries on from
-// the next line it covers, and one reaching into it from before covers one
-// line less.
+// A merge starting in the line carries on from the next; one reaching into it covers one line less.
 static void RDLRemoveLine(RDLTablix *tablix, RDLTablixAxis axis, NSUInteger index) {
   RDLTablixBody *body = tablix.tablixBody;
   NSUInteger places = RDLLineCount(tablix, RDLAcross(axis));
@@ -190,8 +178,6 @@ static CGFloat RDLHeaderExtent(RDLTablixHierarchy *hierarchy) {
   return total;
 }
 
-// Row headers are columns beside the body and column headers are rows above
-// it, so the tablix grows across the axis by what its headers grew.
 static void RDLFitHeaders(RDLTablix *tablix, RDLTablixAxis axis, RDLTablixHierarchy *hierarchy, CGFloat before) {
   RDLGrowAlong(tablix, RDLAcross(axis), RDLHeaderExtent(hierarchy) - before);
 }
@@ -216,8 +202,7 @@ static void RDLCollectGroupNames(NSArray<RDLTablixMember *> *members, NSMutableS
   }
 }
 
-// The report's scope names and this tablix's groups, which a tablix edited apart
-// from its report has as well.
+// Includes this tablix's groups, for a tablix edited apart from its report.
 static NSSet<NSString *> *RDLScopeNamesAround(RDLTablix *tablix, RDLReport *report) {
   NSMutableSet<NSString *> *names = [NSMutableSet setWithSet:[report scopeNames] ?: [NSSet set]];
   RDLCollectGroupNames(tablix.rowHierarchy.members, names);
@@ -225,20 +210,10 @@ static NSSet<NSString *> *RDLScopeNamesAround(RDLTablix *tablix, RDLReport *repo
   return names;
 }
 
-// The field an expression reads, when reading it is all it does:
-// =Fields!Region.Value.
-static NSString *RDLFieldReadBy(NSString *expression) {
-  if ([expression length] == 0)
-    return nil;
-  RDLExprNode *node = [RDLExpr expressionWithSource:expression].root;
-  if (node.kind != RDLExprNodeKindField || [node.prop caseInsensitiveCompare:@"Value"] != NSOrderedSame)
-    return nil;
-  return node.name;
-}
-
+// Named after the field when the expression only reads one (=Fields!Region.Value).
 static NSString *RDLUniqueGroupName(NSString *expression, RDLTablix *tablix, RDLReport *report) {
   NSSet<NSString *> *used = RDLScopeNamesAround(tablix, report);
-  NSString *base = RDLFieldReadBy(expression) ?: kRDLDefaultGroupName;
+  NSString *base = [RDLValue fieldReadBySource:expression] ?: kRDLDefaultGroupName;
   NSString *name = base;
   for (NSUInteger n = 1; [used containsObject:name]; n++)
     name = [NSString stringWithFormat:@"%@%lu", base, (unsigned long)n];
@@ -254,9 +229,7 @@ static RDLTablixMember *RDLNewGroup(NSString *expression, CGFloat headerSize, RD
   return group;
 }
 
-// The run of members that group, first to last: what a child group goes around,
-// leaving the header and total rows kept before and after them where they are.
-// All of them when none groups.
+// Leaves the header and total rows before and after in place; all members when none groups.
 static NSRange RDLGroupingRun(NSArray<RDLTablixMember *> *members) {
   NSUInteger first = NSNotFound, last = 0;
   for (NSUInteger i = 0; i < [members count]; i++)
@@ -292,20 +265,18 @@ static BOOL RDLAggregates(RDLExprNode *node) {
   return NO;
 }
 
-// What a total shows for a cell showing `item`: a Sum of a numeric field; an
-// aggregate as it is, since it aggregates over whatever scope it is in; nil
-// for anything else.
-static NSString *RDLTotalFor(RDLItem *item, RDLDataSet *dataSet) {
+// Sum of a numeric field; an aggregate as is; nil for anything else.
+static RDLValue *RDLTotalFor(RDLItem *item, RDLDataSet *dataSet) {
   if (![item isKindOfClass:[RDLTextbox class]])
     return nil;
-  NSString *value = [(RDLTextbox *)item value];
-  if ([value length] == 0)
+  RDLValue *value = [(RDLTextbox *)item value];
+  if (!value.isExpression)
     return nil;
-  if (RDLAggregates([RDLExpr expressionWithSource:value].root))
+  if (RDLAggregates(value.expression.root))
     return value;
-  NSString *field = RDLFieldReadBy(value);
+  NSString *field = value.fieldRead;
   return field != nil && RDLIsNumeric([dataSet fieldNamed:field].dataType)
-             ? [NSString stringWithFormat:@"=Sum(Fields!%@.Value)", field]
+             ? [RDLValue valueAggregating:@"Sum" field:field]
              : nil;
 }
 
@@ -332,13 +303,11 @@ static NSString *RDLTotalFor(RDLItem *item, RDLDataSet *dataSet) {
   if (wanted == was)
     return NO;
   columns[column].width = wanted;
-  // The item is as wide as its columns, and row headers keep theirs.
   RDLGrowAlong(tablix, RDLTablixAxisColumns, wanted - was);
   return YES;
 }
 
-// Shares `wanted` among `sizes`, each keeping its share of what they add up to
-// and none going below `least`. Returns NO when nothing moved.
+// Keeps proportions, none below `least`. NO when nothing moved.
 static BOOL RDLShareOut(NSMutableArray<NSNumber *> *sizes, CGFloat wanted, CGFloat least) {
   NSUInteger count = [sizes count];
   if (count == 0)
@@ -348,8 +317,7 @@ static BOOL RDLShareOut(NSMutableArray<NSNumber *> *sizes, CGFloat wanted, CGFlo
     total += [n doubleValue];
   CGFloat floor = least * (CGFloat)count;
   CGFloat target = MAX(floor, wanted);
-  // Shares of nothing are equal shares: a grid whose lines all measure zero
-  // has no proportions to keep.
+  // All-zero sizes have no proportions to keep, so share equally.
   BOOL moved = NO;
   for (NSUInteger i = 0; i < count; i++) {
     CGFloat was = [sizes[i] doubleValue];
@@ -367,8 +335,7 @@ static BOOL RDLShareOut(NSMutableArray<NSNumber *> *sizes, CGFloat wanted, CGFlo
   if (body == nil)
     return NO;
   BOOL moved = NO;
-  // What the row headers and the column headings take is theirs: they are as
-  // wide and as tall as the grouping makes them, and the body has the rest.
+  // Headers keep their size; the body gets the rest.
   CGFloat headerWidth = 0;
   for (NSNumber *w in [tablix rowHeaderColumnWidths])
     headerWidth += [w doubleValue];
@@ -446,7 +413,6 @@ static BOOL RDLShareOut(NSMutableArray<NSNumber *> *sizes, CGFloat wanted, CGFlo
   if ([hierarchy.members count]) {
     leaf = [hierarchy leafMembers][index];
     siblings = RDLSiblingsOf(leaf, hierarchy);
-    // A group with no column left is not a group; delete the group instead.
     if ([siblings count] == 1 && siblings != hierarchy.members)
       return NO;
   }
@@ -456,8 +422,6 @@ static BOOL RDLShareOut(NSMutableArray<NSNumber *> *sizes, CGFloat wanted, CGFlo
   return YES;
 }
 
-// The row hierarchy's members are the columns' in the other direction, so a
-// row goes in and out the way a column does.
 + (BOOL)insertRowAtIndex:(NSUInteger)index
                   height:(CGFloat)height
                 inTablix:(RDLTablix *)tablix
@@ -487,11 +451,9 @@ static BOOL RDLShareOut(NSMutableArray<NSNumber *> *sizes, CGFloat wanted, CGFlo
   if ([hierarchy.members count]) {
     leaf = [hierarchy leafMembers][index];
     siblings = RDLSiblingsOf(leaf, hierarchy);
-    // A group with no row left is not a group; delete the group instead.
     if ([siblings count] == 1 && siblings != hierarchy.members)
       return NO;
-    // Nor is a group's own row, the one its instances repeat: that goes with
-    // the group.
+    // A group's own (repeated) row goes with the group.
     if ([leaf.groupName length])
       return NO;
   }
@@ -503,8 +465,7 @@ static BOOL RDLShareOut(NSMutableArray<NSNumber *> *sizes, CGFloat wanted, CGFlo
 
 #pragma mark - Merged cells
 
-// Whether lines `first` to `last` along `axis` are plain lines under one parent:
-// no group of their own, the same siblings. With no hierarchy, any lines are.
+// With no hierarchy, any lines are.
 static BOOL RDLLinesArePlainSiblings(RDLTablix *tablix, RDLTablixAxis axis, NSUInteger first, NSUInteger last) {
   RDLTablixHierarchy *hierarchy = [RDLTablixStructure hierarchyOfTablix:tablix axis:axis];
   if ([hierarchy.members count] == 0)
@@ -531,7 +492,6 @@ static BOOL RDLLinesArePlainSiblings(RDLTablix *tablix, RDLTablixAxis axis, NSUI
   NSUInteger line = rows ? row : column, place = rows ? column : row;
   NSUInteger originLine = 0, originPlace = 0;
   RDLTablixCell *origin = RDLCoveringCell(tablix, axis, line, place, &originLine, &originPlace);
-  // Only the cell a merge starts at is merged from.
   if (origin == nil || originLine != line || originPlace != place)
     return NO;
   NSUInteger next = line + RDLLineSpan(origin, axis);
@@ -595,8 +555,6 @@ static BOOL RDLLinesArePlainSiblings(RDLTablix *tablix, RDLTablixAxis axis, NSUI
   return YES;
 }
 
-// Whether a merged cell reaches across the line between columns `left` and
-// `left + 1`.
 static BOOL RDLSpanCrosses(RDLTablix *tablix, NSUInteger left) {
   NSArray<RDLTablixRow *> *rows = tablix.tablixBody.rows;
   for (RDLTablixRow *row in rows)
@@ -671,7 +629,7 @@ static BOOL RDLSpanCrosses(RDLTablix *tablix, NSUInteger left) {
   for (NSUInteger c = 0; c < [body.columns count]; c++) {
     RDLTextbox *box = (RDLTextbox *)body.rows[last].cells[c].item;
     RDLItem *detail = detailRow != NSNotFound ? body.rows[detailRow].cells[c].item : nil;
-    box.value = c == 0 ? kRDLTotalLabel : RDLTotalFor(detail, dataSet) ?: @"";
+    box.value = c == 0 ? [RDLValue literal:kRDLTotalLabel] : RDLTotalFor(detail, dataSet);
   }
   RDLTablixMember *total = [[RDLTablixMember alloc] init];
   total.keepWithGroup = RDLKeepWithGroupBefore;
@@ -731,7 +689,7 @@ static BOOL RDLSpanCrosses(RDLTablix *tablix, NSUInteger left) {
 }
 
 + (NSString *)fieldReadByExpression:(NSString *)expression {
-  return RDLFieldReadBy(expression);
+  return [RDLValue fieldReadBySource:expression];
 }
 
 #pragma mark - Groups
@@ -746,8 +704,6 @@ static BOOL RDLSpanCrosses(RDLTablix *tablix, NSUInteger left) {
     return NO;
   switch (placement) {
   case RDLGroupPlacementChild:
-    // Inside a static member or a details group there is nothing grouped to go
-    // around.
     return [member.groupExpressions count] > 0;
   case RDLGroupPlacementParent:
   case RDLGroupPlacementBefore:
@@ -777,9 +733,7 @@ static BOOL RDLSpanCrosses(RDLTablix *tablix, NSUInteger left) {
     return NO;
   if (!withLines)
     return YES;
-  // Its lines cannot all be the tablix's, and a group that is the only member
-  // inside another cannot take them either: that would leave the group around
-  // it owning nothing.
+  // A group that is the only member inside another can't take its lines: the outer group would own nothing.
   NSRange range = [hierarchy leafRangeOfMember:member];
   return range.length < RDLLineCount(tablix, axis) &&
          !([siblings count] == 1 && siblings != hierarchy.members);
@@ -805,8 +759,6 @@ static BOOL RDLSpanCrosses(RDLTablix *tablix, NSUInteger left) {
     [siblings replaceObjectAtIndex:at withObject:group];
     break;
   case RDLGroupPlacementChild: {
-    // Inside a static member or a details group there is nothing grouped to
-    // go around.
     if ([member.groupExpressions count] == 0)
       return nil;
     group = RDLNewGroup(expression, RDLNewHeaderSize(axis), tablix, report);
@@ -845,8 +797,7 @@ static BOOL RDLSpanCrosses(RDLTablix *tablix, NSUInteger left) {
   CGFloat headers = RDLHeaderExtent(hierarchy);
   if (withLines) {
     NSRange range = [hierarchy leafRangeOfMember:member];
-    // Not every line the tablix has, and not the last member inside another,
-    // which would be left owning nothing.
+    // The last member inside another would leave it owning nothing.
     if (range.length >= RDLLineCount(tablix, axis) || ([siblings count] == 1 && siblings != hierarchy.members))
       return NO;
     for (NSUInteger i = 0; i < range.length; i++)
@@ -877,28 +828,26 @@ static BOOL RDLSpanCrosses(RDLTablix *tablix, NSUInteger left) {
   NSUInteger line = after ? NSMaxRange(range) : range.location;
   RDLInsertLine(tablix, axis, line, RDLLineSize(tablix, axis, after ? NSMaxRange(range) - 1 : range.location),
                 report);
-  // Where the group's own lines are now.
   NSUInteger first = after ? range.location : range.location + 1;
   NSUInteger places = RDLLineCount(tablix, RDLAcross(axis));
   for (NSUInteger place = 0; place < places; place++) {
     RDLTextbox *box = (RDLTextbox *)RDLCellAt(tablix, axis, line, place).item;
     if (![box isKindOfClass:[RDLTextbox class]])
       continue;
-    // From the group's last line up: its details, or the innermost total,
-    // before any heading above them.
-    for (NSUInteger i = range.length; i > 0 && [box.value length] == 0; i--)
-      box.value = RDLTotalFor(RDLCellAt(tablix, axis, first + i - 1, place).item, dataSet) ?: @"";
+    // Details or innermost total before any heading above them.
+    for (NSUInteger i = range.length; i > 0 && box.value == nil && box.paragraphs == nil; i--)
+      box.value = RDLTotalFor(RDLCellAt(tablix, axis, first + i - 1, place).item, dataSet);
   }
   RDLTablixMember *total = [[RDLTablixMember alloc] init];
-  // On the page with the group it totals. KeepWithGroup is a row member's.
+  // KeepWithGroup is a row member's.
   if (axis == RDLTablixAxisRows)
     total.keepWithGroup = after ? RDLKeepWithGroupBefore : RDLKeepWithGroupAfter;
   if (member.header != nil) {
     total.header = RDLNewHeader(member.header.size, @"Textbox", kRDLTotalLabel, tablix, report);
   } else {
     RDLTextbox *label = (RDLTextbox *)RDLCellAt(tablix, axis, line, 0).item;
-    if ([label isKindOfClass:[RDLTextbox class]] && [label.value length] == 0)
-      label.value = kRDLTotalLabel;
+    if ([label isKindOfClass:[RDLTextbox class]] && label.value == nil && label.paragraphs == nil)
+      label.value = [RDLValue literal:kRDLTotalLabel];
   }
   [siblings insertObject:total atIndex:after ? at + 1 : at];
   RDLFitHeaders(tablix, axis, hierarchy, headers);
@@ -917,7 +866,7 @@ static BOOL RDLSpanCrosses(RDLTablix *tablix, NSUInteger left) {
     return NO;
   if (![name isEqualToString:member.groupName] && [RDLScopeNamesAround(tablix, report) containsObject:name])
     return NO;
-  // Grouping on nothing is the details group, and that has no members inside.
+  // Grouping on nothing is the details group, which has no members inside.
   if ([expressions count] == 0 && [member.members count])
     return NO;
   member.groupName = name;
@@ -926,7 +875,6 @@ static BOOL RDLSpanCrosses(RDLTablix *tablix, NSUInteger left) {
   return YES;
 }
 
-// Everything a Group carries, from one member to the other and back.
 static void RDLExchangeDefinitions(RDLTablixMember *a, RDLTablixMember *b) {
   NSString *name = a.groupName;
   a.groupName = b.groupName;

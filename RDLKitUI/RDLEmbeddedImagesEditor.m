@@ -14,8 +14,7 @@
 @property (nonatomic, strong) IBOutlet NSTextField *messageLabel;
 @end
 
-// A size as the Finder writes one. Written out here, as GNUstep has no
-// NSByteCountFormatter to lean on.
+// GNUstep has no NSByteCountFormatter.
 static NSString *RDLSizeText(NSUInteger bytes) {
   static const double kRDLBytesInKilobyte = 1000;
   if (bytes < kRDLBytesInKilobyte)
@@ -28,8 +27,7 @@ static NSString *RDLSizeText(NSUInteger bytes) {
 
 @implementation RDLEmbeddedImagesEditor {
   RDLEditingContext *_context;
-  // Copies of the report's pictures and those imported, and for each the name
-  // it had in the report -- nil for one imported here.
+  // Each with the name it had in the report; nil for one imported here.
   NSMutableArray<RDLEmbeddedImage *> *_rows;
   NSMutableArray *_originalNames;
 }
@@ -127,7 +125,7 @@ static NSString *RDLSizeText(NSUInteger bytes) {
   [_window makeFirstResponder:nil];
   NSMutableSet<NSString *> *names = [NSMutableSet set];
   for (RDLEmbeddedImage *image in _rows) {
-    NSString *problem = ![RDLItemFactory isValidName:image.name]
+    NSString *problem = ![RDLReport isValidName:image.name]
                             ? [NSString stringWithFormat:@"“%@” is not a name a report can use.", image.name ?: @""]
                         : [names containsObject:[image.name lowercaseString]]
                             ? [NSString stringWithFormat:@"Two pictures are called %@.", image.name]
@@ -144,7 +142,6 @@ static NSString *RDLSizeText(NSUInteger bytes) {
     if (was != nil && ![was isEqualToString:_rows[i].name])
       renames[was] = _rows[i].name;
   }
-  // The same pictures under the same names is no edit at all.
   NSArray<RDLEmbeddedImage *> *current = _context.report.embeddedImages ?: @[];
   BOOL same = [current count] == [_rows count] && [renames count] == 0;
   for (NSUInteger i = 0; same && i < [_rows count]; i++)

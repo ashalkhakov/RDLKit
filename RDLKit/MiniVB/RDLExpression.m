@@ -24,8 +24,7 @@
 
 - (instancetype)scopeBy:(void (^)(RDLEvalScope *scope))change {
   RDLEvalScope *copy = [[RDLEvalScope alloc] init];
-  // Straight to the ivars: -setParamValues: sets aside what was worked out from
-  // them, and a copy has not changed them.
+  // Straight to the ivars: the setter would discard what was worked out from them.
   copy->_report = _report;
   copy->_row = _row;
   copy->_dataSet = _dataSet;
@@ -61,25 +60,13 @@
   return copy;
 }
 
-// Other values, other parameters: what was worked out from the old ones is set
-// aside.
 - (void)setParamValues:(NSDictionary<NSString *, id> *)paramValues {
   _paramValues = [paramValues copy];
   _parameterValues = nil;
 }
 @end
 
-// Work out how this row spells the field named `key`, and return that spelling
-// -- the dictionary key as the dictionary has it, or the KVC key the object
-// answers to. nil when the row has no such field.
-//
-// This is the expensive half: a dictionary that spells the key differently
-// costs a linear scan, and a KVC object costs two selector lookups plus a
-// string to build. Measured at three to five times the cost of the lookup it
-// enables, and the KVC case that needs the retry is the *common* one, since
-// RDL field names are capitalised and Objective-C properties are not. So
-// callers in a loop resolve once and fetch many; see -[RDLExprNode
-// valueFromRow:].
+// Expensive (3-5x the lookup it enables, and RDL's capitalised names usually miss KVC keys), so loops resolve once and fetch many.
 NSString *RDLResolveRowKey(id row, NSString *key) {
   if ([row isKindOfClass:[NSDictionary class]]) {
     NSDictionary *dict = (NSDictionary *)row;
@@ -91,9 +78,7 @@ NSString *RDLResolveRowKey(id row, NSString *key) {
         return k;
     return nil;
   }
-  // Guarded, because -valueForKey: raises for a key the object does not have,
-  // and a report naming a field its data lacks is the checker's business
-  // rather than a crash.
+  // -valueForKey: raises for a missing key; a missing field is the checker's business, not a crash.
   if ([row respondsToSelector:NSSelectorFromString(key)])
     return key;
   NSString *lower = [[[key substringToIndex:1] lowercaseString]
@@ -119,10 +104,7 @@ id RDLRowValue(id row, NSString *key) {
 
 
 
-// Boolean NSNumber detection that does not rely on CFBoolean singletons
-// (portable across Apple Foundation and GNUstep). The singletons where they
-// are shared; otherwise a char-sized number that is exactly true or false --
-// which a 5 stored in a char is not.
+// Not relying on CFBoolean singletons, which GNUstep need not share.
 BOOL RDLNumberIsBoolean(id value) {
   if (![value isKindOfClass:[NSNumber class]])
     return NO;
@@ -144,8 +126,7 @@ BOOL RDLAsBoolObj(id v, BOOL *out) {
 NSString *RDLStr(id v) {
   if (RDLIsNothing(v))
     return @"";
-  // As .NET writes a number with no format: a Double at 15 digits, a Single at
-  // 7, a Decimal with its scale.
+  // As .NET writes a number with no format: a Double at 15 digits, a Single at 7, a Decimal with its scale.
   RDLNumber *number = [RDLNumber numberFromValue:v];
   if (number)
     return [number description];
@@ -158,8 +139,7 @@ NSString *RDLStr(id v) {
   BOOL bv = NO;
   if (RDLAsBoolObj(v, &bv))
     return bv ? @"True" : @"False";
-  // As VB's CStr writes a date, in this machine's culture: its short date alone
-  // at midnight, its long time alone on 1 January 0001, and both otherwise.
+  // As VB's CStr: short date alone at midnight, long time alone on 1 January 0001, both otherwise.
   if ([v isKindOfClass:[NSDate class]]) {
     NSString *text = RDLVisualBasicDateText(v, [NSLocale currentLocale]);
     return [text length] ? text : [v description];
@@ -167,13 +147,10 @@ NSString *RDLStr(id v) {
   return [v description];
 }
 
-// RDLStr, in a named culture: the same rules, but the date comes out the way
-// that culture writes dates rather than the way this machine does.
 NSString *RDLStrInLocale(id v, NSLocale *locale) {
   if (locale == nil || ![v isKindOfClass:[NSDate class]])
     return RDLStr(v);
-  // As .NET's ToString writes a date with no format: G, the culture's short
-  // date and long time.
+  // As .NET's ToString with no format: G.
   id text = RDLDateInFormat(v, @"G", locale);
   return [text isKindOfClass:[NSString class]] && [text length] ? text : RDLStr(v);
 }
@@ -265,24 +242,15 @@ RDLNumericType RDLNumericTypeOfValue(id value) {
 #pragma mark - Execute
 
 
-// Which rows an aggregate is over: the group's, when it is in one, and the
-// dataset's otherwise.
-//
-// "In a group" is `groupRows != nil`, not `groupRows.count`. A group with no
-// rows in it is still a group -- a crosstab cell where a row group and a
-// column group do not meet has nothing to add up, and used to fall through to
-// this test and show the total of the whole dataset in every empty cell.
+// A group with no rows is still a group: an empty crosstab cell must not show the dataset's total.
 NSArray *RDLRows(RDLEvalScope *scope, NSString *dsName) {
   if ([dsName length] == 0 && scope.groupRows != nil)
     return scope.groupRows;
   RDLDataSet *ds = scope.dataSet;
   if ([dsName length]) {
     ds = [scope.report dataSetNamed:dsName];
-    // Not a dataset name: treat as a group scope name → current group rows.
     if (ds == nil) {
-      // A group's name: that group instance's rows, which the layout supplies
-      // for every group enclosing the expression -- the row group's total in
-      // a matrix cell, or the column group's.
+      // Layout supplies rows for every group enclosing the expression.
       NSArray *named = scope.groupRowsByName[dsName];
       if (named != nil)
         return named;
@@ -294,11 +262,7 @@ NSArray *RDLRows(RDLEvalScope *scope, NSString *dsName) {
   return ds.rows ?: @[];
 }
 
-// One character of a Like pattern as a regular expression matches it: ASCII
-// letters and digits as they are, anything else by its UTF-16 code unit, so no
-// character of the pattern means anything to the regular expression. The two
-// halves of a surrogate pair are escaped one by one; ICU puts them back
-// together as the character they make, in a list as much as in the text.
+// Non-alphanumerics by UTF-16 code unit so nothing is special to the regex; ICU rejoins surrogate halves.
 static NSString *RDLRegexCharacter(NSString *text, NSUInteger *i) {
   unichar c = [text characterAtIndex:*i];
   *i += 1;
@@ -307,11 +271,7 @@ static NSString *RDLRegexCharacter(NSString *text, NSUInteger *i) {
   return [NSString stringWithFormat:@"\\x{%X}", (unsigned)c];
 }
 
-// VB's Like, under Option Compare Binary, as SSRS compiles expressions: ? any one
-// character, * any run of them, # one digit, [list] one of a list -- a-z a range
-// in it, ! first for none of it, [] the empty string -- and anything else
-// itself, case and all. `valid` is NO for a pattern VB refuses: an unclosed [,
-// or a range running backwards.
+// VB's Like under Option Compare Binary, as SSRS compiles it. `valid` is NO for an unclosed [ or a backwards range.
 BOOL RDLLike(NSString *value, NSString *pattern, BOOL ignoringCase, BOOL *valid) {
   if (valid)
     *valid = YES;
@@ -381,9 +341,7 @@ BOOL RDLLike(NSString *value, NSString *pattern, BOOL ignoringCase, BOOL *valid)
   return [rx numberOfMatchesInString:text options:0 range:NSMakeRange(0, [text length])] > 0;
 }
 
-// How Min and Max order two values. Dates as dates, numbers as numbers, and
-// anything else as text. Everything used to go through RDLNum, so Min over a
-// date field returned milliseconds since 1970 and Min over words returned 0.
+// Dates as dates, numbers as numbers, anything else as text.
 NSComparisonResult RDLOrder(id a, id b) {
   if ([a isKindOfClass:[NSDate class]] && [b isKindOfClass:[NSDate class]])
     return [(NSDate *)a compare:(NSDate *)b];
@@ -399,19 +357,14 @@ NSComparisonResult RDLOrder(id a, id b) {
 }
 
 static BOOL RDLCmp(id a, RDLExprOperator op, id b) {
-  // Is compares references, as VB's does: Nothing is Nothing, and a value is
-  // only the very object it is -- the same field's value, not an equal one.
+  // Is compares references, as VB's does: the same object, not an equal one.
   if (op == RDLExprOperatorIs || op == RDLExprOperatorIsNot) {
     BOOL same = RDLIsNothing(a) ? RDLIsNothing(b) : a == b;
     return op == RDLExprOperatorIs ? same : !same;
   }
   if (op == RDLExprOperatorLike)
     return RDLLike(RDLStr(a), RDLStr(b), NO, NULL);
-  // Two dates compare as dates. They used to fall through to the string
-  // branch and be compared as their formatted text in the machine's locale,
-  // so CDate("2020-09-13") < CDate("2023-11-14") was False -- "Sep" sorts
-  // after "Nov". A date against a number still goes numeric, which is how a
-  // date arrives from a data source that carries epoch milliseconds.
+  // A date against a number still goes numeric: some sources carry dates as epoch milliseconds.
   if ([a isKindOfClass:[NSDate class]] && [b isKindOfClass:[NSDate class]]) {
     NSComparisonResult c = [(NSDate *)a compare:(NSDate *)b];
     switch (op) {
@@ -474,7 +427,6 @@ static BOOL RDLCmp(id a, RDLExprOperator op, id b) {
 
 @end
 
-// What an operation on numbers failed with, as the #Error VB would throw.
 RDLExprError *RDLNumberError(RDLNumberFailure failure) {
   return [RDLExprError errorWithMessage:RDLNumberFailureMessage(failure)];
 }
@@ -491,10 +443,7 @@ BOOL RDLIsNumberValue(id v) {
   return RDLNumericTypeOfValue(v) != RDLNumericTypeUnspecified;
 }
 
-// An operand of VB's arithmetic, as it reads one with Option Strict off: a
-// number keeps its type; True and False are -1 and 0, as Shorts; Nothing is an
-// Integer 0; text that reads as a number is a Double, and text that does not
-// is the error VB throws. A date is this kit's own: milliseconds since 1970.
+// As VB reads one with Option Strict off. A date is this kit's own: milliseconds since 1970.
 id RDLNumericOperand(id v) {
   if (RDLIsError(v))
     return v;
@@ -512,8 +461,7 @@ id RDLNumericOperand(id v) {
   return [RDLExprError errorWithMessage:[NSString stringWithFormat:@"'%@' is not a number", RDLStr(v)]];
 }
 
-// +, -, *, /, \, Mod and ^ as VB does them, which RDLNumber knows: in the wider
-// of the operands' types, and the error VB throws where it throws one.
+// In the wider of the operands' types, erring where VB throws.
 id RDLArithmetic(RDLExprOperator op, id left, id right) {
   id a = RDLNumericOperand(left), b = RDLNumericOperand(right);
   if (RDLIsError(a))
@@ -549,10 +497,7 @@ id RDLArithmetic(RDLExprOperator op, id left, id right) {
   return r ?: RDLNumberError(failure);
 }
 
-// A condition's operand, or And's, Or's and Not's when neither is a number, as
-// VB's CBool reads it: True and False as they are, Nothing False, a number True
-// unless it is zero, text "True" or "False" in any case or a number written as
-// text; anything else is the error VB throws.
+// As VB's CBool reads it.
 id RDLBooleanOperand(id v) {
   if (RDLIsError(v))
     return v;
@@ -575,8 +520,7 @@ id RDLBooleanOperand(id v) {
   return [RDLExprError errorWithMessage:[NSString stringWithFormat:@"Conversion from '%@' to type 'Boolean' is not valid.", RDLStr(v)]];
 }
 
-// Unary minus, keeping the operand's type; the smallest whole number of a
-// type has no negative in it.
+// The smallest whole number of a type has no negative in it.
 static id RDLNegate(id v) {
   id n = RDLNumericOperand(v);
   if (RDLIsError(n))
@@ -585,8 +529,7 @@ static id RDLNegate(id v) {
   return [(RDLNumber *)n negatedWithFailure:&failure] ?: RDLNumberError(failure);
 }
 
-// And, Or, Xor and Not on numbers: bit by bit, each operand a whole number --
-// a Decimal, Single or Double rounded to a Long first -- in the wider type.
+// Non-integral operands are rounded to a Long first.
 static id RDLBitwise(RDLExprOperator op, id left, id right) {
   id a = RDLNumericOperand(left);
   id b = op == RDLExprOperatorNot ? RDLInt(0) : RDLNumericOperand(right);
@@ -615,10 +558,7 @@ static id RDLBitwise(RDLExprOperator op, id left, id right) {
   return r ?: RDLNumberError(failure);
 }
 
-// A comparison. Two numbers compare as numbers -- exactly, when both are
-// whole numbers or Decimals -- and a number with anything else compares with
-// that read as a number, or is the error VB throws when it is not one. Dates,
-// text and the rest compare as they did.
+// Exact when both are whole numbers or Decimals; a number against a non-number is #Error.
 static id RDLCompare(RDLExprOperator op, id a, id b) {
   if (op == RDLExprOperatorLike) {
     BOOL valid = YES;
@@ -655,8 +595,7 @@ static id RDLCompare(RDLExprOperator op, id a, id b) {
   }
 }
 
-// One operator on its evaluated operands, as VB does it. An error in either
-// is what it comes to.
+// An error in either operand is the result.
 id RDLOperate(RDLExprOperator op, id a, id b) {
   if (RDLIsError(a))
     return a;
@@ -666,7 +605,7 @@ id RDLOperate(RDLExprOperator op, id a, id b) {
   case RDLExprOperatorConcat:
     return [RDLStr(a) stringByAppendingString:RDLStr(b)];
   case RDLExprOperatorAdd: {
-    // Text and text join, as do text and Nothing; anything else is added.
+    // Text joins with text or Nothing; anything else is added.
     BOOL aText = [a isKindOfClass:[NSString class]], bText = [b isKindOfClass:[NSString class]];
     BOOL aNothing = a == nil || a == [NSNull null], bNothing = b == nil || b == [NSNull null];
     if ((aText || bText) && (aText || aNothing) && (bText || bNothing))
@@ -707,11 +646,7 @@ id RDLOperate(RDLExprOperator op, id a, id b) {
   }
 }
 
-// An expression's tree, parsed once per thread and kept with the chunk it
-// compiles to: a textbox's value was parsed and compiled again for every cell
-// it was measured and drawn in. The tree depends on the text alone, and
-// nothing changes it once parsed but the chunk it keeps. Up to
-// kRDLKeptPerThread are kept, the least used let go past that.
+// Cached per thread with its compiled chunk, least used evicted past kRDLKeptPerThread.
 static RDLExprNode *RDLParsedOnce(NSString *expr) {
   NSMutableDictionary *thread = [[NSThread currentThread] threadDictionary];
   NSCache<NSString *, id> *kept = thread[@"RDLParsedExpressions"];

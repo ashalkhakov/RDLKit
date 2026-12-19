@@ -1,8 +1,5 @@
 #!/bin/sh
-# liberation.sh DIR -- the Liberation fonts the Ubuntu the GNUstep stack is
-# built on installs (fonts-liberation 1.07.4, SIL OFL), unpacked from that
-# same package into DIR: on macOS, so both sides of the comparison have the
-# very same files to fall back on.
+# liberation.sh DIR: unpacks Ubuntu's fonts-liberation into DIR so macOS falls back to the same files.
 set -e
 dir=$1
 version=1.07.4-11

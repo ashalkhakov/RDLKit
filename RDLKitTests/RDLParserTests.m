@@ -2,9 +2,7 @@
 #import "RDLUpgrader.h"
 #import "RDLTestSupport.h"
 
-// An RDL 2005 report: page setup on <Report>, a Table with a header, a group
-// and a footer, borders grouped by property, and a ColSpan the older schema
-// leaves the covered cells out of.
+// RDL 2005: page setup on <Report>, a Table, property-grouped borders, and a ColSpan that omits covered cells.
 static NSString *RDLLegacyTableRDL(void) {
   return @"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
          @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition\""
@@ -82,15 +80,6 @@ static NSString *RDLReportWithUnsupportedItems(void) {
 
 @implementation RDLParserTests
 
-// GNUstep asserts that the shared application exists before anything touches a
-// font -- "The shared NSApplication instance must be created before methods
-// that need the backend may be called" -- and measuring text does. Cocoa is
-// laxer and does not mind.
-//
-// Per test rather than per class: +setUp is a later addition to XCTest and
-// GNUstep's implementation does not call it, which the font assertion proved
-// by surviving one. -setUp every implementation has, and -sharedApplication
-// is idempotent.
 - (void)testParser {
   NSError *err = nil;
   RDLReport *src = RDLMiniInvoice();
@@ -111,8 +100,7 @@ static NSString *RDLReportWithUnsupportedItems(void) {
     XCTFail(@"%@", @"writer omitted details Group");
 
   RDLReport *parsed = [RDLParser reportFromXMLString:xml error:&err];
-  // Rows are not in the file: the data source is, and binding is what turns
-  // one into the other. CommandText carries the query and nothing else.
+  // Rows come from the data source by binding; CommandText carries only the query.
   [[[RDLDataBinder alloc] init] bindReport:parsed error:NULL];
   if (parsed == nil)
     XCTFail(@"%@", [NSString stringWithFormat:@"parse failed: %@", err.localizedDescription]);
@@ -157,11 +145,7 @@ static NSString *RDLReportWithUnsupportedItems(void) {
     XCTFail(@"%@", @"parser accepted a non-Report root");
 }
 
-// The 2010 and 2016 schemas put Body, Width and Page under
-// ReportSections/ReportSection, and that is what Report Builder, SSDT and
-// Power BI Report Builder write. This kit read them at the root -- the 2008
-// shape -- so a current file parsed into a report with no items, zero width
-// and a default page, without a word of complaint.
+// 2010 and 2016 put Body, Width and Page under ReportSections/ReportSection, as Report Builder writes them.
 - (void)testAReportSectionIsWhereTheLayoutIs {
   NSString *xml =
       @"<?xml version=\"1.0\"?>"
@@ -199,11 +183,7 @@ static NSString *RDLReportWithUnsupportedItems(void) {
     XCTFail(@"%@", @"the page comes from the section");
 }
 
-// Everything that is not the current grammar is the migrator's problem, so
-// that the parser reads one shape. The case that proves it is this kit's own
-// older output: it declared the 2010 namespace -- so no version-based upgrade
-// would touch it -- while carrying the 2008 root shape and a Name child no
-// schema has.
+// This kit's older output: the 2010 namespace over the 2008 root shape and a Name child no schema has.
 - (void)testAnOlderFileIsBroughtToTheCurrentShapeBeforeParsing {
   NSString *xml =
       @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2010/01/"
@@ -231,16 +211,12 @@ static NSString *RDLReportWithUnsupportedItems(void) {
     XCTFail(@"%@", @"and the width with it");
   if (fabs(r.page.leftMargin - 0.75) > 0.001)
     XCTFail(@"%@", @"and the page");
-  // The root-level band is the one the parser no longer looks for: the
-  // migrator has to have put it under Page.
   if (fabs(r.pageHeader.height - 0.6) > 0.001)
     XCTFail(@"%@", [NSString stringWithFormat:@"the page header did not move: %g",
                                               r.pageHeader.height]);
 }
 
-// The schema allows several sections; SSRS writes one. Reading the first is
-// the practical answer, but silently is not -- half a document would go
-// missing the way the whole of one used to.
+// The schema allows several sections; SSRS writes one. Reading only the first must not be silent.
 - (void)testASecondReportSectionIsAnnounced {
   NSString *(^section)(NSString *) = ^NSString *(NSString *name) {
     return [NSString stringWithFormat:
@@ -268,13 +244,10 @@ static NSString *RDLReportWithUnsupportedItems(void) {
                                               r.warnings]);
 }
 
-// What the writer produces has to be a file Report Builder accepts. It used to
-// declare the 2010 namespace and then write the 2008 shape, which fails schema
-// validation at the first child: "The element 'Report' has invalid child
-// element 'Body'".
+// Report Builder rejects the 2008 shape under the 2010 namespace.
 - (void)testTheWriterEmitsTheTwentyTenShape {
   RDLReport *source = RDLMiniInvoice();
-  // A field with a declared type, so there is a TypeName to look for at all.
+  // A field with a declared type, so there is a TypeName to look for.
   [[[[source.dataSets firstObject] fields] firstObject] setDataType:RDLFieldDataTypeString];
   NSString *xml = [RDLWriter XMLStringFromReport:source];
 
@@ -282,14 +255,11 @@ static NSString *RDLReportWithUnsupportedItems(void) {
                               @"<Width>", @"<Page>" ])
     if ([xml rangeOfString:element].location == NSNotFound)
       XCTFail(@"%@", [NSString stringWithFormat:@"the writer omitted %@", element]);
-  // Order tells the nesting apart: Body, Width and Page after the section
-  // rather than under Report.
   NSRange sections = [xml rangeOfString:@"<ReportSections>"];
   for (NSString *element in @[ @"<Body>", @"<Width>", @"<Page>" ])
     if ([xml rangeOfString:element].location < sections.location)
       XCTFail(@"%@", [NSString stringWithFormat:@"%@ is written outside the section", element]);
 
-  // Children the 2010 Report and Body types do not have.
   if ([xml rangeOfString:@"<Name>"].location != NSNotFound)
     XCTFail(@"%@", @"Report has no Name child in 2010; the kit's name goes in rd:");
   if ([xml rangeOfString:@"rd:ReportName"].location == NSNotFound)
@@ -300,12 +270,10 @@ static NSString *RDLReportWithUnsupportedItems(void) {
                                                            width.location - body.location)];
   if ([bodyText rangeOfString:@"PrintOnFirstPage"].location != NSNotFound)
     XCTFail(@"%@", @"PrintOnFirstPage/LastPage belong to a PageSection, not the body");
-  // TypeName is the designer's note about a field, and is prefixed everywhere
-  // a real file writes it.
+  // TypeName is the designer's note and is prefixed everywhere a real file writes it.
   if ([xml rangeOfString:@"<TypeName>"].location != NSNotFound)
     XCTFail(@"%@", @"Field/TypeName should be written as rd:TypeName");
 
-  // And the whole thing still comes back.
   NSError *err = nil;
   RDLReport *back = [RDLParser reportFromXMLString:xml error:&err];
   if (back == nil) {
@@ -324,8 +292,7 @@ static NSString *RDLReportWithUnsupportedItems(void) {
     XCTFail(@"%@", @"rd:TypeName should be read back by local name");
 }
 
-// A 2005 Matrix with a subtotal on each axis: one measure cell, which every
-// subtotal reused.
+// A 2005 Matrix with a subtotal on each axis: one measure cell, which every subtotal reused.
 static NSString *RDLLegacyMatrixRDL(void) {
   return @"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
          @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2005/01/reportdefinition\""
@@ -361,11 +328,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
          @"</Report>\n";
 }
 
-// A 2005 subtotal reused the matrix's measure cell; 2010 matches every leaf
-// member to a body row and column of its own, and a tablix that does not is
-// one the designer cannot edit in place and Report Builder will not open. So
-// the upgrade gives each leaf its own copy of the measure row and column, and
-// the copies' items names of their own.
+// 2010 matches every leaf member to its own body row and column, or Report Builder will not open the tablix.
 - (void)testAMatrixSubtotalGetsItsOwnRowAndColumn {
   NSError *err = nil;
   RDLReport *r = [RDLParser reportFromXMLString:RDLLegacyMatrixRDL() error:&err];
@@ -385,7 +348,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
     for (RDLTablixCell *cell in row.cells) {
       items += 1;
       [names addObject:cell.item.name ?: @""];
-      if (![[(RDLTextbox *)cell.item value] isEqualToString:@"=Sum(Fields!Amount.Value)"])
+      if (![[(RDLTextbox *)cell.item value].source isEqualToString:@"=Sum(Fields!Amount.Value)"])
         XCTFail(@"every cell should hold the measure, not %@", [(RDLTextbox *)cell.item value]);
     }
   if ([names count] != items || [names containsObject:@"CornerText"] || [names containsObject:@"RegionText"])
@@ -416,16 +379,13 @@ static NSString *RDLLegacyMatrixRDL(void) {
     return;
   }
 
-  // The Name attribute 2005 put on <Report>.
   if (![r.name isEqualToString:@"Legacy"])
     XCTFail(@"%@", [NSString stringWithFormat:@"report name → %@", r.name]);
-  // Page setup that lived directly on <Report>.
   if (fabs(r.page.pageWidth - 8.5) > 1e-6 || fabs(r.page.pageHeight - 11.0) > 1e-6 ||
       fabs(r.page.topMargin - 1.0) > 1e-6 || fabs(r.page.leftMargin - 0.5) > 1e-6)
     XCTFail(@"%@", [NSString stringWithFormat:@"page → %.2fx%.2f margins %.2f/%.2f",
                                                r.page.pageWidth, r.page.pageHeight,
                                                r.page.topMargin, r.page.leftMargin]);
-  // The upgrade is announced rather than done behind the caller's back.
   BOOL saidSo = NO;
   for (NSString *w in r.warnings)
     if ([w rangeOfString:@"upgraded"].location != NSNotFound)
@@ -445,7 +405,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
     XCTFail(@"%@", [NSString stringWithFormat:@"width → %.4f, wanted 3.5 (2in + 1.5in)", t.width]);
   if (t.height <= 0)
     XCTFail(@"%@", @"a converted table should have a height");
-  // The sole dataset, which 2005 let a table leave out.
+  // 2005 let a table leave out its sole dataset.
   if (![t.dataSetName isEqualToString:@"Only"])
     XCTFail(@"%@", [NSString stringWithFormat:@"dataSetName → %@", t.dataSetName]);
   if (![t.noRowsMessage isEqualToString:@"Nothing here"])
@@ -464,14 +424,12 @@ static NSString *RDLLegacyMatrixRDL(void) {
   if ([t.tablixBody.columns count] != 2)
     XCTFail(@"%@", [NSString stringWithFormat:@"columns → %lu",
                                                (unsigned long)[t.tablixBody.columns count]]);
-  // header, group header, detail, group footer -- in that order.
   if ([t.tablixBody.rows count] != 4) {
     XCTFail(@"%@", [NSString stringWithFormat:@"rows → %lu",
                                                (unsigned long)[t.tablixBody.rows count]]);
     return;
   }
-  // 2005 omits the cells a ColSpan covers; the reader indexes cells by column,
-  // so the placeholder has to be back or the next row's cells shift left.
+  // 2005 omits cells a ColSpan covers; without the placeholder the next cells shift left.
   RDLTablixRow *groupHeader = t.tablixBody.rows[1];
   if ([groupHeader.cells count] != 2)
     XCTFail(@"%@", [NSString stringWithFormat:@"ColSpan row has %lu cells, wanted 2",
@@ -479,8 +437,6 @@ static NSString *RDLLegacyMatrixRDL(void) {
   else if ([groupHeader.cells[0] colSpan] != 2 || [groupHeader.cells[1] item] != nil)
     XCTFail(@"%@", @"a ColSpan cell should be followed by an empty placeholder");
 
-  // Leaves of the row hierarchy must line up with the body rows, in order:
-  // static header, then the group holding [header, detail, footer].
   if ([t.rowHierarchy.members count] != 2) {
     XCTFail(@"%@", [NSString stringWithFormat:@"top-level members → %lu",
                                                (unsigned long)[t.rowHierarchy.members count]]);
@@ -501,10 +457,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
     return;
   }
 
-  // A 2005 drill-down: the Details section is hidden and names the textbox
-  // that expands it. That Visibility belongs to the member the section becomes
-  // -- losing it does not only lose the toggle, it prints rows the report says
-  // should start collapsed.
+  // Losing this Visibility prints rows the report says start collapsed.
   RDLTablixMember *detail = group.members[1];
   if (![[detail.hidden source] isEqualToString:@"true"])
     XCTFail(@"%@", [NSString stringWithFormat:@"the detail member's Hidden is %@",
@@ -512,8 +465,6 @@ static NSString *RDLLegacyMatrixRDL(void) {
   if (![detail.toggleItem isEqualToString:@"G1"])
     XCTFail(@"%@", [NSString stringWithFormat:@"ToggleItem → %@", detail.toggleItem]);
 
-  // And it survives being written back out, which is what makes the round trip
-  // non-destructive for a drill-down report.
   RDLReport *again = [RDLParser reportFromXMLString:[RDLWriter XMLStringFromReport:r] error:&err];
   RDLTablix *t2 = nil;
   for (RDLItem *it in again.body.items)
@@ -525,12 +476,10 @@ static NSString *RDLLegacyMatrixRDL(void) {
   if (![detail2.toggleItem isEqualToString:@"G1"] ||
       ![[detail2.hidden source] isEqualToString:@"true"])
     XCTFail(@"%@", @"the drill-down did not survive the round trip");
-  // A grouped table: the city group, with the drill-down inside it.
   RDLTablixMember *city = [t.rowHierarchy.members lastObject];
   if (![[city.groupExpressions.firstObject source] isEqualToString:@"=Fields!City.Value"])
     XCTFail(@"%@", [NSString stringWithFormat:@"row group → %@", [city.groupExpressions.firstObject source]]);
 
-  // And it has to actually lay out, which is the whole point.
   RDLDataSet *ds = r.dataSets.firstObject;
   ds.rows = @[ @{@"City" : @"Rye", @"Pop" : @4500}, @{@"City" : @"Hove", @"Pop" : @9100} ];
   NSUInteger laidOut = 0;
@@ -539,13 +488,12 @@ static NSString *RDLLegacyMatrixRDL(void) {
   if (laidOut == 0)
     XCTFail(@"%@", @"an upgraded report should lay out onto something");
 
-  // A 2010 document is already current and must come through untouched.
   RDLReport *modern = [RDLReport emptyReportNamed:@"Modern"];
   RDLTextbox *tb = [[RDLTextbox alloc] init];
   tb.name = @"T";
   tb.width = 2;
   tb.height = 0.3;
-  tb.value = @"hello";
+  tb.value = RDLV(@"hello");
   [modern.body.items addObject:tb];
   NSString *modernXML = [RDLWriter XMLStringFromReport:modern];
   RDLReport *back = [RDLParser reportFromXMLString:modernXML error:&err];
@@ -556,11 +504,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
     XCTFail(@"%@", @"a current document should round trip untouched");
 }
 
-// The upgrade runs for every document older than 2010, and 2008 is one of
-// those -- but a 2008 chart is already in the shape the rewrite produces. It
-// looked for series one level too shallow (the 2005 ChartData/ChartSeries
-// path), found none, and then detached the real ChartData and put its own
-// empty collection there. Every 2008 chart drew an empty plot.
+// A 2008 chart is already in the shape the 2005 rewrite produces, and must be left alone.
 - (void)testATwentyEightChartKeepsItsSeries {
   NSString *xml =
       @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2008/01/"
@@ -605,9 +549,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
     XCTFail(@"%@", @"and its category grouping should still be there");
 }
 
-// 2005 allowed <Action> directly on an item; 2008 moved it under
-// <ActionInfo><Actions>, which is the only place the parser looks. An
-// unlifted 2005 link is a link that quietly does not exist.
+// 2005 allowed <Action> directly on an item; the parser only looks under <ActionInfo><Actions>.
 - (void)testATwentyFiveActionIsLifted {
   NSString *xml =
       @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2005/01/"
@@ -630,9 +572,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
                                               [box.hyperlink source]]);
 }
 
-// A List sorts as a whole, and its <Sorting> sits beside the grouping rather
-// than inside it, so the group upgrade never saw it: a sorted 2005 list came
-// back unsorted.
+// A List's <Sorting> sits beside its grouping, so the group upgrade never saw it.
 - (void)testATwentyFiveListKeepsItsSort {
   NSString *xml =
       @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2005/01/"
@@ -673,10 +613,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
     XCTFail(@"%@", @"and its direction");
 }
 
-// What a report that says nothing gets. These are MS-RDL's defaults, and the
-// kit's used to be its own: Georgia at #1a1916, left-aligned, 4pt of side
-// padding, textboxes that grow, page sections on every page. A file rendered
-// one way under SSRS and another here, and nobody could see why from the file.
+// MS-RDL's defaults, so a file renders as it does under SSRS.
 - (void)testAnUnstyledReportGetsTheSpecsDefaults {
   NSString *xml =
       @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2010/01/"
@@ -712,10 +649,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
     if (![[padding stringValue] isEqualToString:@"0pt"])
       XCTFail(@"%@", [NSString stringWithFormat:@"padding defaults to 0pt, not %@",
                                                 [padding stringValue]]);
-  // Each side on its own: a file that states one padding keeps the default on
-  // the other three. Assigning every side from the parse overwrote the ones
-  // the file did not mention with nothing, and an item with a stated left
-  // padding lost its top and bottom.
+  // A file that states one padding keeps the default on the other three.
   RDLReport *partly = [RDLParser reportFromXMLString:
       @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2010/01/"
       @"reportdefinition\"><ReportSections><ReportSection><Body><Height>1in</Height>"
@@ -736,8 +670,6 @@ static NSString *RDLLegacyMatrixRDL(void) {
   RDLImage *image = (RDLImage *)r.body.items[1];
   if (image.sizing != RDLImageSizingUnspecified && image.sizing != RDLImageSizingAutoSize)
     XCTFail(@"%@", @"an image that says nothing is AutoSize");
-  // No page sections in the file means none on the paper: half an inch of
-  // blank header used to be invented for every report.
   if (r.pageHeader.height > 0 || r.pageFooter.height > 0)
     XCTFail(@"%@", [NSString stringWithFormat:@"phantom bands: header %g, footer %g",
                                               r.pageHeader.height, r.pageFooter.height]);
@@ -745,15 +677,9 @@ static NSString *RDLLegacyMatrixRDL(void) {
     XCTFail(@"%@", @"and a page section prints on neither end unless it says so");
 }
 
-// The other half of the same problem: what a round trip must not add. A report
-// that named no font came back naming one, and rendered in that font ever
-// after.
 - (void)testWritingDoesNotMaterialiseDefaults {
   RDLReport *r = [RDLReport emptyReportNamed:@"Bare"];
-  // +emptyReportNamed: is the designer's template for a new report, and it
-  // does have opinions -- a running head on every page, for one. They are
-  // written into the file, which is right; this test is about the ones nobody
-  // asked for, so the template's are cleared first.
+  // The template's opinions are cleared first: this is about the ones nobody asked for.
   for (RDLBand *band in @[ r.pageHeader, r.pageFooter ]) {
     band.printOnFirstPage = NO;
     band.printOnLastPage = NO;
@@ -761,7 +687,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
   }
   RDLTextbox *box = [[RDLTextbox alloc] init];
   box.name = @"Plain";
-  box.value = @"Hello";
+  box.value = RDLV(@"Hello");
   box.width = 2;
   box.height = 0.25;
   [r.body.items addObject:box];
@@ -775,7 +701,6 @@ static NSString *RDLLegacyMatrixRDL(void) {
       XCTFail(@"%@", [NSString stringWithFormat:@"%@ was written into a report that never "
                                                 @"mentioned it", invented]);
 
-  // And what the file does say still survives.
   box.style.fontFamily = @"Helvetica";
   box.canGrow = YES;
   xml = [RDLWriter XMLStringFromReport:r];
@@ -789,9 +714,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
     XCTFail(@"%@", @"and both should come back");
 }
 
-// General is the default alignment, and it is not Left: a number goes right.
-// The value decides, which is why it is settled while the value still has a
-// type rather than by reading the formatted string.
+// Settled while the value still has a type, not from the formatted string.
 - (void)testGeneralAlignmentFollowsTheValue {
   RDLReport *r = RDLMiniInvoice();
   NSArray *pages = [RDLGenerator pagesForReport:r parameters:@{ @"InvoiceNo" : @"B-2" }];
@@ -816,8 +739,6 @@ static NSString *RDLLegacyMatrixRDL(void) {
     XCTFail(@"%@", @"the layout should have produced both a number and a word to align");
 }
 
-// PageBreak/Disabled is an expression, on a region and on a group, and it
-// survives a round trip.
 - (void)testAPageBreakCanBeDisabled {
   NSString *xml =
       @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2016/01/"
@@ -847,11 +768,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
     XCTFail(@"%@", [NSString stringWithFormat:@"written back: %@", [back.pageBreakDisabled source]]);
 }
 
-// PageName belongs to the data region or the group, and Report/InitialPageName
-// names the pages before either has spoken. This kit read PageName only inside
-// PageBreak -- a place no schema allows -- so a spec file's page names were
-// invisible and the kit's own files were invalid. A body item with one used to
-// throw -[RDLValue length] outright.
+// PageName belongs to the data region or group; Report/InitialPageName names the pages before either.
 - (void)testPageNamesAreReadWhereTheSpecPutsThem {
   NSString *xml =
       @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2010/01/"
@@ -900,7 +817,6 @@ static NSString *RDLLegacyMatrixRDL(void) {
   if (![[member.pageName source] isEqualToString:@"Group Pages"])
     XCTFail(@"%@", @"a Group's PageName");
 
-  // And written back where they were read, never inside PageBreak.
   NSString *out = [RDLWriter XMLStringFromReport:r];
   if ([out rangeOfString:@"<InitialPageName>Cover</InitialPageName>"].location == NSNotFound)
     XCTFail(@"%@", @"InitialPageName should be written");
@@ -922,8 +838,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
     XCTFail(@"%@", @"and they should come back");
 }
 
-// The old placement, in files this kit wrote: the migrator lifts it to the
-// item that owns the break, so the reader never has to know about it.
+// Files this kit wrote: the migrator lifts it to the item that owns the break.
 - (void)testAPageNameInsideAPageBreakIsMigrated {
   NSString *xml =
       @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2010/01/"
@@ -942,17 +857,12 @@ static NSString *RDLLegacyMatrixRDL(void) {
   if (![[panel.pageName source] isEqualToString:@"Old Placement"])
     XCTFail(@"%@", [NSString stringWithFormat:@"the migrator should lift it: %@",
                                               [panel.pageName source]]);
-  // It used to reach the layout as an unevaluated RDLValue and throw
-  // -[RDLValue length] while collecting page marks.
   NSArray *pages = [RDLGenerator pagesForReport:r parameters:@{}];
   if ([pages count] == 0)
     XCTFail(@"%@", @"a body item with a page name should still lay out");
 }
 
-// GaugePanel, Map and CustomReportItem used to stop the whole file from
-// opening: one gauge on a dashboard and nothing else on it could be seen
-// either. They open now, keep their place, say they are not supported -- and
-// are written back exactly as they came, so saving does not delete them.
+// Unsupported items open as placeholders and are written back exactly, so saving does not delete them.
 - (void)testUnsupportedItemsOpenAndSurviveASave {
   NSError *err = nil;
   RDLReport *r = [RDLParser reportFromXMLString:RDLReportWithUnsupportedItems() error:&err];
@@ -978,7 +888,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
     XCTFail(@"%@", @"and keep its place on the page");
   if (![code.customType isEqualToString:@"QrCode"])
     XCTFail(@"%@", @"a custom item says which extension it needs");
-  if (![[(RDLTextbox *)code.altItem value] isEqualToString:@"QR goes here"])
+  if (![[(RDLTextbox *)code.altItem value].source isEqualToString:@"QR goes here"])
     XCTFail(@"%@", @"and its AltReportItem is read");
   for (NSString *name in @[ @"'Speed'", @"'World'", @"'Code'" ]) {
     BOOL said = NO;
@@ -989,8 +899,6 @@ static NSString *RDLLegacyMatrixRDL(void) {
       XCTFail(@"%@", [NSString stringWithFormat:@"no warning names %@: %@", name, r.warnings]);
   }
 
-  // Saved: what this kit could not describe comes back intact, and a
-  // placeholder that was moved stays moved.
   gauge.left = 1.5;
   NSString *xml = [RDLWriter XMLStringFromReport:r];
   for (NSString *kept in @[ @"<RadialGauge", @"<MapCoordinateSystem>Planar", @"<CustomProperties>",
@@ -1018,10 +926,8 @@ static NSString *RDLLegacyMatrixRDL(void) {
   RDLValue *ex = [RDLValue valueWithSource:@"=IIf( 1 > 0 , \"a\" , \"b\" )"];
   if (![ex isExpression])
     XCTFail(@"%@", @"a leading = should make an expression");
-  // The lossless AST: an expression's own spacing survives being parsed.
   if (![[ex source] isEqualToString:@"=IIf( 1 > 0 , \"a\" , \"b\" )"])
     XCTFail(@"%@", [NSString stringWithFormat:@"expression source → %@", [ex source]]);
-  // A literal that merely starts with a letter is never evaluated.
   if (![[[RDLValue literal:@"=notreally"] source] isEqualToString:@"=notreally"])
     XCTFail(@"%@", @"an explicit literal should stay a literal whatever it reads like");
 
@@ -1030,7 +936,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
   tb.name = @"T";
   tb.width = 2;
   tb.height = 0.3;
-  tb.value = @"x";
+  tb.value = RDLV(@"x");
   tb.hidden = [RDLValue valueWithSource:@"=Fields!Gone.Value"];
   tb.hyperlink = [RDLValue valueWithSource:@"https://example.com"];
   [r.body.items addObject:tb];
@@ -1084,16 +990,13 @@ static NSString *RDLLegacyMatrixRDL(void) {
       bcalc = fl;
   if (bcalc == nil || ![bcalc.value isExpression])
     XCTFail(@"%@", @"calculated field should come back as an expression");
-  // Which kind a field is, asked of the field rather than of its value: the
-  // designer says "Query" or "Calculated" from this, so it has to survive the
-  // file as surely as the expression does.
+  // The designer shows "Query" or "Calculated" from this.
   if (![bcalc isCalculated])
     XCTFail(@"%@", @"a field with an expression is a calculated field");
   if ([[bds.fields firstObject] isCalculated])
     XCTFail(@"%@", @"a field read from a column is not a calculated one");
 
-  // A calculated field is resolved by evaluating the RDLValue it now holds,
-  // so check it actually computes rather than only surviving the round trip.
+  // Check it computes, not only that it survives the round trip.
   RDLEvalScope *scope = [[RDLEvalScope alloc] init];
   scope.report = back;
   scope.dataSet = bds;
@@ -1122,38 +1025,32 @@ static NSString *RDLLegacyMatrixRDL(void) {
     tb.name = @"T";
     tb.width = 2;
     tb.height = 0.3;
-    tb.value = v;
+    tb.value = RDLV(v);
     [r.body.items addObject:tb];
     NSError *err = nil;
     RDLReport *back = [RDLParser reportFromXMLString:[RDLWriter XMLStringFromReport:r] error:&err];
     RDLTextbox *tb2 = (RDLTextbox *)back.body.items.firstObject;
-    if (![tb2.value isEqualToString:v])
+    if (![tb2.value.source isEqualToString:v])
       XCTFail(@"%@", [NSString stringWithFormat:@"whitespace lost: '%@' came back as '%@'",
                                                  v, tb2.value]);
   }
 
-  // A value that is *only* whitespace used to be lost: NSXML's reader hides a
-  // text node with nothing but spaces in it, reporting the element empty. It
-  // survives now because the parser recovers such text from -XMLString (see
-  // RDLElementText in RDLParser.m), and because a textbox value round-trips
-  // through a TextRun rather than a bare element. Pinned, since the recovery is
-  // subtle enough to be refactored away by accident.
+  // NSXML hides whitespace-only text nodes; the parser recovers them from -XMLString (RDLElementText).
   RDLReport *r = [RDLReport emptyReportNamed:@"WS"];
   RDLTextbox *tb = [[RDLTextbox alloc] init];
   tb.name = @"T";
   tb.width = 2;
   tb.height = 0.3;
-  tb.value = @"   ";
+  tb.value = RDLV(@"   ");
   [r.body.items addObject:tb];
   NSError *err = nil;
   RDLReport *back = [RDLParser reportFromXMLString:[RDLWriter XMLStringFromReport:r] error:&err];
   RDLTextbox *tb2 = (RDLTextbox *)back.body.items.firstObject;
-  if (![tb2.value isEqualToString:@"   "])
+  if (![tb2.value.source isEqualToString:@"   "])
     XCTFail(@"%@", [NSString stringWithFormat:
                                   @"whitespace-only value lost: came back as '%@'", tb2.value]);
 
-  // The case that made this worth fixing: a single space between two
-  // differently styled runs, which is how "Foo Baz" is stored.
+  // A single space between two differently styled runs, as "Foo Baz" is stored.
   RDLReport *r2 = [RDLReport emptyReportNamed:@"WS2"];
   RDLTextbox *sp = [[RDLTextbox alloc] init];
   sp.name = @"S";
@@ -1163,30 +1060,26 @@ static NSString *RDLLegacyMatrixRDL(void) {
   NSArray *texts = @[ @"Foo", @" ", @"Baz" ];
   for (NSString *t in texts) {
     RDLTextRun *run = [[RDLTextRun alloc] init];
-    run.value = t;
+    run.value = RDLV(t);
     [para.runs addObject:run];
   }
   sp.paragraphs = [NSMutableArray arrayWithObject:para];
   [r2.body.items addObject:sp];
   RDLReport *back2 = [RDLParser reportFromXMLString:[RDLWriter XMLStringFromReport:r2] error:&err];
   RDLTextbox *sp2 = (RDLTextbox *)back2.body.items.firstObject;
-  // Unstyled runs are not kept as runs -- the parser collapses a paragraph that
-  // needs no formatting back into a plain value -- so check whichever form
-  // came back.
+  // The parser collapses an unformatted paragraph back into a plain value, so either form may come back.
   NSMutableString *joined = [NSMutableString string];
   for (RDLTextRun *run in [[sp2.paragraphs firstObject] runs])
-    [joined appendString:run.value ?: @""];
+    [joined appendString:run.value.source ?: @""];
   if ([joined length] == 0)
-    [joined appendString:sp2.value ?: @""];
+    [joined appendString:sp2.value.source ?: @""];
   if (![joined isEqualToString:@"Foo Baz"])
     XCTFail(@"%@", [NSString stringWithFormat:
                                   @"space between styled runs lost: '%@'", joined]);
 }
 
 - (void)testStyleExpression {
-  // A body-level textbox has no row in scope, so the condition is written
-  // without Fields!; what is under test is that the expression resolves at
-  // all and lands in the enum, not the expression language itself.
+  // A body-level textbox has no row in scope, so the condition has no Fields!.
   NSString *align = @"=IIf(1 > 0, \"Right\", \"Left\")";
   NSString *weight = @"=IIf(1 > 0, \"Bold\", \"Normal\")";
   NSString *bg = @"=IIf(1 > 0, \"#00ff00\", \"#0000ff\")";
@@ -1218,7 +1111,6 @@ static NSString *RDLLegacyMatrixRDL(void) {
     return;
   }
 
-  // The expression goes to the holder; the constant is left unset.
   if (tb.style.expressions.textAlign == nil)
     XCTFail(@"%@", @"TextAlign expression not captured");
   else if (![[tb.style.expressions.textAlign source] isEqualToString:align])
@@ -1233,7 +1125,6 @@ static NSString *RDLLegacyMatrixRDL(void) {
   if (tb.style.border.expressions.width == nil)
     XCTFail(@"%@", @"Border Width expression not captured");
 
-  // It resolves per row at layout time, into the enum.
   NSArray *pages = [RDLGenerator pagesForReport:r parameters:@{}];
   RDLLaidOutItem *laid = nil;
   for (RDLLaidOutPage *pg in pages)
@@ -1265,9 +1156,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
                                                  [laid.style.border.width stringValue]]);
   }
 
-  // The writer emits the user's own text, so a save/load cycle returns exactly
-  // the expressions that went in. (Comparing the parsed forms rather than
-  // searching the XML, which is escaped.)
+  // Compares the parsed forms, since the XML is escaped.
   NSString *back = [RDLWriter XMLStringFromReport:r];
   RDLReport *again = [RDLParser reportFromXMLString:back error:&err];
   RDLTextbox *tb2 = (RDLTextbox *)again.body.items.firstObject;
@@ -1296,16 +1185,15 @@ static NSString *RDLLegacyMatrixRDL(void) {
   RDLReport *r = [RDLReport emptyReportNamed:@"Whole"];
   RDLTextbox *tb = [[RDLTextbox alloc] init];
   tb.name = @"Greeting";
-  tb.value = @"Dear reader,";
+  tb.value = RDLV(@"Dear reader,");
   tb.width = 4;
   tb.height = 0.3;
   tb.style.fontFamily = @"Georgia";
   tb.style.fontSize = [RDLLength points:12];
 
-  // One paragraph, one run, and the run is bold where the textbox is not.
   RDLParagraph *para = [[RDLParagraph alloc] init];
   RDLTextRun *run = [[RDLTextRun alloc] init];
-  run.value = @"Dear reader,";
+  run.value = RDLV(@"Dear reader,");
   run.style = [[RDLStyle alloc] init];
   run.style.fontWeight = RDLFontWeightBold;
   [para.runs addObject:run];
@@ -1328,13 +1216,11 @@ static NSString *RDLLegacyMatrixRDL(void) {
   if (backRun.style.fontWeight != RDLFontWeightBold)
     XCTFail(@"%@", @"the run's own weight should come back");
 
-  // The other half of the rule still has to hold: a plain textbox must not
-  // grow Paragraphs just by being written and read, even though the writer
-  // copies the textbox style onto the run it emits.
+  // The writer copies the textbox style onto the run, but a plain textbox must not grow Paragraphs.
   RDLReport *plainReport = [RDLReport emptyReportNamed:@"Plain"];
   RDLTextbox *plain = [[RDLTextbox alloc] init];
   plain.name = @"Plain";
-  plain.value = @"Nothing special";
+  plain.value = RDLV(@"Nothing special");
   plain.width = 4;
   plain.height = 0.3;
   plain.style.fontFamily = @"Georgia";
@@ -1345,7 +1231,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
   RDLTextbox *pb = (RDLTextbox *)plainBack.body.items.firstObject;
   if ([pb.paragraphs count] != 0)
     XCTFail(@"%@", @"plain text should stay plain rather than grow Paragraphs");
-  if (![pb.value isEqualToString:@"Nothing special"])
+  if (![pb.value.source isEqualToString:@"Nothing special"])
     XCTFail(@"%@", [NSString stringWithFormat:@"plain value → %@", pb.value]);
 }
 
@@ -1358,13 +1244,12 @@ static NSString *RDLLegacyMatrixRDL(void) {
   if (fabs([plain pointSize] - 12.0) > 0.01)
     XCTFail(@"%@", [NSString stringWithFormat:@"font size %g", (double)[plain pointSize]]);
 
-  // The canvas passes its zoom as the scale; nothing else should have to.
+  // The canvas passes its zoom as the scale.
   NSFont *zoomed = [RDLTextAttributes fontForStyle:base scale:2.0];
   if (fabs([zoomed pointSize] - 24.0) > 0.01)
     XCTFail(@"%@", @"scale should multiply the point size");
 
-  // The three old copies disagreed here: only the canvas recognised weights
-  // other than exactly "Bold".
+  // Weights other than exactly "Bold".
   NSFontManager *fm = [NSFontManager sharedFontManager];
   for (NSString *weight in @[ @"Bold", @"bold", @"SemiBold", @"Heavy", @"ExtraBold" ]) {
     RDLStyle *s = [RDLStyle defaultStyle];
@@ -1383,8 +1268,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
   if (([fm traitsOfFont:[RDLTextAttributes fontForStyle:ital scale:1.0]] & NSItalicFontMask) == 0)
     XCTFail(@"%@", @"italic should render italic regardless of case");
 
-  // A missing family must fall back rather than yield a nil font, which would
-  // make an attributed string draw nothing.
+  // A nil font would make an attributed string draw nothing.
   RDLStyle *missing = [RDLStyle defaultStyle];
   missing.fontFamily = @"NoSuchFontFamilyReally";
   if ([RDLTextAttributes fontForStyle:missing scale:1.0] == nil)
@@ -1395,7 +1279,6 @@ static NSString *RDLLegacyMatrixRDL(void) {
   NSParagraphStyle *ps = attrs[NSParagraphStyleAttributeName];
   if (ps.alignment != NSRightTextAlignment)
     XCTFail(@"%@", @"style alignment should reach the paragraph style");
-  // A paragraph's sparse alignment overrides the textbox's.
   attrs = [RDLTextAttributes attributesForStyle:base paragraphAlign:RDLTextAlignCenter scale:1.0];
   ps = attrs[NSParagraphStyleAttributeName];
   if (ps.alignment != NSCenterTextAlignment)
@@ -1410,20 +1293,19 @@ static NSString *RDLLegacyMatrixRDL(void) {
   if ([attrs[NSStrikethroughStyleAttributeName] integerValue] == 0)
     XCTFail(@"%@", @"LineThrough should set the strikethrough attribute");
 
-  // Runs merge over the base style, and the newline joining two paragraphs
-  // keeps the *preceding* paragraph's alignment.
+  // The newline joining two paragraphs keeps the preceding paragraph's alignment.
   RDLStyle *itemStyle = [RDLStyle defaultStyle];
   itemStyle.textAlign = RDLTextAlignLeft;
-  RDLParagraph *p1 = [[RDLParagraph alloc] init];
+  RDLLaidOutParagraph *p1 = [[RDLLaidOutParagraph alloc] init];
   RDLStyle *pa1 = [[RDLStyle alloc] init];
   pa1.textAlign = RDLTextAlignRight;
   p1.style = pa1;
-  RDLTextRun *run1 = [[RDLTextRun alloc] init];
-  run1.value = @"one";
+  RDLLaidOutRun *run1 = [[RDLLaidOutRun alloc] init];
+  run1.text = @"one";
   [p1.runs addObject:run1];
-  RDLParagraph *p2 = [[RDLParagraph alloc] init];
-  RDLTextRun *run2 = [[RDLTextRun alloc] init];
-  run2.value = @"two";
+  RDLLaidOutParagraph *p2 = [[RDLLaidOutParagraph alloc] init];
+  RDLLaidOutRun *run2 = [[RDLLaidOutRun alloc] init];
+  run2.text = @"two";
   RDLStyle *boldRun = [[RDLStyle alloc] init];
   boldRun.fontWeight = RDLFontWeightBold;
   run2.style = boldRun;
@@ -1448,8 +1330,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
 - (void)testFieldName {
   RDLDataSet *ds = [[RDLDataSet alloc] init];
 
-  // Declaring by name is the convenience, and it is a method rather than a
-  // property assignment, so that `fields` means one thing.
+  // A method rather than a property assignment, so that `fields` means one thing.
   [ds setFieldNames:@[ @"Alpha", @"Beta" ]];
   if (![[[ds fieldNames] componentsJoinedByString:@","] isEqualToString:@"Alpha,Beta"])
     XCTFail(@"%@", [NSString stringWithFormat:@"names read back wrong: %@", [ds fieldNames]]);
@@ -1460,7 +1341,6 @@ static NSString *RDLLegacyMatrixRDL(void) {
   if ([[ds.fields firstObject] dataType] != RDLFieldDataTypeUnknown)
     XCTFail(@"%@", @"a field declared by name alone has no type yet");
 
-  // Assigning real fields keeps everything they carry.
   RDLField *field = [[RDLField alloc] init];
   field.name = @"Gamma";
   field.dataType = RDLFieldDataTypeString;
@@ -1470,7 +1350,6 @@ static NSString *RDLLegacyMatrixRDL(void) {
   if ([[ds.fields firstObject] dataType] != RDLFieldDataTypeString)
     XCTFail(@"%@", @"assigning fields must not lose their types");
 
-  // Declaring by name replaces what was there rather than adding to it.
   [ds setFieldNames:@[ @"Delta" ]];
   if ([ds.fields count] != 1 || ![[[ds fieldNames] firstObject] isEqualToString:@"Delta"])
     XCTFail(@"%@", [NSString stringWithFormat:@"-setFieldNames: replaces: %@", [ds fieldNames]]);
@@ -1480,14 +1359,12 @@ static NSString *RDLLegacyMatrixRDL(void) {
     XCTFail(@"%@", @"a dataset with no fields has no names");
 }
 
-// Language is written and read at both levels, and a code that is not a
-// culture is reported rather than quietly formatting as English.
 - (void)testLanguageRoundTripsAndIsChecked {
   RDLReport *r = [RDLReport emptyReportNamed:@"Localized"];
   r.language = [RDLValue valueWithSource:@"=User!Language"];
   RDLTextbox *tb = [[RDLTextbox alloc] init];
   tb.name = @"Amount";
-  tb.value = @"=1234.5";
+  tb.value = RDLV(@"=1234.5");
   tb.style.format = @"C";
   tb.style.language = @"de-DE";
   tb.width = 2;
@@ -1502,8 +1379,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
   if (![btb.style.language isEqualToString:@"de-DE"])
     XCTFail(@"%@", [NSString stringWithFormat:@"text box Language → %@", btb.style.language]);
 
-  // A typo in a culture code is a real defect: it formats as if no Language
-  // were set, and nothing else would ever mention it.
+  // A bad culture code formats as if no Language were set, and nothing else would mention it.
   RDLReport *typo = [RDLReport emptyReportNamed:@"Typo"];
   typo.language = [RDLValue literal:@"en-UK"];
   BOOL warned = NO;
@@ -1514,10 +1390,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
     XCTFail(@"%@", @"an invented culture code should be reported");
 }
 
-// The unit a report is authored in. Every RDL measurement carries its own
-// unit, so this changes no geometry -- what it decides is how the file reads
-// and what the designer shows, and a document that arrives in centimetres has
-// to leave in centimetres rather than being quietly converted.
+// Measurements carry their own unit; the report's unit only decides how the file reads and what the designer shows.
 - (void)testAReportKeepsTheUnitItWasWrittenIn {
   NSString *metric =
       @"<?xml version=\"1.0\" encoding=\"utf-8\"?>"
@@ -1536,9 +1409,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
   }
   if (r.unit != RDLReportUnitCentimeter)
     XCTFail(@"%@", @"rd:ReportUnitType said Cm");
-  // Read as inches, which is what the kit measures in: 17.78cm is 7in, 50.8mm
-  // is 2in. Millimetres are a measurement unit even though the document unit
-  // is centimetres, and both had to come through.
+  // 17.78cm is 7in, 50.8mm is 2in.
   if (fabs(r.width - 7.0) > 0.001 || fabs(r.body.height - 1.0) > 0.001)
     XCTFail(@"%@", [NSString stringWithFormat:@"width %.4f, body %.4f", r.width, r.body.height]);
   RDLItem *tb = [r.body.items firstObject];
@@ -1556,8 +1427,6 @@ static NSString *RDLLegacyMatrixRDL(void) {
       fabs([[back.body.items firstObject] width] - 2.0) > 0.001)
     XCTFail(@"%@", @"a metric round trip changed the report");
 
-  // And the default is unchanged: a report that says nothing is in inches, and
-  // is written in them.
   RDLReport *plain = [RDLReport emptyReportNamed:@"Plain"];
   NSString *plainXML = [RDLWriter XMLStringFromReport:plain];
   if ([plainXML rangeOfString:@"<rd:ReportUnitType>Inch</rd:ReportUnitType>"].location == NSNotFound ||
@@ -1565,17 +1434,12 @@ static NSString *RDLLegacyMatrixRDL(void) {
     XCTFail(@"%@", @"a report with no unit is in inches");
 }
 
-// Reading and writing are objects with their own state, not class methods over
-// shared globals. Two of each, used at the same time, must not see each
-// other's -- which is the property the parser used to buy with a lock around
-// its globals, and the writer with a save-and-restore of one.
+// Parsers and writers hold their own state; two used at once must not see each other's.
 - (void)testParsersAndWritersDoNotShareState {
   RDLReport *r = [RDLReport emptyReportNamed:@"Shared"];
   r.width = 7.0;
   r.unit = RDLReportUnitCentimeter;
 
-  // Two writers, one report, different units -- and the report's own unit is
-  // not what either of them was told to use.
   RDLWriter *metric = [[RDLWriter alloc] initWithUnit:RDLReportUnitCentimeter];
   RDLWriter *imperial = [[RDLWriter alloc] initWithUnit:RDLReportUnitInch];
   NSString *inCm = [metric XMLStringFromReport:r];
@@ -1584,14 +1448,11 @@ static NSString *RDLLegacyMatrixRDL(void) {
     XCTFail(@"%@", @"the metric writer should have written centimetres");
   if ([inIn rangeOfString:@"7.00000in</Width>"].location == NSNotFound)
     XCTFail(@"%@", @"the imperial writer should have written inches");
-  // Writing through one did not change the other, and neither changed the
-  // report: it is still authored in centimetres.
   if (metric.unit != RDLReportUnitCentimeter || imperial.unit != RDLReportUnitInch ||
       r.unit != RDLReportUnitCentimeter)
     XCTFail(@"%@", @"a write changed something it does not own");
 
-  // Parsers: each collects its own notes. This document has a value outside
-  // the vocabulary, which is a warning rather than a failure.
+  // A value outside the vocabulary: a warning, not a failure.
   NSString *odd =
       @"<?xml version=\"1.0\" encoding=\"utf-8\"?>"
       @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2010/01/reportdefinition\">"
@@ -1614,12 +1475,10 @@ static NSString *RDLLegacyMatrixRDL(void) {
                                               (unsigned long)[odds.warnings count]]);
   if ([plains.warnings count] != 0)
     XCTFail(@"%@", @"the plain report picked up another parse's warning");
-  // The same parser used again starts clean rather than accumulating.
   RDLReport *againPlain = [one reportFromXMLString:plain error:NULL];
   if ([againPlain.warnings count] != 0)
     XCTFail(@"%@", @"a second parse inherited the first one's warnings");
 
-  // And all of it at once, which is what the lock used to be for.
   dispatch_apply(16, dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^(size_t i) {
     BOOL wantsWarning = (i % 2) == 0;
     RDLReport *got = [RDLParser reportFromXMLString:wantsWarning ? odd : plain error:NULL];
@@ -1632,11 +1491,7 @@ static NSString *RDLLegacyMatrixRDL(void) {
 }
 
 
-// The data belongs to the data source, and the dataset holds the query into
-// it. MS-RDL is explicit that CommandText is "the query to execute to obtain
-// data for a DataSet", and this kit used to write a dataset's rows there when
-// it had no query -- which round-tripped, and was data in the place a query
-// goes. Nothing does that now.
+// MS-RDL: CommandText is "the query to execute to obtain data for a DataSet", not the rows.
 - (void)testRowsAreNeverWrittenIntoTheDataset {
   RDLReport *r = [RDLReport emptyReportNamed:@"Rows"];
   RDLDataSet *ds = [[RDLDataSet alloc] init];
@@ -1657,8 +1512,6 @@ static NSString *RDLLegacyMatrixRDL(void) {
   if ([[back.dataSets firstObject] rows] != nil && [[[back.dataSets firstObject] rows] count])
     XCTFail(@"%@", @"a dataset read from a file has no rows until something binds it");
 
-  // And the checker says what is wrong with that report: a dataset with no
-  // source has nowhere to read from, wherever it is opened.
   BOOL said = NO;
   for (RDLDiagnostic *d in [RDLChecker checkReport:back])
     if ([d.rule isEqualToString:@"no-data-source"])
@@ -1680,18 +1533,15 @@ static NSString *RDLReportIn(NSString *year, NSString *body) {
                                     year, body];
 }
 
-// A report is upgraded one schema at a time from the grammar it is really in:
-// what it declares, or older where it holds what only an older grammar has.
+// Upgraded one schema at a time from the grammar it is really in, which may be older than declared.
 - (void)testReportsAreMigratedFromTheGrammarTheyAreIn {
   NSDictionary<NSString *, NSNumber *> *grammars = @{
     RDLReportIn(@"2016", @"<ReportSections><ReportSection><Body/></ReportSection></ReportSections>") :
         @(RDLSchemaVersion2016),
     // This kit's older output: the 2010 namespace over a report with no sections.
     RDLReportIn(@"2010", @"<Body/><Width>6in</Width>") : @(RDLSchemaVersion2008),
-    // A 2005 List under a later namespace.
     RDLReportIn(@"2008", @"<Body><ReportItems><List Name=\"L\"/></ReportItems></Body>") :
         @(RDLSchemaVersion2005),
-    // 2003's margins under 2005's namespace.
     RDLReportIn(@"2005", @"<MarginTop>1in</MarginTop><Body/>") : @(RDLSchemaVersion2003),
     @"<Report><Body/></Report>" : @(RDLSchemaVersion2005),
   };
@@ -1701,8 +1551,6 @@ static NSString *RDLReportIn(NSString *year, NSString *body) {
       XCTFail(@"%@ should be read as %@, is read as %ld", xml, grammars[xml], (long)grammar);
   }
 
-  // From 2003 to the end: the margins renamed, moved under the page, and the
-  // page put in a section with the body.
   NSXMLDocument *old = RDLDocumentOf(RDLReportIn(@"2003", @"<MarginTop>1in</MarginTop><PageWidth>8.5in</PageWidth>"
                                                           @"<Body><Height>2in</Height></Body><Width>6in</Width>"));
   RDLSchemaVersion declared = [RDLUpgrader upgradeDocument:old];
@@ -1713,7 +1561,6 @@ static NSString *RDLReportIn(NSString *year, NSString *body) {
   NSArray *bodies = [old nodesForXPath:@"//*[local-name()='ReportSection']/*[local-name()='Body']" error:NULL];
   if (declared != RDLSchemaVersion2003 || [margins count] != 1 || [bodies count] != 1)
     XCTFail(@"a 2003 report should come up to sections with its margin on the page:\n%@", [old XMLString]);
-  // And a document already in the current grammar is left as it was.
   NSString *current = RDLReportIn(@"2016", @"<ReportSections><ReportSection><Body><Height>1in</Height></Body>"
                                            @"<Width>6in</Width><Page/></ReportSection></ReportSections>");
   NSXMLDocument *kept = RDLDocumentOf(current);
@@ -1724,8 +1571,7 @@ static NSString *RDLReportIn(NSString *year, NSString *body) {
 
 #pragma mark - Charts in the spec's names
 
-// A chart with one series, whose series kind, data label and two axes are
-// given. `ns` is the schema year the document announces.
+// `ns` is the schema year the document announces.
 static NSString *RDLChartDocument(NSString *ns, NSString *kind, NSString *label,
                                   NSString *categoryAxis, NSString *valueAxis) {
   return [NSString
@@ -1751,10 +1597,7 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
   return nil;
 }
 
-// What Report Builder writes: a pie is a Shape, an axis is Visible or not, its
-// interval is Interval, its tick marks and grid lines are switched by Enabled,
-// and a data label shows when it is Visible. The kit read none of these, and
-// wrote names of its own that Report Builder rejects.
+// Report Builder rejects names other than the spec's.
 - (void)testChartsReadAndWriteTheSpecsNames {
   NSString *xml = RDLChartDocument(
       @"2016", @"<Type>Shape</Type><Subtype>ExplodedPie</Subtype>",
@@ -1848,9 +1691,7 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
   }
 }
 
-// Files this kit wrote before it used the spec's names say Pie, Hidden,
-// MajorInterval and MajorTickMarks under the 2010 namespace. The upgrader
-// turns them into the spec's shape, so they open as they were drawn.
+// Older files from this kit used Pie, Hidden, MajorInterval and MajorTickMarks under the 2010 namespace.
 - (void)testThisKitsOldChartNamesAreUpgraded {
   NSString *xml = RDLChartDocument(
       @"2010", @"<Type>Doughnut</Type><Subtype>Exploded</Subtype>", @"<ChartDataLabel/>",
@@ -1878,9 +1719,6 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
                                               r.warnings]);
 }
 
-// A chart the kit does not draw is said so, rather than turning quietly into a
-// column chart; a family it does draw keeps its kind when only the variant is
-// beyond it.
 - (void)testAChartKindThisKitDoesNotDrawIsReported {
   RDLReport *treeMap = [RDLParser
       reportFromXMLString:RDLChartDocument(@"2016", @"<Type>Shape</Type><Subtype>TreeMap</Subtype>",
@@ -1903,9 +1741,6 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
 
 #pragma mark - Writing every item's own properties
 
-// ZIndex was read and honoured but never written, so saving lost the order in
-// which overlapping items are drawn; Line and Image lost KeepTogether and
-// PageBreak the same way.
 - (void)testSavingKeepsZIndexAndLineAndImagePagination {
   RDLReport *r = [RDLReport emptyReportNamed:@"Layers"];
   RDLLine *rule = [[RDLLine alloc] init];
@@ -1918,7 +1753,7 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
   RDLImage *logo = [[RDLImage alloc] init];
   logo.name = @"Logo";
   logo.source = RDLImageSourceExternal;
-  logo.value = @"logo.png";
+  logo.value = RDLV(@"logo.png");
   logo.width = 1;
   logo.height = 1;
   logo.zIndex = 2;
@@ -1927,7 +1762,7 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
   logo.resetPageNumber = YES;
   RDLTextbox *caption = [[RDLTextbox alloc] init];
   caption.name = @"Caption";
-  caption.value = @"Harbour";
+  caption.value = RDLV(@"Harbour");
   caption.width = 2;
   caption.height = 0.3;
   caption.zIndex = 5;
@@ -1949,9 +1784,6 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
 }
 
 
-// Everything a data label says is read and written back: whether it shows,
-// what it says, where it sits, its rotation and its style, on the data point
-// and on the series.
 - (void)testChartDataLabelsAreReadAndWritten {
   NSString *xml = RDLChartDocument(
       @"2016",
@@ -1983,9 +1815,6 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
 }
 
 
-// A legend's Style, Position and Layout, a title's Style and Position, and an
-// axis' Style and its title's Style and Position are read and written back.
-// None of them was read.
 - (void)testChartLegendTitleAndAxisStylesAreReadAndWritten {
   NSString *xml = RDLChartDocument(
       @"2016", @"", @"",
@@ -2034,9 +1863,6 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
 }
 
 
-// A chart's colours are read and written back: a Custom palette's own colours,
-// expressions among them, a series' Style and its data points' Style -- whose
-// Color may be worked out for each point -- and every palette name.
 - (void)testChartColoursAreReadAndWritten {
   NSString *xml = RDLChartDocument(
       @"2016", @"<Type>Column</Type><Style><Color>Navy</Color></Style>",
@@ -2072,9 +1898,7 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
 }
 
 
-// An axis' grid lines and tick marks, major and minor, with their intervals,
-// lengths and styles, its Margin and its LabelInterval are read and written
-// back; minor tick marks that do not say they are enabled are off.
+// Minor tick marks that do not say they are enabled are off.
 - (void)testChartAxisLinesMarksMarginAndLabelIntervalAreReadAndWritten {
   NSString *xml = RDLChartDocument(
       @"2016", @"", @"",
@@ -2113,8 +1937,6 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
 }
 
 
-// A marker's Type, Size and Style are read and written back, on the data point
-// and on the series.
 - (void)testChartMarkersAreReadAndWritten {
   NSString *xml = RDLChartDocument(
       @"2016", @"<Type>Line</Type><ChartMarker><Type>Auto</Type></ChartMarker>",
@@ -2135,10 +1957,6 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
 }
 
 
-// A series names the value axis it is plotted against, an axis says which side
-// of the plot it is on, a chart says what it shows when it has no data, and a
-// line may be stepped -- all read and written back. None of these was read, and
-// a stepped line was warned about.
 - (void)testChartValueAxesNoDataMessageAndSteppedLinesAreReadAndWritten {
   NSString *xml = RDLChartDocument(
       @"2016", @"<Type>Line</Type><Subtype>Stepped</Subtype><ValueAxisName>Secondary</ValueAxisName>", @"", @"",
@@ -2172,8 +1990,7 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
       XCTFail(@"%@", [NSString stringWithFormat:@"%@: %@", when, w]);
     xml = [RDLWriter XMLStringFromReport:r];
   }
-  // Stepped is a line's alone: on a column it is the column's default, as the
-  // spec says, and nothing to warn about.
+  // On a column, Stepped is the default, as the spec says.
   RDLReport *r = [RDLParser reportFromXMLString:RDLChartDocument(@"2016", @"<Type>Column</Type><Subtype>Stepped</Subtype>",
                                                                   @"", @"", @"")
                                           error:NULL];
@@ -2188,8 +2005,7 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
     XCTFail(@"%@", [NSString stringWithFormat:@"a stepped column: %@", w]);
 }
 
-// SSRS refuses a series plotted against a value axis the chart does not have
-// (rsValueAxisNameNotFound), so the checker does too.
+// SSRS refuses it (rsValueAxisNameNotFound).
 - (void)testASeriesNamingAValueAxisTheChartLacksIsAnError {
   NSString *xml = RDLChartDocument(@"2016", @"<Type>Line</Type><ValueAxisName>Tertiary</ValueAxisName>", @"", @"",
                                    @"</ChartAxis><ChartAxis Name=\"Secondary\">");
@@ -2206,9 +2022,6 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
 }
 
 
-// Chart members nest: a year's quarters along the category axis, a kind's
-// regions in the legend. Only the outermost member was read, and saving lost
-// the rest.
 - (void)testNestedChartMembersAreReadAndWritten {
   NSString *(^member)(NSString *, NSString *) = ^NSString *(NSString *name, NSString *inside) {
     return [NSString stringWithFormat:@"<ChartMember><Group Name=\"%@\"><GroupExpressions><GroupExpression>"
@@ -2253,9 +2066,7 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
 }
 
 
-// A ChartMember's SortExpressions, as Report Builder writes them between its
-// Group and its Label, are read, and written back in the schema's order:
-// Group, SortExpressions, ChartMembers, Label. They used to be dropped.
+// The schema's order: Group, SortExpressions, ChartMembers, Label.
 - (void)testChartMemberSortExpressionsAreReadAndWritten {
   NSString *categories =
       @"<ChartMember><Group Name=\"Year\"><GroupExpressions><GroupExpression>=Fields!Year.Value"
@@ -2301,7 +2112,6 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
     for (NSString *w in r.warnings)
       XCTFail(@"%@", [NSString stringWithFormat:@"%@: %@", when, w]);
     xml = [RDLWriter XMLStringFromReport:r];
-    // The schema's order within each member written.
     NSXMLDocument *doc = [[NSXMLDocument alloc] initWithXMLString:xml options:0 error:NULL];
     NSArray *members = [doc nodesForXPath:@"//*[local-name()='ChartMember']" error:NULL];
     if ([members count] != 3)
@@ -2323,11 +2133,6 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
   }
 }
 
-// A range chart's High and Low, and a stock chart's and a candlestick's Start
-// and End, are read and written back, and a range, a range column or bar, a
-// stock chart and a candlestick are each read as such. None of those values was
-// read, and every range chart was reported and drawn as columns. A box plot is
-// still reported.
 - (void)testRangeStockAndCandlestickChartsAreReadAndWritten {
   NSDictionary<NSString *, NSNumber *> *kinds = @{
     @"<Type>Range</Type>" : @(RDLChartTypeRange),
@@ -2372,9 +2177,7 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
 }
 
 
-// A chart's type and subtype are its series' unless a series has its own: a
-// combination chart retyped keeps its line, and the series that said what the
-// chart said are written as the chart now says.
+// A chart's type and subtype are its series' unless a series has its own.
 - (void)testAChartsTypeReachesTheSeriesThatFollowIt {
   NSString *xml = RDLChartDocument(@"2016", @"<Type>Column</Type><Subtype>Stacked</Subtype>", @"", @"", @"");
   NSString *line = @"<ChartSeries Name=\"Trend\"><ChartDataPoints><ChartDataPoint><ChartDataPointValues><Y>=2</Y>"
@@ -2403,8 +2206,6 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
 }
 
 
-// A funnel and a pyramid are read as such and written back. They were reported
-// and drawn as columns.
 - (void)testFunnelAndPyramidChartsAreReadAndWritten {
   NSDictionary<NSString *, NSNumber *> *kinds = @{
     @"<Type>Shape</Type><Subtype>Funnel</Subtype>" : @(RDLChartTypeFunnel),
@@ -2426,8 +2227,6 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
 }
 
 
-// A polar chart and a radar chart are read as such and written back. They were
-// reported and drawn as columns.
 - (void)testPolarAndRadarChartsAreReadAndWritten {
   NSDictionary<NSString *, NSNumber *> *kinds = @{
     @"<Type>Polar</Type>" : @(RDLChartTypePolar),
@@ -2449,8 +2248,6 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
 }
 
 
-// A report's Code is read and written back as written, so saving a report
-// keeps its functions; it used to be dropped. What is read runs.
 - (void)testTheReportsCodeIsReadAndWritten {
   NSString *code = @"Function Twice(n As Double) As Double\n  Return n * 2 ' & <twice>\nEnd Function";
   NSString *escaped = [[[code stringByReplacingOccurrencesOfString:@"&" withString:@"&amp;"]
@@ -2471,12 +2268,7 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
   }
 }
 
-// ReportParameter's settings, read and written back: Hidden, AllowBlank and
-// UsedInQuery; a DataSetReference for defaults and for valid values; a Prompt
-// that is absent -- nobody may give the parameter a value -- kept apart from
-// one that is empty; and a value written xsi:nil, which is Nothing. None was
-// read, an absent or empty Prompt became the parameter's name, and a nil value
-// was the empty string.
+// An absent Prompt (nobody may give a value) differs from an empty one; xsi:nil is Nothing.
 - (void)testReportParameterSettingsAreReadAndWritten {
   RDLReport *r = [RDLReport emptyReportNamed:@"Asking"];
   NSString *xml = [RDLWriter XMLStringFromReport:r];
@@ -2536,11 +2328,6 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
   }
 }
 
-// A dataset's query settings and how its text compares, read and written back:
-// QueryParameters with their values and DataType, CommandType, Timeout,
-// CaseSensitivity, AccentSensitivity, KanatypeSensitivity, WidthSensitivity,
-// InterpretSubtotalsAsDetails and Collation. None was read, so a report saved
-// here lost them.
 - (void)testDataSetQuerySettingsAreReadAndWritten {
   RDLReport *r = [RDLReport emptyReportNamed:@"Queried"];
   RDLDataSet *ds = [[RDLDataSet alloc] init];
@@ -2582,14 +2369,13 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
   }
 }
 
-// An image's MIMEType is read and written back, and the checker asks for one
-// where MS-RDL requires it: on an image read from data. It was not read.
+// MS-RDL requires a MIMEType on an image read from data.
 - (void)testAnImagesMIMETypeIsReadWrittenAndRequiredForData {
   RDLReport *r = [RDLReport emptyReportNamed:@"Typed"];
   RDLImage *image = [[RDLImage alloc] init];
   image.name = @"Photo";
   image.source = RDLImageSourceDatabase;
-  image.value = @"=Fields!Photo.Value";
+  image.value = RDLV(@"=Fields!Photo.Value");
   image.mimeType = @"image/jpeg";
   image.width = 1;
   image.height = 1;
@@ -2607,10 +2393,7 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
     XCTFail(@"%@", @"an image read from data with no MIMEType should be reported");
 }
 
-// A page's Columns, ColumnSpacing and Style and the report's
-// ConsumeContainerWhitespace, read and written back; and a 2005 report's Body
-// Columns and ColumnSpacing moved to its Page, where 2008 put them. None was
-// read.
+// A 2005 report's Body Columns and ColumnSpacing move to its Page, where 2008 put them.
 - (void)testPageColumnsStyleAndWhitespaceAreReadAndWritten {
   RDLReport *r = [RDLReport emptyReportNamed:@"Paged"];
   r.page.columns = 3;
@@ -2643,16 +2426,7 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
                                               (long)upgraded.page.columns, upgraded.page.columnSpacing]);
 }
 
-// What this kit does not read is written back where it was: an element or
-// attribute with no place in the model -- authoring metadata, rd: designer
-// state, AutoRefresh, a text box's DocumentMapLabel, a page's
-// InteractiveHeight, ReportParametersLayout, the root's MustUnderstand -- goes
-// back under the element it came from, with the namespaces it needs declared.
-// An item deleted takes its pieces with it, a setting the kit now writes
-// itself wins over the one kept, a report written and read again comes out the
-// same, and a file upgraded from 2005 keeps its designer state but not the old
-// grammar's own elements. Opening one says what was kept. All of it was
-// dropped, silently.
+// What the model does not hold is written back under the element it came from.
 - (void)testWhatThisKitDoesNotReadIsWrittenBack {
   NSString *xml =
       @"<?xml version=\"1.0\" encoding=\"utf-8\"?>"
@@ -2694,7 +2468,6 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
       gone = item;
   [r.body.items removeObject:gone];
   [(RDLParameter *)[r.parameters firstObject] setNullable:YES];
-  // A kept piece of a name the writer now writes itself gives way to it.
   RDLPreservedNode *stale =
       [RDLPreservedNode pieceOfNode:[NSXMLElement elementWithName:@"Nullable" stringValue:@"false"]];
   stale.parentPath = @[ @"ReportParameters#0", @"ReportParameter[P]#0" ];
@@ -2748,10 +2521,7 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
     XCTFail(@"%@", [NSString stringWithFormat:@"an upgraded file keeps its designer state and not the old grammar: %@", upgraded]);
 }
 
-// A parameter's default is kept in one place. It used to be two -- a single
-// `defaultValue` and a `defaultValues` list -- and the writer, the checker and
-// the renderer read the list, so a default written to the other was silently
-// dropped on save.
+// The writer, checker and renderer all read the one list.
 - (void)testAParametersDefaultIsKeptInOnePlace {
   RDLParameter *p = [[RDLParameter alloc] init];
   p.name = @"Region";
@@ -2767,7 +2537,6 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
   if ([p.defaultValues count])
     XCTFail(@"%@", @"clearing the default should leave no values behind");
 
-  // And what is set that way is written and read back.
   RDLReport *r = [RDLReport emptyReportNamed:@"Params"];
   p.defaultValue = [RDLValue valueWithSource:@"=User!Language"];
   [r.parameters addObject:p];
@@ -2782,11 +2551,7 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
     XCTFail(@"the default should survive the round trip: %@", [back.defaultValue source]);
 }
 
-// Setting the field a chart groups its categories by changes that grouping and
-// nothing else: the groups nested inside it stay, its name stays -- an
-// aggregate may name it as its scope -- and a label that says something of its
-// own is left alone. Rewriting the whole member is how editing one field used
-// to drop a nested category or series group.
+// The nested groups and the name stay: an aggregate may name it as its scope.
 - (void)testSettingAChartsCategoryKeepsWhatIsNestedInIt {
   RDLChart *chart = [[RDLChart alloc] init];
   chart.name = @"Sales";
@@ -2813,13 +2578,11 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
   if (![chart.categoryField isEqualToString:@"Season"])
     XCTFail(@"%@", @"and the field reads back as what was set");
 
-  // A label that says something of its own is not overwritten.
   outer.label = [RDLValue literal:@"Season"];
   chart.categoryField = @"Region";
   if (![[outer.label source] isEqualToString:@"Season"])
     XCTFail(@"%@", @"a label of its own should be left alone");
 
-  // The series side is the same, and clearing a field takes its groups away.
   RDLChartMember *series = [[RDLChartMember alloc] init];
   series.groupName = @"ByKind";
   [series.groupExpressions addObject:[RDLValue valueWithSource:@"=Fields!Kind.Value"]];
@@ -2834,9 +2597,7 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
     XCTFail(@"%@", @"clearing the field should leave no category group");
 }
 
-// A piece of the file this kit does not read is found again by a path whose
-// steps name the elements it sits under. Renaming one of those elements used
-// to move the piece out of reach, so it was dropped on the next save.
+// Kept pieces are found by a path naming the elements above them.
 - (void)testRenamingAnElementCarriesThePiecesKeptUnderIt {
   NSString *xml =
       @"<?xml version=\"1.0\"?>"
@@ -2871,22 +2632,16 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
     XCTFail(@"%@", @"the piece kept under the dataset should go back under its new name");
   if ([written rangeOfString:@"<rd:FieldDescription>What it sold for</rd:FieldDescription>"].location == NSNotFound)
     XCTFail(@"%@", @"and the piece kept under the field should go with the field");
-  // What was not renamed is where it was.
   if ([written rangeOfString:@"<rd:SecurityType>None</rd:SecurityType>"].location == NSNotFound)
     XCTFail(@"%@", @"a piece under an element nobody renamed should be untouched");
 
-  // A name nothing goes by changes nothing.
   NSArray<RDLPreservedNode *> *before = r.preservedNodes;
   [r renameKeptPiecesOfElement:@"DataSet" from:@"Nowhere" to:@"Somewhere"];
   if (![r.preservedNodes isEqualToArray:before])
     XCTFail(@"%@", @"renaming what no kept piece sits under should leave them alone");
 }
 
-// The same rule through a whole file: what an edge states must survive being
-// read and written again, and what it does not state must not be invented on
-// the way out. A TopBorder giving only a width used to be read as None -- so
-// the width was ignored and the default's drawn instead -- and was then left
-// out of the saved file altogether.
+// What an edge states must survive a round trip, and what it does not state must not be invented.
 - (void)testAnEdgeKeepsWhatItStatesAcrossASave {
   NSString *xml =
       @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2010/01/"
@@ -2911,15 +2666,14 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
   }
   RDLStyle *style = [(RDLItem *)[r.body.items firstObject] style];
 
-  // The top edge gives a width and nothing else, so it draws at that width in
-  // the default's style and colour.
+  // A width alone draws in the default's style and colour.
   RDLBorder *top = [style borderForEdge:RDLBoxEdgeTop];
   if (top.style != RDLBorderStyleSolid || fabs([top.width points] - 5) > 0.001)
     XCTFail(@"the top edge should be solid at 5pt, got style %ld at %@", (long)top.style,
             [top.width stringValue]);
   if (![top.color isEqualToString:@"#336699"])
     XCTFail(@"and take the default's colour, got %@", top.color);
-  // The left edge says None out loud, so the default does not show through it.
+  // None stated, so the default does not show through.
   if ([style borderForEdge:RDLBoxEdgeLeft] != nil)
     XCTFail(@"%@", @"the left edge was turned off and should draw nothing");
 
@@ -2941,7 +2695,6 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
       [out rangeOfString:@"None"].location == NSNotFound)
     XCTFail(@"%@", @"an edge turned off should stay turned off in the saved file");
 
-  // And it all still reads the same way the second time around.
   RDLReport *again = [RDLParser reportFromXMLString:out error:NULL];
   RDLStyle *back = [(RDLItem *)[again.body.items firstObject] style];
   RDLBorder *backTop = [back borderForEdge:RDLBoxEdgeTop];
@@ -2951,41 +2704,28 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
     XCTFail(@"%@", @"and the left edge should still be off");
 }
 
-// Which way a Line runs. MS-RDL does not say so with a property: a horizontal
-// line is one with no height and a vertical one has no width, and a negative
-// size on either axis means the same as none. Everything that draws a line
-// needed this rule, and the designer canvas had no version of it at all -- it
-// drew a hairline along the top of the box whatever the file said.
+// MS-RDL: no height is horizontal, no width vertical; a negative size counts as none.
 - (void)testALinesDirectionIsReadFromItsBox {
-  // No height: horizontal. A quarter inch of width is plenty of width.
+  // A quarter inch of width is plenty of width.
   if ([RDLLinePainter directionForWidth:0.25 height:0] != RDLLineDirectionHorizontal)
     XCTFail(@"%@", @"a line with no height runs across");
-  // No width: vertical.
   if ([RDLLinePainter directionForWidth:0 height:0.25] != RDLLineDirectionVertical)
     XCTFail(@"%@", @"a line with no width runs down");
-  // Both: sloped.
   if ([RDLLinePainter directionForWidth:0.25 height:0.25] != RDLLineDirectionSloped)
     XCTFail(@"%@", @"a line with both runs corner to corner");
 
-  // A negative size is no size: the spec draws a horizontal line for a negative
-  // Height and a vertical one for a negative Width, and the parser keeps the
-  // sign, so the sign has to be read here rather than assumed away.
+  // The parser keeps the sign, so it has to be read here.
   if ([RDLLinePainter directionForWidth:0.25 height:-0.25] != RDLLineDirectionHorizontal)
     XCTFail(@"%@", @"a negative height is no height, so the line runs across");
   if ([RDLLinePainter directionForWidth:-0.25 height:0.25] != RDLLineDirectionVertical)
     XCTFail(@"%@", @"a negative width is no width, so the line runs down");
 
-  // Under half a point is no size either: a box that thin is a rule, not a
-  // slope so slight nobody could see it.
+  // Under half a point is a rule, not a slope nobody could see.
   if ([RDLLinePainter directionForWidth:2.0 height:0.004] != RDLLineDirectionHorizontal)
     XCTFail(@"%@", @"a box a third of a point tall is a horizontal rule");
 }
 
-// Which border is drawn along an edge. TopBorder and its siblings inherit from
-// Border one property at a time, so an edge stating only a width keeps the
-// default's style and colour, and an edge stating None draws nothing at all.
-// Every backend needed this rule, each carried its own copy of it, and none of
-// the copies got the width-only edge right.
+// Edges inherit from Border one property at a time; None draws nothing.
 - (void)testAnEdgeResolvesAgainstTheDefaultPropertyByProperty {
   RDLStyle *s = [[RDLStyle alloc] init];
   if ([s borderForEdge:RDLBoxEdgeTop] != nil)
@@ -2998,8 +2738,6 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
       XCTFail(@"every edge should take the default border, edge %@ drew %@", edge, drawn.color);
   }
 
-  // An edge with a style of its own draws that style, and still takes the
-  // colour it said nothing about from the default.
   s.borderTop = [[RDLBorder alloc] init];
   s.borderTop.style = RDLBorderStyleGroove;
   RDLBorder *top = [s borderForEdge:RDLBoxEdgeTop];
@@ -3008,8 +2746,7 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
   if (![top.color isEqualToString:@"#111111"])
     XCTFail(@"an edge takes the colour it did not state from the default, drew %@", top.color);
 
-  // The case all three backends lost: an edge giving only a width was read as
-  // None, so it drew the default's 1pt rather than the 5pt it asked for.
+  // An edge giving only a width draws that width, not the default's.
   s.borderRight = [[RDLBorder alloc] init];
   s.borderRight.width = [RDLLength points:5];
   RDLBorder *right = [s borderForEdge:RDLBoxEdgeRight];
@@ -3018,18 +2755,12 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
   if (fabs([right.width points] - 5) > 0.001)
     XCTFail(@"the edge's own width should be drawn, drew %@", [right.width stringValue]);
 
-  // None out loud is not the same as saying nothing: the default does not show
-  // through an edge that has been turned off.
   s.borderLeft = [RDLBorder none];
   if ([s borderForEdge:RDLBoxEdgeLeft] != nil)
     XCTFail(@"%@", @"an edge that says None draws nothing, default or not");
 }
 
-// Nothing to read is an error, not an exception. A caller that has just
-// failed to read a file -- a sample that is not there, a name that turned out
-// to be a resource fork -- hands nil over without meaning to, and used to get
-// "NSInvalidArgumentException: nil argument" from inside NSXML, which says
-// neither which file nor why.
+// Nil input is an error, not NSXML's NSInvalidArgumentException.
 - (void)testReadingNothingIsAnErrorRatherThanAnException {
   for (NSString *nothing in @[ [NSNull null], @"" ]) {
     NSString *xml = [nothing isKindOfClass:[NSString class]] ? (NSString *)nothing : nil;
@@ -3046,11 +2777,69 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
     if (error == nil || [[error localizedDescription] length] == 0)
       XCTFail(@"%@", @"and it should say what was wrong");
   }
-  // A string that is not a report is still an error, with the reader's own
-  // words for it.
   NSError *error = nil;
   if ([RDLParser reportFromXMLString:@"<NotAReport/>" error:&error] != nil || error == nil)
     XCTFail(@"%@", @"a document that is not a report should be refused with a reason");
+}
+
+#pragma mark - Making and naming
+
+- (void)testTheReportMakesAndNamesWhatItHolds {
+  RDLReport *report = [RDLReport emptyReportNamed:@"Made"];
+  RDLDataSource *source = [report newDataSource];
+  [report.dataSources addObject:source];
+  RDLDataSet *dataSet = [report newDataSet];
+  [report.dataSets addObject:dataSet];
+  RDLParameter *parameter = [report newParameter];
+  if (![source.name isEqualToString:@"DataSource1"] || ![[report newDataSource].name isEqualToString:@"DataSource2"])
+    XCTFail(@"%@", [NSString stringWithFormat:@"data sources named apart: %@", source.name]);
+  if (![dataSet.dataSourceName isEqualToString:@"DataSource1"] || ![dataSet.commandText isEqualToString:@"$[*]"])
+    XCTFail(@"%@", @"a new dataset reads the first source, everything in it");
+  if (![parameter.prompt isEqualToString:parameter.name] || parameter.dataType != RDLParameterDataTypeString)
+    XCTFail(@"%@", @"a new parameter is a String asked for by its name");
+  RDLField *column = [dataSet newField];
+  dataSet.fields = @[ column ];
+  RDLField *calculated = [dataSet newCalculatedField];
+  if (![[dataSet newField].name isEqualToString:@"Column2"] || ![calculated isCalculated])
+    XCTFail(@"%@", @"fields named apart; a calculated one has an expression");
+  RDLVariable *first = [RDLVariable newVariableBesides:@[]];
+  first.name = @"variable1";
+  if (![[RDLVariable newVariableBesides:@[ first ]].name isEqualToString:@"Variable2"])
+    XCTFail(@"%@", @"variables are named apart case ignored");
+
+  RDLRectangle *box = [[RDLRectangle alloc] init];
+  box.name = @"Rectangle1";
+  RDLTextbox *inside = [[RDLTextbox alloc] init];
+  inside.name = @"Textbox1";
+  [box.items addObject:inside];
+  [report.body.items addObject:box];
+  if (![[report itemNameWithPrefix:@"Textbox" besides:nil] isEqualToString:@"Textbox2"])
+    XCTFail(@"%@", @"a nested item's name is taken too");
+  if ([report whyItemName:@"Total price" isRefusedFor:nil] == nil || [report whyItemName:@"Textbox1" isRefusedFor:nil] == nil ||
+      [report whyItemName:@"Textbox1" isRefusedFor:inside] != nil)
+    XCTFail(@"%@", @"a name with a space, or another item's, is refused; an item keeps its own");
+  RDLRectangle *pasted = [[RDLRectangle alloc] init];
+  pasted.name = @"Rectangle1";
+  [report renameItemTreeApart:pasted];
+  if ([pasted.name isEqualToString:@"Rectangle1"])
+    XCTFail(@"%@", @"a pasted copy is named apart");
+}
+
+// A field alone or one function of one, never a field inside more.
+- (void)testAFieldReferenceIsMadeAndReadInOnePlace {
+  XCTAssertEqualObjects([RDLValue sourceReadingField:@"Total"], @"=Fields!Total.Value");
+  XCTAssertNil([RDLValue sourceReadingField:@""]);
+  XCTAssertEqualObjects([RDLValue sourceAggregating:@"First" field:@"Name" scope:@"A \"B\""],
+                        @"=First(Fields!Name.Value, \"A \"\"B\"\"\")");
+  XCTAssertEqualObjects([RDLValue fieldReadBySource:@"=Fields!Total.Value"], @"Total");
+  XCTAssertEqualObjects([RDLValue fieldReadBySource:@"Fields!Total.Value"], @"Total");
+  RDLValue *sum = [RDLValue valueAggregating:@"Sum" field:@"Total"];
+  XCTAssertEqualObjects(sum.fieldRead, @"Total");
+  XCTAssertEqualObjects(sum.aggregateFunction, @"Sum");
+  XCTAssertNil([RDLValue fieldReadBySource:@"=Fields!Total.Value * 2"]);
+  XCTAssertNil([RDLValue fieldReadBySource:@"=\"Fields!Total.Value\""]);
+  XCTAssertNil([RDLValue fieldReadBySource:@"=Fields!Total.IsMissing"]);
+  XCTAssertNil([[RDLValue valueReadingField:@"Total"] aggregateFunction]);
 }
 
 @end

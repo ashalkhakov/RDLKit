@@ -7,7 +7,6 @@
 
 @interface RDLReportViewerWindowController ()
 @property (nonatomic, readwrite, strong) RDLReportViewController *viewer;
-// RDLReportViewerWindow.xib: the window, and the view the viewer fills.
 @property (nonatomic, strong) IBOutlet NSView *viewerHost;
 @end
 
@@ -18,8 +17,7 @@
 }
 
 - (instancetype)initWithViewer:(RDLReportViewController *)viewer {
-  // By path: the nib is in this library's bundle, which is not where
-  // NSWindowController looks for one by name on every platform.
+  // By path: NSWindowController doesn't look in this library's bundle on every platform.
   NSString *nib = RDLKitUINibPath(@"RDLReportViewerWindow");
   if (nib == nil)
     return nil;

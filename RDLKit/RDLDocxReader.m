@@ -35,8 +35,7 @@
 
 #pragma mark - Small NSXML conveniences
 
-// WordprocessingML is heavily namespaced and the prefixes are not guaranteed,
-// so everything matches on local names -- the same approach RDLUpgrader takes.
+// Prefixes are not guaranteed, so everything matches on local names.
 
 static NSString *RDLLocal(NSXMLNode *n) {
   return [n localName] ?: [n name] ?: @"";
@@ -54,7 +53,6 @@ static NSXMLElement *RDLKid(NSXMLElement *el, NSString *name) {
   return [RDLKids(el, name) firstObject];
 }
 
-// w:val, whatever prefix the document uses for the w namespace.
 static NSString *RDLAttr(NSXMLElement *el, NSString *name) {
   if (el == nil)
     return nil;
@@ -64,16 +62,7 @@ static NSString *RDLAttr(NSXMLElement *el, NSString *name) {
   return nil;
 }
 
-// The text of a leaf element, including whitespace-only text.
-//
-// NSXML keeps whitespace-only content for serialisation but exposes it through
-// neither -stringValue nor -children: such an element reports childCount 0 and
-// an empty string value. Word emits `<w:t xml:space="preserve"> </w:t>`
-// constantly -- it is how spaces between differently-formatted runs are
-// stored -- so reading it the obvious way ran words together
-// ("Address:03124Ukraine"). Recover it from the element's own XML, which does
-// round-trip correctly, but only when the element parsed as empty: anything
-// else would have come back from -stringValue.
+// NSXML hides whitespace-only text (Patches/), and Word stores spaces between runs that way; recovered from the element's own XML.
 static NSString *RDLElementText(NSXMLElement *el) {
   NSString *direct = [el stringValue];
   if ([direct length] || [el childCount] > 0)
@@ -95,12 +84,10 @@ static NSString *RDLVal(NSXMLElement *el) {
 }
 
 static CGFloat RDLTwipsToInches(NSString *twips) {
-  return twips ? (CGFloat)([twips doubleValue] / 1440.0) : 0;
+  return twips ? (CGFloat)([twips doubleValue] / RDLTwipsPerInch) : 0;
 }
 
-// The same toggle, with the distinction a cascade needs: "absent" and
-// "explicitly off" are different answers, because a style can switch bold on
-// and a run switch it back off again.
+// Absent and explicitly off differ: a run can switch off what its style switched on.
 static BOOL RDLToggleState(NSXMLElement *parent, NSString *name, BOOL *outOn) {
   NSXMLElement *el = RDLKid(parent, name);
   if (el == nil)
@@ -132,27 +119,15 @@ static RDLImportTabAlignment RDLTabAlignmentFromString(NSString *val) {
 }
 
 
-// Word's style cascade, which a report has no equivalent of.
-//
-// Most text in a real document states almost nothing about itself: the invoice
-// template names a font on exactly one run, and gets Arial MT everywhere else
-// from `w:docDefaults` in styles.xml. Reading only the inline `w:rPr` therefore
-// produced correct-looking but unstyled output, and the importer measured it in
-// the wrong font. Resolving the cascade here -- rather than carrying it into
-// the report -- is deliberate: RDL has no stylesheet to inherit from, so the
-// effective style has to be settled while the document is still a document.
+// Resolved here because RDL has no stylesheet to inherit from.
 @class RDLStyleSheet;
 
-// What reading needs to have on hand throughout: the stylesheet, the archive
-// (a drawing names its bytes through a relationship, so the parts have to stay
-// reachable while paragraphs are read), and somewhere to record what could not
-// be converted.
+// The archive stays reachable: a drawing names its bytes through a relationship.
 @interface RDLDocxContext : NSObject
 @property (nonatomic, strong) RDLZipArchive *zip;
 @property (nonatomic, strong) RDLStyleSheet *sheet;
 @property (nonatomic, strong) NSMutableArray<NSString *> *unsupported;
-// The relationships part for whatever is being read: a picture in a header
-// resolves its id against header1.xml.rels, not the document's.
+// A picture in a header resolves its id against header1.xml.rels, not the document's.
 @property (nonatomic, copy) NSString *relationshipsPart;
 @end
 
@@ -160,7 +135,7 @@ static RDLImportTabAlignment RDLTabAlignmentFromString(NSString *val) {
 @property (nonatomic, strong) NSDictionary<NSString *, NSXMLElement *> *styles;
 @property (nonatomic, strong) NSXMLElement *defaultRunProperties;
 @property (nonatomic, strong) NSXMLElement *defaultParagraphProperties;
-// The style a paragraph gets when it names none, normally "Normal".
+// Normally "Normal".
 @property (nonatomic, copy) NSString *defaultParagraphStyleId;
 @end
 @implementation RDLDocxContext
@@ -169,8 +144,7 @@ static RDLImportTabAlignment RDLTabAlignmentFromString(NSString *val) {
 @implementation RDLStyleSheet
 @end
 
-// nil when the document has no styles.xml, in which case only inline
-// properties apply -- which is exactly how this reader behaved before.
+// nil when there is no styles.xml; only inline properties apply then.
 static RDLStyleSheet *RDLReadStyleSheet(NSXMLElement *root) {
   if (root == nil)
     return nil;
@@ -181,8 +155,7 @@ static RDLStyleSheet *RDLReadStyleSheet(NSXMLElement *root) {
     if ([styleId length] == 0)
       continue;
     byId[styleId] = style;
-    // w:default="1" appears on one style per type, so the type has to be
-    // checked -- otherwise the default table style wins the paragraph slot.
+    // w:default="1" appears once per style type, so the type must be checked.
     if (sheet.defaultParagraphStyleId == nil &&
         [RDLAttr(style, @"type") isEqualToString:@"paragraph"] &&
         [RDLAttr(style, @"default") isEqualToString:@"1"])
@@ -195,9 +168,7 @@ static RDLStyleSheet *RDLReadStyleSheet(NSXMLElement *root) {
   return sheet;
 }
 
-// The `w:basedOn` chain for a style, least specific first, so applying them in
-// order gives the same answer Word would. Guarded against a cycle, which a
-// hand-edited document can contain.
+// Least specific first; guarded against a cycle in a hand-edited document.
 static NSArray<NSXMLElement *> *RDLStyleChain(RDLStyleSheet *sheet, NSString *styleId,
                                                NSString *propertiesName) {
   NSMutableArray *chain = [NSMutableArray array];
@@ -216,8 +187,6 @@ static NSArray<NSXMLElement *> *RDLStyleChain(RDLStyleSheet *sheet, NSString *st
   return chain;
 }
 
-// Everything one w:rPr states, onto a style that already holds what the
-// cascade said before it.
 static void RDLApplyRunProperties(RDLStyle *into, NSXMLElement *rPr) {
   if (rPr == nil)
     return;
@@ -233,8 +202,7 @@ static void RDLApplyRunProperties(RDLStyle *into, NSXMLElement *rPr) {
     into.fontWeight = on ? RDLFontWeightBold : RDLFontWeightNormal;
   if (RDLToggleState(rPr, @"i", &on))
     into.fontStyle = on ? RDLFontStyleItalic : RDLFontStyleNormal;
-  // w:u is not a toggle: its value names an underline pattern, and "none"
-  // is how a run turns off an underline its style switched on.
+  // w:u is not a toggle: "none" turns off an underline the style switched on.
   NSXMLElement *underline = RDLKid(rPr, @"u");
   if (underline)
     into.textDecoration = [RDLAttr(underline, @"val") isEqualToString:@"none"]
@@ -247,8 +215,6 @@ static void RDLApplyRunProperties(RDLStyle *into, NSXMLElement *rPr) {
     into.color = [color hasPrefix:@"#"] ? color : [@"#" stringByAppendingString:color];
 }
 
-// True when a style says nothing at all, so a run with no formatting anywhere
-// in its cascade still reads as "inherit" rather than as a frozen guess.
 static BOOL RDLStyleIsEmpty(RDLStyle *style) {
   return style.fontFamily == nil && style.fontSize == nil &&
          style.fontWeight == RDLFontWeightUnspecified &&
@@ -258,10 +224,7 @@ static BOOL RDLStyleIsEmpty(RDLStyle *style) {
 
 #pragma mark - Runs
 
-// The style a run actually renders in: document defaults, then the paragraph's
-// style and everything it is based on, then the run's own character style, then
-// what the run states inline. nil when nothing anywhere had anything to say,
-// which lets the report fall back to its own default rather than freezing one.
+// Defaults, paragraph style chain, character style, inline. nil when nothing had anything to say, so the report's default applies.
 static RDLStyle *RDLRunStyle(NSXMLElement *rPr, RDLStyleSheet *sheet, NSString *paragraphStyleId) {
   if (sheet == nil && rPr == nil)
     return nil;
@@ -280,8 +243,7 @@ static RDLStyle *RDLRunStyle(NSXMLElement *rPr, RDLStyleSheet *sheet, NSString *
   return RDLStyleIsEmpty(style) ? nil : style;
 }
 
-// The paragraph properties in force, resolved the same way. Only the ones a
-// block cares about; the rest of w:pPr is Word's business.
+// Only what a block cares about.
 static void RDLApplyParagraphProperties(RDLImportBlock *block, NSXMLElement *pPr) {
   if (pPr == nil)
     return;
@@ -301,8 +263,7 @@ static void RDLApplyParagraphProperties(RDLImportBlock *block, NSXMLElement *pPr
     block.indentLeft = RDLTwipsToInches(RDLAttr(indent, @"left"));
   NSXMLElement *tabs = RDLKid(pPr, @"tabs");
   if (tabs) {
-    // A w:tabs replaces the inherited set rather than adding to it, except for
-    // the "clear" entries, which exist to remove a stop a style put there.
+    // A w:tabs replaces the inherited set, except "clear" entries, which remove a style's stop.
     NSMutableArray *stops = [NSMutableArray array];
     for (NSXMLElement *tab in RDLKids(tabs, @"tab")) {
       RDLImportTabStop *stop = [[RDLImportTabStop alloc] init];
@@ -318,8 +279,6 @@ static void RDLApplyParagraphProperties(RDLImportBlock *block, NSXMLElement *pPr
     block.pageBreakBefore = on;
 }
 
-// The visible text of one w:r, including the tabs and breaks that carry
-// layout meaning.
 static NSString *RDLRunText(NSXMLElement *r) {
   NSMutableString *text = [NSMutableString string];
   for (NSXMLNode *n in [r children]) {
@@ -361,8 +320,7 @@ static NSString *RDLMergeFieldName(NSString *instruction) {
   return [name stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"\"'"]];
 }
 
-// Runs formatted alike are merged, because Word splits them wherever it likes
-// and a report does not want a TextRun per syllable.
+// Word splits runs wherever it likes; a report does not want a TextRun per syllable.
 static NSArray<RDLImportRun *> *RDLCoalesce(NSArray<RDLImportRun *> *runs) {
   NSMutableArray *out = [NSMutableArray array];
   for (RDLImportRun *run in runs) {
@@ -376,8 +334,7 @@ static NSArray<RDLImportRun *> *RDLCoalesce(NSArray<RDLImportRun *> *runs) {
     BOOL sameStyle = last && last.fieldName == nil && run.fieldName == nil &&
                      ((last.style == nil && run.style == nil) ||
                       (last.style && run.style && [last.style isEqual:run.style]));
-    // -isEqual: on RDLStyle is identity, so fall back to comparing what a run
-    // can actually set.
+    // -isEqual: on RDLStyle is identity.
     if (last && last.fieldName == nil && run.fieldName == nil && !sameStyle) {
       RDLStyle *a = last.style, *b = run.style;
       sameStyle = (a == nil && b == nil) ||
@@ -412,9 +369,7 @@ static NSArray<NSValue *> *RDLPlaceholderRanges(NSString *text, NSArray<NSString
   static NSRegularExpression *pattern = nil;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    // {name}: letters, digits and underscores, which is what the real
-    // templates use. Deliberately not «…»: those are quotation marks in
-    // several languages and only mean a field inside a MERGEFIELD.
+    // Not «…»: those are quotation marks in several languages.
     pattern = [NSRegularExpression regularExpressionWithPattern:@"\\{([A-Za-z_][A-Za-z0-9_]*)\\}"
                                                         options:0
                                                           error:NULL];
@@ -429,11 +384,7 @@ static NSArray<NSValue *> *RDLPlaceholderRanges(NSString *text, NSArray<NSString
   return ranges;
 }
 
-// Split a paragraph's runs so that each placeholder becomes a run of its own,
-// carrying the field name. The search runs over the joined text, because Word
-// routinely breaks a placeholder across runs; the pieces are then mapped back
-// onto the runs they cover, and the field takes the formatting of the run it
-// starts in.
+// Searched over the joined text, as Word breaks placeholders across runs; the field takes its first run's formatting.
 static NSArray<RDLImportRun *> *RDLExtractPlaceholders(NSArray<RDLImportRun *> *runs,
                                                         NSMutableArray<NSString *> *collected) {
   NSMutableString *joined = [NSMutableString string];
@@ -448,11 +399,10 @@ static NSArray<RDLImportRun *> *RDLExtractPlaceholders(NSArray<RDLImportRun *> *
     return runs;
 
   NSMutableArray<RDLImportRun *> *out = [NSMutableArray array];
-  NSUInteger consumed = 0; // how far through `joined` we have emitted
+  NSUInteger consumed = 0;
   NSUInteger next = 0;
   for (NSUInteger i = 0; i < [ranges count]; i++) {
     NSRange range = [ranges[i] rangeValue];
-    // Everything before the placeholder, in its original runs.
     while (next < [runs count]) {
       RDLImportRun *run = runs[next];
       if (run.fieldName != nil) {
@@ -477,13 +427,9 @@ static NSArray<RDLImportRun *> *RDLExtractPlaceholders(NSArray<RDLImportRun *> *
         piece.text = [run.text substringWithRange:NSMakeRange(MAX(consumed, start) - start,
                                                               range.location - MAX(consumed, start))];
         [out addObject:piece];
-        // No assignment to `consumed` here: the placeholder is emitted right
-        // after this loop and sets it to the end of the range, so writing the
-        // start of the range first only reads as if it mattered.
       }
       break;
     }
-    // The placeholder itself, formatted like the run it starts in.
     RDLImportRun *field = [[RDLImportRun alloc] init];
     field.fieldName = names[i];
     field.text = [joined substringWithRange:range];
@@ -492,7 +438,6 @@ static NSArray<RDLImportRun *> *RDLExtractPlaceholders(NSArray<RDLImportRun *> *
     [out addObject:field];
     [collected addObject:names[i]];
     consumed = NSMaxRange(range);
-    // Skip past any run the placeholder swallowed entirely.
     while (next < [runs count]) {
       RDLImportRun *run = runs[next];
       if (run.fieldName != nil)
@@ -504,7 +449,6 @@ static NSArray<RDLImportRun *> *RDLExtractPlaceholders(NSArray<RDLImportRun *> *
         break;
     }
   }
-  // Whatever is left after the last placeholder.
   while (next < [runs count]) {
     RDLImportRun *run = runs[next];
     if (run.fieldName != nil) {
@@ -526,13 +470,7 @@ static NSArray<RDLImportRun *> *RDLExtractPlaceholders(NSArray<RDLImportRun *> *
   return out;
 }
 
-// Tabs, back out of the text and into runs of their own.
-//
-// The reader flattens a w:r into a string, which is right for text but wrong
-// for a tab: a tab is a position, and a report has no tab stops, so what one
-// means can only be decided when the paragraph is placed. A literal tab
-// character cannot otherwise occur -- Word always writes w:tab -- so splitting
-// on it loses nothing.
+// A tab is a position, decided at placement; Word always writes w:tab, so a literal tab cannot otherwise occur.
 static NSArray<RDLImportRun *> *RDLSplitTabs(NSArray<RDLImportRun *> *runs) {
   BOOL any = NO;
   for (RDLImportRun *run in runs)
@@ -570,17 +508,12 @@ static NSArray<RDLImportRun *> *RDLSplitTabs(NSArray<RDLImportRun *> *runs) {
 
 #pragma mark - Drawings
 
-// EMU, the unit DrawingML measures in: 914400 to the inch.
+// 914400 to the inch.
 static CGFloat RDLEMUToInches(NSString *emu) {
-  return emu ? (CGFloat)([emu doubleValue] / 914400.0) : 0;
+  return emu ? (CGFloat)([emu doubleValue] / RDLEMUsPerInch) : 0;
 }
 
-// The first descendant with this local name, skipping the fallback half of an
-// mc:AlternateContent.
-//
-// Word writes a shape twice -- once as DrawingML in mc:Choice and once as
-// legacy VML in mc:Fallback -- and reading both draws it twice. Choice is what
-// a current reader is meant to take.
+// Skips mc:Fallback: Word writes a shape as DrawingML and again as VML.
 static NSXMLElement *RDLFindDescendant(NSXMLElement *el, NSString *localName) {
   for (NSXMLNode *n in [el children]) {
     if (n.kind != NSXMLElementKind)
@@ -632,12 +565,7 @@ static NSString *RDLMIMEForPath(NSString *path) {
 static NSString *RDLRelationshipTarget(RDLZipArchive *zip, NSString *identifier,
                                         NSString *part);
 
-// A picture, a rule, or nothing.
-//
-// A drawing with no image in it is a shape. Word documents draw a horizontal
-// line as a filled rectangle a fraction of an inch tall, and that much is worth
-// keeping; anything else is a shape a report cannot express, and is reported
-// rather than approximated.
+// A shape is kept only as a rule (how Word draws horizontal lines); others are reported, not approximated.
 static RDLImportBlock *RDLDrawingBlock(NSXMLElement *drawing, RDLDocxContext *ctx) {
   NSXMLElement *extent = RDLFindDescendant(drawing, @"extent");
   CGFloat width = RDLEMUToInches(RDLAttr(extent, @"cx"));
@@ -662,7 +590,6 @@ static RDLImportBlock *RDLDrawingBlock(NSXMLElement *drawing, RDLDocxContext *ct
     block.imageHeight = height > 0 ? height : 1.0;
     return block;
   }
-  // No picture: a shape. Thin and wide is a rule.
   if (height > 0 && height <= 0.06 && width >= 0.25) {
     RDLImportBlock *block = [[RDLImportBlock alloc] init];
     block.kind = RDLImportBlockRule;
@@ -677,10 +604,7 @@ static RDLImportBlock *RDLDrawingBlock(NSXMLElement *drawing, RDLDocxContext *ct
   return nil;
 }
 
-// Every drawing in a paragraph, as blocks of its own.
-//
-// A drawing is anchored or inline within a run, but a report positions items
-// absolutely, so a picture is its own block rather than part of the text.
+// Their own blocks: a report positions items absolutely.
 static NSArray<RDLImportBlock *> *RDLDrawingBlocksOfParagraph(NSXMLElement *p,
                                                                RDLDocxContext *ctx) {
   NSMutableArray<NSXMLElement *> *drawings = [NSMutableArray array];
@@ -698,9 +622,7 @@ static NSArray<RDLImportBlock *> *RDLDrawingBlocksOfParagraph(NSXMLElement *p,
 
 #pragma mark - Paragraphs
 
-// A paragraph's runs, with complex fields folded in. Word writes a MERGEFIELD
-// as a run sequence -- begin, the instruction, separate, the display text, end
-// -- so the state has to be tracked across runs rather than read from one.
+// Word writes a MERGEFIELD across runs (begin, instruction, separate, display text, end).
 static NSArray<RDLImportRun *> *RDLParagraphRuns(NSXMLElement *p,
                                                   NSMutableArray<NSString *> *collected,
                                                   RDLDocxContext *ctx) {
@@ -736,7 +658,7 @@ static NSArray<RDLImportRun *> *RDLParagraphRuns(NSXMLElement *p,
       }
       continue;
     }
-    // A hyperlink wraps runs; take its contents and drop the link.
+    // A hyperlink wraps runs; the link is dropped.
     if ([name isEqualToString:@"hyperlink"]) {
       for (NSXMLElement *r in RDLKids(el, @"r")) {
         RDLImportRun *run = [[RDLImportRun alloc] init];
@@ -775,14 +697,13 @@ static NSArray<RDLImportRun *> *RDLParagraphRuns(NSXMLElement *p,
     }
     NSXMLElement *instrText = RDLKid(el, @"instrText");
     if (instrText != nil) {
-      // The instruction can be spread over several runs.
       if (instruction == nil)
         instruction = [NSMutableString string];
       [instruction appendString:RDLElementText(instrText)];
       continue;
     }
     if (inFieldResult)
-      continue; // Word's rendering of the field; the name is what matters
+      continue;
 
     RDLImportRun *run = [[RDLImportRun alloc] init];
     run.text = RDLRunText(el);
@@ -840,8 +761,7 @@ static RDLImportBlock *RDLTableBlock(NSXMLElement *tbl,
   for (NSXMLElement *tr in RDLKids(tbl, @"tr")) {
     RDLImportRow *row = [[RDLImportRow alloc] init];
     NSXMLElement *trPr = RDLKid(tr, @"trPr");
-    // "Repeat as header row at the top of each page", which like every other
-    // toggle can be switched back off explicitly.
+    // Like every toggle, can be switched back off explicitly.
     BOOL header = NO;
     row.isHeader = RDLToggleState(trPr, @"tblHeader", &header) && header;
     NSMutableArray *cells = [NSMutableArray array];
@@ -850,7 +770,7 @@ static RDLImportBlock *RDLTableBlock(NSXMLElement *tbl,
       NSString *span = RDLVal(RDLKid(RDLKid(tc, @"tcPr"), @"gridSpan"));
       cell.columnSpan = span ? MAX([span integerValue], 1) : 1;
       NSMutableArray *runs = [NSMutableArray array];
-      // A cell holds paragraphs; join them, since a report cell is one value.
+      // A report cell is one value, so the paragraphs are joined.
       for (NSXMLElement *p in RDLKids(tc, @"p")) {
         NSArray *paraRuns = RDLParagraphRuns(p, collected, ctx);
         if ([runs count] && [paraRuns count]) {
@@ -910,7 +830,6 @@ static RDLImportSection *RDLSection(NSXMLElement *sectPr) {
   return RDLPlaceholderRanges(text, outNames);
 }
 
-// The blocks of one part -- the body, or a header or footer.
 static NSArray<RDLImportBlock *> *RDLBlocksOfBody(NSXMLElement *body,
                                                    NSMutableArray<NSString *> *collected,
                                                    NSMutableArray<RDLImportSection *> *sections,
@@ -923,8 +842,7 @@ static NSArray<RDLImportBlock *> *RDLBlocksOfBody(NSXMLElement *body,
     NSXMLElement *el = (NSXMLElement *)n;
     NSString *name = RDLLocal(el);
     if ([name isEqualToString:@"p"]) {
-      // A drawing comes before the text it is anchored in, which is where a
-      // reader would expect the line or picture to appear.
+      // A drawing comes before the text it is anchored in.
       for (RDLImportBlock *drawing in RDLDrawingBlocksOfParagraph(el, ctx)) {
         drawing.sectionIndex = sectionIndex;
         [blocks addObject:drawing];
@@ -932,8 +850,7 @@ static NSArray<RDLImportBlock *> *RDLBlocksOfBody(NSXMLElement *body,
       RDLImportBlock *block = RDLParagraphBlock(el, collected, ctx);
       block.sectionIndex = sectionIndex;
       [blocks addObject:block];
-      // A paragraph carrying a sectPr *ends* a section: the paragraphs after
-      // it belong to the next one.
+      // A paragraph carrying a sectPr ends a section.
       NSXMLElement *sectPr = RDLKid(RDLKid(el, @"pPr"), @"sectPr");
       if (sectPr && sections) {
         while ((NSInteger)[sections count] <= sectionIndex)
@@ -946,7 +863,7 @@ static NSArray<RDLImportBlock *> *RDLBlocksOfBody(NSXMLElement *body,
       block.sectionIndex = sectionIndex;
       [blocks addObject:block];
     } else if ([name isEqualToString:@"sectPr"] && sections) {
-      // The final section, which sits directly under w:body.
+      // The final section's sectPr sits directly under w:body.
       while ((NSInteger)[sections count] <= sectionIndex)
         [sections addObject:[[RDLImportSection alloc] init]];
       sections[(NSUInteger)sectionIndex] = RDLSection(el);
@@ -957,20 +874,13 @@ static NSArray<RDLImportBlock *> *RDLBlocksOfBody(NSXMLElement *body,
   return blocks;
 }
 
-// The element asked for, with its document kept alive in `keepAlive`.
-//
-// That last part is not optional. Cocoa's NSXMLNode retains its parent, so a
-// child handed out keeps the whole document alive; GNUstep's does not, and
-// -[NSXMLNode dealloc] calls xmlFreeDoc, which frees the entire libxml tree
-// underneath every node still being read. It shows up as a use-after-free the
-// moment anything touches the element again -- reading a run's text, for one.
-// So the caller holds the documents until it has finished with the elements.
+// The caller must keep `keepAlive`: GNUstep's NSXMLNode does not retain its parent, and freeing the document frees every node.
 static NSXMLElement *RDLPartBody(RDLZipArchive *zip, NSString *part, NSString *rootName,
                                   NSMutableArray *keepAlive) {
   NSData *data = [zip dataForEntryNamed:part];
   if (data == nil)
     return nil;
-  // Without PreserveWhitespace the space is not merely hidden, it is gone.
+  // Without PreserveWhitespace the space is gone.
   NSXMLDocument *doc = [[NSXMLDocument alloc] initWithData:data
                                                    options:NSXMLNodePreserveWhitespace
                                                      error:NULL];
@@ -983,8 +893,7 @@ static NSXMLElement *RDLPartBody(RDLZipArchive *zip, NSString *part, NSString *r
   return rootName ? RDLKid(root, rootName) : root;
 }
 
-// header1.xml / footer1.xml are named by a relationship, so the id in the
-// section has to be looked up rather than guessed.
+// Looked up by relationship id, not guessed.
 static NSString *RDLRelationshipTarget(RDLZipArchive *zip, NSString *identifier,
                                         NSString *part) {
   if ([identifier length] == 0)
@@ -1044,7 +953,6 @@ static NSString *RDLReferenceId(NSXMLElement *sectPr, NSString *kind) {
   out.blocks = RDLBlocksOfBody(body, collected, sections, ctx);
   out.sections = sections;
 
-  // The header and footer of the first section that names one.
   for (NSXMLNode *n in [body children]) {
     if (n.kind != NSXMLElementKind)
       continue;
@@ -1082,8 +990,7 @@ static NSString *RDLReferenceId(NSXMLElement *sectPr, NSString *kind) {
     }
   }
 
-  // Distinct, in the order first seen, so the generated dataset reads in
-  // document order rather than alphabetically.
+  // In document order, not alphabetical.
   NSMutableArray *names = [NSMutableArray array];
   for (NSString *name in collected)
     if (![names containsObject:name])

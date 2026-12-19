@@ -9,6 +9,7 @@
         <customObject id="-2" userLabel="File's Owner" customClass="RDLGeneratorWindow">
             <connections>
                 <outlet property="dataStatus" destination="dataStatus" id="dataStatusOutlet"/>
+                <outlet property="exportButtonPrototype" destination="exportButtonPrototype" id="exportButtonPrototypeOutlet"/>
                 <outlet property="dataView" destination="dataView" id="dataViewOutlet"/>
                 <outlet property="preview" destination="preview" id="previewOutlet"/>
                 <outlet property="remoteCheck" destination="remoteCheck" id="remoteCheckOutlet"/>
@@ -27,6 +28,17 @@
                 <rect key="frame" x="0.0" y="0.0" width="1100" height="740"/>
                 <autoresizingMask key="autoresizingMask" flexibleMinY="YES" flexibleMaxY="YES"/>
                 <subviews>
+                    <button hidden="YES" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="exportButtonPrototype">
+                        <rect key="frame" x="1010" y="704" width="80" height="26"/>
+                        <autoresizingMask key="autoresizingMask" flexibleMinX="YES" flexibleMinY="YES"/>
+                        <buttonCell key="cell" type="push" title="Export" bezelStyle="rounded" alignment="center" borderStyle="border" imageScaling="proportionallyDown" inset="2" id="exportButtonPrototypeCell">
+                            <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
+                            <font key="font" metaFont="system"/>
+                        </buttonCell>
+                        <connections>
+                            <action selector="exportFrontmost:" target="-2" id="exportButtonPrototypeAction"/>
+                        </connections>
+                    </button>
                     <button fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="openButton">
                         <rect key="frame" x="12" y="704" width="90" height="26"/>
                         <autoresizingMask key="autoresizingMask" flexibleMinY="YES"/>

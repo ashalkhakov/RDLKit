@@ -100,15 +100,11 @@
     outcome.error = importError;
     return outcome;
   }
-  // The report is named after the document it came from, so the first save
-  // suggests something recognisable.
   NSString *base = [[url lastPathComponent] stringByDeletingPathExtension];
   if ([base length])
     report.name = base;
   outcome.report = report;
   outcome.notes = notes ?: @[];
-  // Checking here rather than in the panel means the answer is the same
-  // whether a person or a check asked for it.
   outcome.problems = [RDLChecker checkReport:report];
   return outcome;
 }

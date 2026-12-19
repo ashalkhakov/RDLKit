@@ -1,10 +1,5 @@
 #!/bin/sh
-# Run a command inside the GNUstep image, with this checkout mounted.
-#
-#   .tools/gnustep.sh make check
-#
-# The image is built locally from gnustep.Dockerfile, on the released stack
-# CI builds on (a few minutes, once).
+# Runs a command in the local GNUstep image with this checkout mounted, e.g. `.tools/gnustep.sh make check`.
 set -e
 root=$(cd "$(dirname "$0")/.." && pwd)
 image=rdlkit-gnustep

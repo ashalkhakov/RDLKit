@@ -1,15 +1,7 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
 #import "RDLTestSupport.h"
 
-// Subreports: one report rendered inside another, which is how MS-RDL writes
-// master and detail. Three separable things are checked here -- that the
-// element survives a round trip, that RDLSubreportLoader finds the definition
-// a name points at, and that the layout engine renders it with the parameters
-// the master row handed over.
-//
-// The reports are written to a temporary folder rather than kept as fixtures,
-// because what is being tested is partly the resolution of a name against the
-// folder the parent report is in.
+// Reports are written to a temporary folder: names resolve against the parent report's folder.
 @interface RDLSubreportTests : RDLKitTestCase
 @end
 
@@ -46,9 +38,7 @@ withIntermediateDirectories:YES
   return path;
 }
 
-// The detail report: crates, filtered to the shipment it is asked about, one
-// text box per crate. Its data is carried in the report so the test has one
-// file per report and no data files beside them.
+// Data carried in the report, so each report is one file.
 - (NSString *)cratesXML {
   return @"<?xml version=\"1.0\"?>"
          @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2010/01/reportdefinition\">"
@@ -91,9 +81,6 @@ withIntermediateDirectories:YES
          @"</Report>";
 }
 
-// The master: one row per shipment, each row showing the crates report for
-// that shipment. `subreportName` is written into ReportName, so a test can ask
-// what a name that resolves to nothing does.
 - (NSString *)manifestXMLNaming:(NSString *)subreportName {
   return [NSString stringWithFormat:
       @"<?xml version=\"1.0\"?>"
@@ -137,8 +124,6 @@ withIntermediateDirectories:YES
       @"</Report>", subreportName];
 }
 
-// The pair, written to the temporary folder, parsed, bound and with the
-// subreport definition loaded -- what any host does before rendering.
 - (RDLReport *)manifestNaming:(NSString *)subreportName loader:(RDLSubreportLoader **)outLoader {
   [self write:[self cratesXML] as:@"Crates.rdl"];
   NSString *path = [self write:[self manifestXMLNaming:subreportName] as:@"Manifest.rdl"];
@@ -180,9 +165,6 @@ withIntermediateDirectories:YES
 
 #pragma mark - Localized text
 
-// A subreport that declares its own Strings dataset reads its text for the
-// reader the render is for: the text kept beside its own file when it has
-// some -- what it reads when opened on its own -- else the render's.
 - (void)testASubreportReadsItsTextForTheReader {
   [self write:@"<?xml version=\"1.0\"?>"
               @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2010/01/reportdefinition\">"
@@ -258,8 +240,7 @@ withIntermediateDirectories:YES
   if (![sub.noRowsMessage isEqualToString:@"Nothing in this shipment"])
     XCTFail(@"%@", @"NoRowsMessage was not read");
 
-  // Written back and read again: what the writer emits has to be a Subreport
-  // the parser recognises, or a report loses its subreports on every save.
+  // Or a report loses its subreports on every save.
   NSString *written = [RDLWriter XMLStringFromReport:report];
   RDLReport *again = [RDLParser reportFromXMLString:written error:&err];
   RDLSubreport *round = [self subreportIn:again];
@@ -286,7 +267,6 @@ withIntermediateDirectories:YES
   }
   if (![sub.definition.name isEqualToString:@"Crates"])
     XCTFail(@"%@", [NSString stringWithFormat:@"the definition is named %@", sub.definition.name]);
-  // Loaded with its data, the way the parent report is bound before rendering.
   RDLDataSet *crates = [sub.definition dataSetNamed:@"Crates"];
   if ([crates.rows count] != 3)
     XCTFail(@"%@", [NSString stringWithFormat:@"the subreport's own data: %lu rows",
@@ -294,8 +274,7 @@ withIntermediateDirectories:YES
 }
 
 - (void)testAnAbsoluteNameResolvesInsideTheReportsOwnFolder {
-  // "/Crates" is a path on a report server. A local viewer has a folder, so it
-  // means the same file as "Crates" rather than one at the root of the disk.
+  // A server path; locally it means the same file as "Crates".
   RDLReport *report = [self manifestNaming:@"/Crates" loader:NULL];
   if ([self subreportIn:report].definition == nil)
     XCTFail(@"%@", @"a name written as an absolute path should resolve beside the report");
@@ -313,8 +292,7 @@ withIntermediateDirectories:YES
 }
 
 - (void)testAReportThatShowsItselfDoesNotRecurseForever {
-  // Manifest names itself. The loader must stop, and the layout that follows
-  // must still produce a page.
+  // The loader must stop, and the layout must still produce a page.
   NSString *path = [self write:[self manifestXMLNaming:@"Manifest"] as:@"Manifest.rdl"];
   NSError *err = nil;
   RDLReport *report = [RDLParser reportFromXMLString:
@@ -341,8 +319,6 @@ withIntermediateDirectories:YES
     XCTFail(@"%@", [NSString stringWithFormat:@"the detail rows are missing: %@", text]);
     return;
   }
-  // The shipment each crate belongs to decides which row it is drawn in: the
-  // subreport is handed =Fields!No.Value and filters its own dataset by it.
   RDLLaidOutItem *lantern = nil, *anchor = nil, *shipment2 = nil;
   for (RDLLaidOutPage *page in pages)
     for (RDLLaidOutItem *item in page.items) {
@@ -370,16 +346,13 @@ withIntermediateDirectories:YES
   RDLReport *report = [self manifestNaming:@"Missing" loader:NULL];
   NSArray *pages = [RDLGenerator pagesForReport:report parameters:@{}];
   NSArray<NSString *> *text = [self textOfPages:pages];
-  // MS-RDL: a subreport that cannot be processed is replaced by a text box
-  // reading exactly this, which is what a person moving from Report Builder
-  // will be searching the internet for.
+  // Report Builder's exact message, which people will search for.
   if (![text containsObject:@"Error: Subreport could not be shown"])
     XCTFail(@"%@", [NSString stringWithFormat:@"expected the spec's error text, got: %@", text]);
 }
 
 - (void)testNoRowsMessageIsShownWhenTheSubreportHasNothingToShow {
   RDLReport *report = [self manifestNaming:@"Crates" loader:NULL];
-  // Nothing belongs to S-3, so its row has the message and no crates.
   RDLDataSet *shipments = [report dataSetNamed:@"Shipments"];
   shipments.rows = @[ @{@"No" : @"S-3"} ];
   NSArray<NSString *> *text = [self textOfPages:[RDLGenerator pagesForReport:report parameters:@{}]];
@@ -405,8 +378,6 @@ withIntermediateDirectories:YES
     XCTFail(@"%@", @"both shipments should be on the page");
     return;
   }
-  // S-1 has two crates in a row 0.6in tall showing 0.25in lines: the row is as
-  // tall as what it shows, so the next row starts below them and not on them.
   if (second.y - first.y < 0.5)
     XCTFail(@"%@", [NSString stringWithFormat:@"the detail rows overlap: S-1 at %g, S-2 at %g",
                                               first.y, second.y]);
@@ -460,16 +431,13 @@ withIntermediateDirectories:YES
 
 #pragma mark - In a tablix
 
-// Building the columns again carries across what a column spec has no words
-// for: a subreport put into a detail cell stays, rather than being replaced by
-// an empty text box.
 - (void)testRebuildingTheColumnsKeepsASubreportCell {
   RDLTablix *tablix = [[RDLTablix alloc] init];
   tablix.name = @"Rows";
   tablix.width = 4;
   tablix.columnSpecs = @[
-    @{@"width" : @2, @"header" : @"Name", @"value" : @"=Fields!Name.Value"},
-    @{@"width" : @2, @"header" : @"Detail", @"value" : @""}
+    RDLTestColumn(2, @"Name", @"=Fields!Name.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(2, @"Detail", @"", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil)
   ];
   [tablix rebuildTablix];
   RDLSubreport *sub = [[RDLSubreport alloc] init];
@@ -481,8 +449,6 @@ withIntermediateDirectories:YES
     XCTFail(@"%@", @"rebuilding the columns must not throw the subreport away");
 }
 
-// The other direction: a column turned into a subreport column becomes a real
-// Subreport cell, which is how one is put into a tablix from the editor.
 - (void)testAColumnCanBeTurnedIntoASubreportColumn {
   RDLReport *report = [RDLReport emptyReportNamed:@"Master"];
   RDLTablix *tablix = [[RDLTablix alloc] init];
@@ -491,8 +457,8 @@ withIntermediateDirectories:YES
   tablix.headerHeight = 0.3;
   tablix.rowHeight = 0.28;
   tablix.columnSpecs = @[
-    @{@"width" : @2, @"header" : @"Name", @"value" : @"=Fields!Name.Value"},
-    @{@"width" : @2, @"header" : @"Detail", @"kind" : @"Subreport", @"report" : @"Crates"}
+    RDLTestColumn(2, @"Name", @"=Fields!Name.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(2, @"Detail", nil, nil, RDLTextAlignUnspecified, RDLTablixColumnKindSubreport, @"Crates")
   ];
   [tablix rebuildTablix];
   RDLTablixRow *detail = [tablix.tablixBody.rows count] > 1 ? tablix.tablixBody.rows[1] : nil;
@@ -506,9 +472,7 @@ withIntermediateDirectories:YES
   (void)report;
 }
 
-// A page section is drawn once per page, outside any data scope, and Report
-// Builder refuses a subreport there. This kit renders one, so it warns rather
-// than refusing -- but it says so.
+// Report Builder refuses a subreport here; this kit renders it but warns.
 - (void)testASubreportInAPageHeaderIsWarnedAbout {
   RDLReport *report = [RDLReport emptyReportNamed:@"Header"];
   RDLSubreport *sub = [[RDLSubreport alloc] init];
@@ -525,7 +489,6 @@ withIntermediateDirectories:YES
   if (!warned)
     XCTFail(@"%@", @"a subreport in a page header should be warned about");
 
-  // In the body it is ordinary, and nothing is said.
   RDLReport *body = [RDLReport emptyReportNamed:@"Body"];
   [body.body.items addObject:sub];
   for (RDLDiagnostic *d in [RDLChecker checkReport:body])

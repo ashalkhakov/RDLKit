@@ -1,20 +1,15 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// The viewer and the designer as a host embeds them (RDLKitUI): in a window of
-// the host's, with the host's rows, the host's undo manager and the host's own
-// layout for the designer's parts -- several of them at once.
+// The viewer and designer embedded in a host's window, with the host's rows and undo manager.
 #import "RDLDesignerTestSupport.h"
 #import "RDLKitUI.h"
 #import "RDLReportViewControllerInternal.h"
 #import "RDLReportDesignerInternal.h"
 
-// A host with rows: what it was asked for, and stock for two regions.
 @interface RDLEmbeddingHost : NSObject <RDLReportDataSource, RDLReportViewerDelegate,
                                         RDLReportDesignerDelegate>
 @property (nonatomic, strong) NSMutableArray<NSString *> *asked;
 @property (nonatomic, assign) NSUInteger changes, dirtyFlips, exports;
 @property (nonatomic, assign) BOOL lastDirty;
-// What a hosted designer asked to be brought forward.
 @property (nonatomic, strong) NSMutableArray<NSViewController *> *shown;
 @end
 
@@ -44,7 +39,7 @@
     return nil;
   if ([region isEqualToString:@"South"])
     return @[ @{@"Name" : @"Washers", @"Qty" : @10} ];
-  // The other region in JSON, to take the other road through the binder.
+  // JSON, to take the other road through the binder.
   return @"[{\"Name\":\"Bolts\",\"Qty\":3},{\"Name\":\"Nuts\",\"Qty\":4}]";
 }
 
@@ -95,8 +90,6 @@ static NSString *RDLHTMLText(NSData *html) {
 
 @implementation RDLEmbeddingTests
 
-// The viewer in a window of the host's shows the report with the host's rows,
-// asks again when a parameter changes, and exports what it shows.
 - (void)testTheViewerShowsTheHostsRowsAndAsksAgainOnAParameterChange {
   RDLEmbeddingHost *host = [[RDLEmbeddingHost alloc] init];
   RDLReportViewController *viewer = [[RDLReportViewController alloc] init];
@@ -120,7 +113,6 @@ static NSString *RDLHTMLText(NSData *html) {
   if ([html rangeOfString:@"Bolts: 3"].location == NSNotFound ||
       [html rangeOfString:@"Total: 7"].location == NSNotFound)
     XCTFail(@"%@", @"the host's rows are not what the report shows");
-  // The report asks for its Region, so the bar of parameters is showing.
   if ([[viewer valueForKey:@"parameterBar"] isHidden])
     XCTFail(@"%@", @"a report with a parameter shows no parameters");
 
@@ -147,8 +139,6 @@ static NSString *RDLHTMLText(NSData *html) {
   [window orderOut:nil];
 }
 
-// The viewer's commands reach it through the responder chain from inside its
-// view, and are validated there -- what a host's menu does.
 - (void)testTheViewersCommandsTravelTheResponderChain {
   RDLEmbeddingHost *host = [[RDLEmbeddingHost alloc] init];
   RDLReportViewController *viewer = [[RDLReportViewController alloc] init];
@@ -164,9 +154,6 @@ static NSString *RDLHTMLText(NSData *html) {
     XCTFail(@"%@", @"a one-page report offers a next page");
 }
 
-// The designer in a host's window, its parts in the host's own views: an edit
-// is heard, dirties, hands back RDL that has it, undoes on the host's undo
-// manager, and saving is the host's.
 - (void)testTheDesignerEmbeddedEditsAndHandsBackRDL {
   RDLEmbeddingHost *host = [[RDLEmbeddingHost alloc] init];
   NSUndoManager *undo = [[NSUndoManager alloc] init];
@@ -186,8 +173,6 @@ static NSString *RDLHTMLText(NSData *html) {
   if ([designer undoManager] != undo)
     XCTFail(@"%@", @"the designer does not record on the host's undo manager");
 
-  // The host's own layout: a sidebar each side, the editor between, the groups
-  // under it.
   designer.embedsSidePanes = NO;
   designer.embedsGroupsPane = NO;
   NSWindow *window = RDLHostWindow(NSMakeRect(0, 0, 1200, 760));
@@ -237,9 +222,6 @@ static NSString *RDLHTMLText(NSData *html) {
   [window orderOut:nil];
 }
 
-// Hosted, as an IDE's editor: the parts handed to the host's panes, the
-// navigator Outline and Datasets alone, no Source switch, and the host asked
-// to bring the Attributes inspector and the groups forward.
 - (void)testTheDesignerHostedHandsItsPartsToTheHost {
   RDLEmbeddingHost *host = [[RDLEmbeddingHost alloc] init];
   RDLReportDesigner *designer = [[RDLReportDesigner alloc] init];
@@ -267,8 +249,6 @@ static NSString *RDLHTMLText(NSData *html) {
   if (![[designer valueForKey:@"centerMode"] isHidden])
     XCTFail(@"%@", @"the Preview/Source switch is still shown");
 
-  // The host's layout: its inspector shows Report; the designer choosing its
-  // own tabs again takes none of the parts back.
   NSWindow *window = RDLHostWindow(NSMakeRect(0, 0, 1200, 760));
   NSView *inspector = [[NSView alloc] initWithFrame:NSMakeRect(900, 0, 300, 760)];
   [[designer view] setFrame:NSMakeRect(0, 0, 900, 760)];
@@ -290,8 +270,6 @@ static NSString *RDLHTMLText(NSData *html) {
   [window orderOut:nil];
 }
 
-// Two designers in one window: each its own report, selection, undo and
-// zoom, and commands reaching the one whose view they are sent from.
 - (void)testTwoDesignersInOneWindowKeepToThemselves {
   RDLReportDesigner *a = [[RDLReportDesigner alloc] init];
   RDLReportDesigner *b = [[RDLReportDesigner alloc] init];
@@ -312,15 +290,11 @@ static NSString *RDLHTMLText(NSData *html) {
     XCTFail(@"%@", @"Zoom In sent from the first designer's view did not zoom it");
   if (b.context.zoom != zoomB)
     XCTFail(@"%@", @"the other designer zoomed");
-  // The field editor is offered for a field inside the designer, and not for
-  // one outside it.
   NSTextField *outside = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 10, 10)];
   if ([a fieldEditorForClient:outside] != nil)
     XCTFail(@"%@", @"the designer offers its field editor to a field that is not its own");
 }
 
-// Every command the designer lists is answered: by the canvas, or by the
-// designer itself.
 - (void)testEveryCommandIsAnswered {
   RDLReportDesigner *designer = [[RDLReportDesigner alloc] init];
   RDLCanvasView *canvas = [designer valueForKey:@"canvas"];
@@ -330,6 +304,19 @@ static NSString *RDLHTMLText(NSData *html) {
   for (RDLReportDesignerCommand *command in commands)
     if (![canvas respondsToSelector:command.action] && ![designer respondsToSelector:command.action])
       XCTFail(@"%@", [NSString stringWithFormat:@"nothing answers %@", command]);
+  NSMutableDictionary<NSString *, RDLReportDesignerCommand *> *byTitle = [NSMutableDictionary dictionary];
+  for (RDLReportDesignerCommand *command in commands)
+    byTitle[command.title] = command;
+  RDLReportDesignerCommand *add = byTitle[@"Add Element…"], *forward = byTitle[@"Bring Forward"],
+                           *exportHTML = byTitle[@"Export HTML…"];
+  if (![add.group isEqualToString:@"Edit"] || ![add.keyEquivalent isEqualToString:@"A"] ||
+      (add.keyEquivalentModifierMask & NSEventModifierFlagCommand) == 0)
+    XCTFail(@"%@", @"Add Element… should be in Edit, on Command-Shift-A");
+  if (![forward.group isEqualToString:@"Arrange"] ||
+      (forward.keyEquivalentModifierMask & NSEventModifierFlagOption) == 0)
+    XCTFail(@"%@", @"Bring Forward should be in Arrange, with Option");
+  if ([exportHTML.keyEquivalent length] != 0 || exportHTML.keyEquivalentModifierMask != 0)
+    XCTFail(@"%@", @"Export HTML… has no key");
   NSMenuItem *grid = [[NSMenuItem alloc] initWithTitle:@"Grid"
                                                 action:@selector(toggleGrid:)
                                          keyEquivalent:@""];
@@ -341,7 +328,6 @@ static NSString *RDLHTMLText(NSData *html) {
     XCTFail(@"%@", @"Toggle Grid from the designer's view did not toggle it");
 }
 
-// The designer's preview reads the host's rows.
 - (void)testTheDesignersPreviewAsksTheHostForRows {
   RDLEmbeddingHost *host = [[RDLEmbeddingHost alloc] init];
   RDLReportDesigner *designer = [[RDLReportDesigner alloc] init];

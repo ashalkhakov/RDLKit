@@ -7,9 +7,7 @@
 #import "RDLLayoutEngine.h"
 #import "RDLCompatibility.h"
 
-// The view the PDF is actually made from. RDLView is the designer's canvas --
-// grey backdrop, tinted paper, a frame and a gap between pages -- and all of
-// that was ending up in exported files, on one enormous page.
+// The view PDFs are made from: page content without the preview's backdrop, frame and gaps.
 @interface RDLView (RDLPageDrawing)
 - (void)drawItemsOfPage:(RDLLaidOutPage *)page atY:(CGFloat)originY;
 @end
@@ -21,12 +19,12 @@
 - (RDLPrintView *)printViewWithInfo:(NSPrintInfo **)outInfo fromInfo:(NSPrintInfo *)given;
 @end
 
-static const CGFloat kRDLDPI = 72.0;
+// A report with no pages yet is shown on a US Letter page.
+static const CGFloat kRDLEmptyPageWidth = 8.5;
+static const CGFloat kRDLEmptyPageHeight = 11.0;
 static const CGFloat kPageGap = 18.0;
 
-// A measurement in points, or a fallback when it says nothing. Still here for
-// the padding insets; the line drawing that used to share it has gone to
-// RDLLinePainter.
+// In points, or `fallback` when it says nothing.
 static CGFloat RDLViewPt(RDLLength *length, CGFloat fallback) {
   CGFloat v = length ? [length points] : 0;
   return v > 0 ? v : fallback;
@@ -34,11 +32,6 @@ static CGFloat RDLViewPt(RDLLength *length, CGFloat fallback) {
 
 
 
-// Font + text attributes for a resolved style (used both for the plain text
-// path and for each rich-text run merged over the textbox style).
-// Text attribute translation and rich-run assembly live in RDLTextAttributes,
-// shared with the designer canvas and the rich-text codec; this file used to
-// carry a third, subtly different copy.
 static NSDictionary *RDLViewAttrs(RDLStyle *style, RDLTextAlign paraAlign) {
   return [RDLTextAttributes attributesForStyle:style paragraphAlign:paraAlign scale:1.0];
 }
@@ -49,15 +42,11 @@ static NSAttributedString *RDLSpansAttributed(RDLLaidOutTextbox *it) {
                                                    scale:1.0];
 }
 
-// Every border is drawn by RDLBorderPainter, which the designer canvas draws
-// with too. This file used to hold the only copy, so what the canvas showed
-// and what was exported were two different pictures.
 static void RDLDrawBorders(NSRect r, RDLStyle *s) {
   [RDLBorderPainter drawBorderOfStyle:s inRect:r scale:1];
 }
 
-// Overline, which the text system has no attribute for: a line over each line
-// of text, drawn once the text itself is. It used to be missing in PDF.
+// The text system has no overline attribute.
 static void RDLDrawOverlines(NSAttributedString *text, NSRect rect, NSColor *color) {
   if ([text length] == 0)
     return;
@@ -90,10 +79,7 @@ static void RDLDrawOverlines(NSAttributedString *text, NSRect rect, NSColor *col
   }
 }
 
-// Style/BackgroundImage, over the background colour and under the contents:
-// tiled both ways or one way, stretched to fit, or placed once at its
-// position -- the top left for Clip -- and cut at the box. The spec's default
-// is to tile.
+// The spec's default is to tile.
 static void RDLDrawBackgroundImage(NSRect r, RDLLaidOutItem *it) {
   NSImage *img = nil;
   if ([it.backgroundImageData length]) {
@@ -115,7 +101,7 @@ static void RDLDrawBackgroundImage(NSRect r, RDLLaidOutItem *it) {
     [img drawInRect:r fromRect:NSZeroRect operation:NSCompositeSourceOver fraction:1.0
         respectFlipped:YES hints:nil];
   } else {
-    // Where a single copy sits. The view is flipped: the top is the smaller y.
+    // Flipped: the top is the smaller y.
     RDLBackgroundPosition pos =
         repeat == RDLBackgroundRepeatClip ? RDLBackgroundPositionTopLeft : it.backgroundPosition;
     CGFloat x = NSMinX(r), y = NSMinY(r);
@@ -136,7 +122,7 @@ static void RDLDrawBackgroundImage(NSRect r, RDLLaidOutItem *it) {
     NSInteger cols = tileX ? (NSInteger)ceil(NSWidth(r) / size.width) : 1;
     NSInteger rows = tileY ? (NSInteger)ceil(NSHeight(r) / size.height) : 1;
     if (cols * rows > 4096) {
-      // A tiny image over a large box: a pattern rather than thousands of draws.
+      // A pattern rather than thousands of draws.
       [[NSColor colorWithPatternImage:img] set];
       NSRectFill(r);
     } else {
@@ -155,10 +141,7 @@ static void RDLDrawBackgroundImage(NSRect r, RDLLaidOutItem *it) {
   [NSGraphicsContext restoreGraphicsState];
 }
 
-// BackgroundGradientType: from BackgroundColor to BackgroundGradientEndColor,
-// across, down, along a diagonal, or with the end colour in the middle of the
-// box or of one of its centre lines. The view is flipped, so a positive angle
-// runs downward. NO when the style asks for no gradient.
+// Flipped, so a positive angle runs downward. NO when the style asks for no gradient.
 static BOOL RDLFillGradient(NSRect r, RDLStyle *s) {
   RDLGradientType type = s.backgroundGradientType;
   if (type == RDLGradientTypeUnspecified || type == RDLGradientTypeNone ||
@@ -226,15 +209,15 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
 }
 
 - (void)sizeToPages {
-  CGFloat w = 8.5 * kRDLDPI;
+  CGFloat w = kRDLEmptyPageWidth * RDLPointsPerInch;
   CGFloat h = 0;
   for (RDLLaidOutPage *p in self.pages) {
-    w = MAX(w, p.width * kRDLDPI);
-    h += p.height * kRDLDPI + kPageGap;
+    w = MAX(w, p.width * RDLPointsPerInch);
+    h += p.height * RDLPointsPerInch + kPageGap;
   }
-  if (h < 72)
-    h = 792;
-  [self setFrameSize:NSMakeSize(w, MAX(h - kPageGap, 72))];
+  if (h < RDLPointsPerInch)
+    h = kRDLEmptyPageHeight * RDLPointsPerInch;
+  [self setFrameSize:NSMakeSize(w, MAX(h - kPageGap, RDLPointsPerInch))];
 }
 
 - (void)applyPages:(NSArray<RDLLaidOutPage *> *)pages {
@@ -258,7 +241,7 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
 }
 
 - (void)drawPage:(RDLLaidOutPage *)page atY:(CGFloat)originY {
-  NSRect paper = NSMakeRect(0, originY, page.width * kRDLDPI, page.height * kRDLDPI);
+  NSRect paper = NSMakeRect(0, originY, page.width * RDLPointsPerInch, page.height * RDLPointsPerInch);
   [RDLColorFromHex(@"#f6f1e8") set];
   NSRectFill(paper);
   [RDL_COLOR(0.7, 0.7, 0.7, 1) set];
@@ -266,23 +249,19 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
   [self drawItemsOfPage:page atY:originY];
 }
 
-// The page content alone: no paper tint, no frame. The canvas draws its
-// chrome around this; print and PDF output draw only this.
+// No paper tint or frame: print and PDF draw only this.
 - (void)drawItemsOfPage:(RDLLaidOutPage *)page atY:(CGFloat)originY {
-  NSRect band = NSMakeRect(0, originY + page.bodyTop * kRDLDPI, page.width * kRDLDPI,
-                           (page.bodyBottom - page.bodyTop) * kRDLDPI);
+  NSRect band = NSMakeRect(0, originY + page.bodyTop * RDLPointsPerInch, page.width * RDLPointsPerInch,
+                           (page.bodyBottom - page.bodyTop) * RDLPointsPerInch);
   for (RDLLaidOutItem *it in page.items) {
-    NSRect r = NSMakeRect(it.x * kRDLDPI, originY + it.y * kRDLDPI, it.w * kRDLDPI, it.h * kRDLDPI);
-    // A body item that runs past the body band -- a row taller than what is
-    // left of the page -- is cut there rather than drawn over the footer.
+    NSRect r = NSMakeRect(it.x * RDLPointsPerInch, originY + it.y * RDLPointsPerInch, it.w * RDLPointsPerInch, it.h * RDLPointsPerInch);
+    // Cut at the body band rather than drawn over the footer.
     BOOL clip = it.region == RDLLaidOutRegionBody &&
                 (it.y < page.bodyTop || it.y + it.h > page.bodyBottom);
     NSRect clipRect = band;
-    // Part of a row split across pages is cut to its piece, which is inside
-    // the band.
     if (it.inPiece) {
-      clipRect = NSMakeRect(0, originY + it.pieceTop * kRDLDPI, page.width * kRDLDPI,
-                            (it.pieceBottom - it.pieceTop) * kRDLDPI);
+      clipRect = NSMakeRect(0, originY + it.pieceTop * RDLPointsPerInch, page.width * RDLPointsPerInch,
+                            (it.pieceBottom - it.pieceTop) * RDLPointsPerInch);
       clip = it.y < it.pieceTop || it.y + it.h > it.pieceBottom;
     }
     if (clip) {
@@ -295,13 +274,9 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
   }
 }
 
-// `cut`, when not empty, is what the page cuts the item to as well: a text
-// box leaves out the lines outside it rather than drawing them hidden.
+// A non-empty `cut` also leaves out text lines outside it rather than drawing them hidden.
 - (void)drawItem:(RDLLaidOutItem *)it inRect:(NSRect)r cutTo:(NSRect)cut {
   if ([it isKindOfClass:[RDLLaidOutLine class]]) {
-    // Drawn by RDLLinePainter, which the designer canvas draws with too; this
-    // file used to hold the only copy that read the width, the dash and which
-    // way the line runs.
     [RDLLinePainter drawLineOfStyle:it.style inRect:r width:it.w height:it.h scale:1.0];
     return;
   }
@@ -326,15 +301,13 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
     if (img) {
       NSRect dst = r;
       NSSize sz = img.size;
-      // AutoSize, the default, has laid the box out at the image's own size, so
-      // the image fills it, as Fit does; Clip draws the image at its own size
-      // from the top left, and FitProportional as large as fits unstretched.
+      // AutoSize has already sized the box to the image, so it fills it as Fit does.
       RDLImageSizing sizing = img0.sizing != RDLImageSizingUnspecified ? img0.sizing : RDLImageSizingAutoSize;
       if (sizing == RDLImageSizingFitProportional && sz.width > 0 && sz.height > 0) {
         CGFloat scale = MIN(NSWidth(r) / sz.width, NSHeight(r) / sz.height);
         dst.size = NSMakeSize(sz.width * scale, sz.height * scale);
       } else if (sizing == RDLImageSizingClip) {
-        dst.size = img0.naturalWidth > 0 ? NSMakeSize(img0.naturalWidth * kRDLDPI, img0.naturalHeight * kRDLDPI) : sz;
+        dst.size = img0.naturalWidth > 0 ? NSMakeSize(img0.naturalWidth * RDLPointsPerInch, img0.naturalHeight * RDLPointsPerInch) : sz;
       }
       [NSGraphicsContext saveGraphicsState];
       NSRectClip(r);
@@ -352,19 +325,14 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
   if ([it isKindOfClass:[RDLLaidOutChart class]]) {
     RDLFillBackground(r, it.style);
     RDLDrawBackgroundImage(r, it);
-    // The picture is worked out by RDLChartRenderer, the same geometry the
-    // HTML backend and the designer canvas draw, so all three agree.
     [RDLChartRenderer drawChart:(RDLLaidOutChart *)it inRect:r cutTo:cut];
     RDLDrawBorders(r, it.style);
     return;
   }
-  // Textbox
   RDLFillBackground(r, it.style);
   RDLDrawBackgroundImage(r, it);
   NSRect box = r;
-  // Vertical text is the horizontal layout turned a quarter: to the right for
-  // Vertical, which reads top to bottom, and to the left for Rotate270, which
-  // reads bottom to top. The view is flipped, so a positive angle turns right.
+  // Vertical turns right (top to bottom), Rotate270 left; flipped, so a positive angle turns right.
   BOOL turned = it.style.writingMode == RDLWritingModeVertical ||
                 it.style.writingMode == RDLWritingModeRotate270;
   if (turned) {
@@ -376,7 +344,6 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
     r = NSMakeRect(-NSHeight(box) / 2, -NSWidth(box) / 2, NSHeight(box), NSWidth(box));
   }
   NSDictionary *attrs = RDLViewAttrs(it.style, RDLTextAlignUnspecified);
-  // Padding inset.
   NSRect textRect = r;
   CGFloat padL = RDLViewPt(it.style.paddingLeft, 0);
   CGFloat padR = RDLViewPt(it.style.paddingRight, 0);
@@ -401,8 +368,7 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
     if (dy > 0)
       textRect.origin.y += va == RDLVerticalAlignMiddle ? dy / 2 : dy;
   }
-  // Turned text is drawn in its own coordinates: the page's cut is turned
-  // back into them.
+  // The page's cut turned back into the text's coordinates.
   NSRect seen = r;
   if (!NSIsEmptyRect(cut)) {
     NSRect pageCut = cut;
@@ -435,7 +401,7 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
   CGFloat y = 0;
   for (RDLLaidOutPage *page in self.pages) {
     [self drawPage:page atY:y];
-    y += page.height * kRDLDPI + kPageGap;
+    y += page.height * RDLPointsPerInch + kPageGap;
   }
 }
 
@@ -443,10 +409,10 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
   CGFloat y = 0;
   for (NSUInteger i = 0; i < [self.pages count]; i++) {
     RDLLaidOutPage *page = self.pages[i];
-    NSRect r = NSMakeRect(0, y, page.width * kRDLDPI, page.height * kRDLDPI);
+    NSRect r = NSMakeRect(0, y, page.width * RDLPointsPerInch, page.height * RDLPointsPerInch);
     if (i == index)
       return r;
-    y += page.height * kRDLDPI + kPageGap;
+    y += page.height * RDLPointsPerInch + kPageGap;
   }
   return NSZeroRect;
 }
@@ -454,17 +420,14 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
 - (NSUInteger)indexOfPageAtY:(CGFloat)y {
   CGFloat bottom = 0;
   for (NSUInteger i = 0; i < [self.pages count]; i++) {
-    bottom += [self.pages[i] height] * kRDLDPI + kPageGap;
+    bottom += [self.pages[i] height] * RDLPointsPerInch + kPageGap;
     if (y < bottom)
       return i;
   }
   return [self.pages count] ? [self.pages count] - 1 : 0;
 }
 
-// The print view the paginated output is drawn by, and the print settings that
-// suit it: one printed page per laid-out page, at the report's own page size.
-// Shared by the PDF an export makes and the operation a print runs, so the two
-// are the same document on different paper.
+// Shared by PDF export and printing, so both are the same document.
 - (RDLPrintView *)printViewWithInfo:(NSPrintInfo **)outInfo fromInfo:(NSPrintInfo *)given {
   if ([self.pages count] == 0)
     [self reloadLayout];
@@ -472,15 +435,13 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
   printView.pages = self.pages;
   [printView sizeToPages];
 
-  // Built from its settings rather than copied: -copy on NSPrintInfo is not
-  // something both platforms promise, and the settings are the whole of it.
+  // Built rather than copied: -copy on NSPrintInfo is not promised on both platforms.
   NSPrintInfo *info = [[NSPrintInfo alloc]
       initWithDictionary:given ? [given dictionary] : @{}];
   RDLLaidOutPage *first = [self.pages firstObject];
   if (first)
-    [info setPaperSize:NSMakeSize(first.width * kRDLDPI, first.height * kRDLDPI)];
-  // The report has already been laid out to the page: its own margins are
-  // part of the item positions, and a second set here would inset them again.
+    [info setPaperSize:NSMakeSize(first.width * RDLPointsPerInch, first.height * RDLPointsPerInch)];
+  // The report's margins are already in the item positions.
   [info setLeftMargin:0];
   [info setRightMargin:0];
   [info setTopMargin:0];
@@ -490,19 +451,9 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
   return printView;
 }
 
-// A report of three pages is a PDF of three pages. It used to be one sheet as
-// tall as all of them: +PDFOperationWithView:insideRect:toData:printInfo: is
-// the single-image operation -- it draws the rect it is given and never asks
-// the view -knowsPageRange: -- so a paginating view arrived as a strip. What
-// paginates is an ordinary print operation whose job is saved rather than
-// spooled, which both platforms have; they differ only in how the destination
-// is named, and in nothing else.
+// +PDFOperationWithView:... never asks -knowsPageRange:, so pages come from a print operation saved to a file.
 - (NSData *)PDFData {
-  // GNUstep's print machinery does not return without an application object:
-  // -runOperation sits forever in a tool that never made one, which is what
-  // made rdlgen appear to hang on every PDF while HTML came out in
-  // milliseconds (Patches/gnustep-pdf-hangs-headless.md). The text system
-  // needs it first anyway; see RDLPrepareTextSystem.
+  // GNUstep's print machinery hangs without an application object (Patches/gnustep-pdf-hangs-headless.md).
   RDLPrepareTextSystem();
   NSPrintInfo *info = nil;
   RDLPrintView *printView = [self printViewWithInfo:&info fromInfo:nil];
@@ -535,25 +486,18 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
 
 @implementation RDLPrintView
 
-// Stacked with no gaps: every point of this view belongs to some page.
+// Stacked with no gaps: every point belongs to some page.
 - (void)sizeToPages {
-  CGFloat w = 8.5 * kRDLDPI;
+  CGFloat w = kRDLEmptyPageWidth * RDLPointsPerInch;
   CGFloat h = 0;
   for (RDLLaidOutPage *p in self.pages) {
-    w = MAX(w, p.width * kRDLDPI);
-    h += p.height * kRDLDPI;
+    w = MAX(w, p.width * RDLPointsPerInch);
+    h += p.height * RDLPointsPerInch;
   }
-  [self setFrameSize:NSMakeSize(w, MAX(h, 72))];
+  [self setFrameSize:NSMakeSize(w, MAX(h, RDLPointsPerInch))];
 }
 
-// Telling the print machinery the page range and each page's rect is what
-// makes this a paginated document rather than one tall image: AppKit asks for
-// a rect at a time, gives each its own PDF page, and applies whatever
-// coordinate transform that page needs. It is also why nothing here has to
-// know which way up the destination is.
-// The page is the sheet: each one goes at the sheet's corner. Left to AppKit
-// it went where the printer can reach and was centred there, so it moved with
-// the printer -- 11pt up on a Mac with none installed, as CI's are.
+// At the sheet's corner: AppKit would centre it within the printer's reach, which moves with the printer.
 - (NSPoint)locationOfPrintRect:(NSRect)rect {
   RDL_UNUSED(rect);
   return NSZeroPoint;
@@ -569,10 +513,10 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
   CGFloat y = 0;
   NSInteger index = 1;
   for (RDLLaidOutPage *p in self.pages) {
-    NSRect r = NSMakeRect(0, y, p.width * kRDLDPI, p.height * kRDLDPI);
+    NSRect r = NSMakeRect(0, y, p.width * RDLPointsPerInch, p.height * RDLPointsPerInch);
     if (index == page)
       return r;
-    y += p.height * kRDLDPI;
+    y += p.height * RDLPointsPerInch;
     index++;
   }
   return self.bounds;
@@ -583,10 +527,10 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
   NSRectFill(dirtyRect);
   CGFloat y = 0;
   for (RDLLaidOutPage *page in self.pages) {
-    NSRect r = NSMakeRect(0, y, page.width * kRDLDPI, page.height * kRDLDPI);
+    NSRect r = NSMakeRect(0, y, page.width * RDLPointsPerInch, page.height * RDLPointsPerInch);
     if (NSIntersectsRect(r, dirtyRect))
       [self drawItemsOfPage:page atY:y];
-    y += page.height * kRDLDPI;
+    y += page.height * RDLPointsPerInch;
   }
 }
 

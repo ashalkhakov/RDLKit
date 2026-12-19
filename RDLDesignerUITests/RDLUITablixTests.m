@@ -1,8 +1,5 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// Tables on the canvas: selecting the region and its cells, rows, columns and
-// groups from the right-click menu, typing into cells, and resizing a column
-// by its border (RDL-DESIGNER-USE-CASES.md, H), each undone and redone (Q).
+// Tables on the canvas: selection, the context menu, typing into cells and resizing columns.
 #import "RDLUITestCase.h"
 
 @interface RDLUITablixTests : RDLUITestCase
@@ -34,8 +31,6 @@ static NSArray<NSString *> *RDLUIGroupNames(RDLTablix *tablix) {
   return nil;
 }
 
-// The middle of the grid place at (`row`, `column`), counted from the top
-// left, on the canvas.
 - (NSPoint)pointOfRow:(NSUInteger)row column:(NSUInteger)column in:(RDLTablix *)tablix doc:(RDLDocument *)doc {
   NSRect r = [self rectOfItem:tablix inDocument:doc];
   CGFloat zoom = [self contextOf:doc].zoom > 0 ? [self contextOf:doc].zoom : 1;
@@ -48,9 +43,6 @@ static NSArray<NSString *> *RDLUIGroupNames(RDLTablix *tablix) {
                      y + tablix.tablixBody.rows[row].height * 36 * zoom);
 }
 
-// TBL-02, TBL-04, UND-04: the first click takes the region, the next its
-// cell; rows and columns go in and out from the right-click menu, each one
-// undo step.
 - (void)testRowsAndColumnsFromTheMenu {
   RDLDocument *doc = [self openWithFileMenu:[self copyOfSample:@"StudioRoster"]];
   RDLEditingContext *ctx = [self contextOf:doc];
@@ -87,8 +79,6 @@ static NSArray<NSString *> *RDLUIGroupNames(RDLTablix *tablix) {
   RDLUISnapshot(@"TBL-04-rows-and-columns");
 }
 
-// TBL-07, TBL-13, UND-04: a parent group from the cell's menu, on a field;
-// the pane lists it; undo takes it away and redo brings it back.
 - (void)testGroupingFromTheCellsMenu {
   RDLDocument *doc = [self openWithFileMenu:[self copyOfSample:@"StudioRoster"]];
   RDLCanvasView *canvas = [self canvasOf:doc];
@@ -112,7 +102,6 @@ static NSArray<NSString *> *RDLUIGroupNames(RDLTablix *tablix) {
       if ([[e description] rangeOfString:@"City"].location != NSNotFound || [[e valueForKey:@"source"] rangeOfString:@"City"].location != NSNotFound)
         onCity = YES;
   XCTAssertTrue(onCity, @"the new group groups on City");
-  // The groups pane says so (View > Row and Column Groups shows it).
   if (![[self designerOf:doc] groupsPaneIsShowing])
     XCTAssertTrue(RDLUIMenu(@"View > Row and Column Groups"));
   NSOutlineView *outline = [[self outlet:@"groupsView" of:doc] valueForKey:@"outline"];
@@ -126,9 +115,7 @@ static NSArray<NSString *> *RDLUIGroupNames(RDLTablix *tablix) {
   XCTAssertEqual([RDLUIGroupNames(tablix) count], [before count] + 1, @"redo puts it back");
 }
 
-// TBL-03, EXP-04, UND-05: a cell typed into in place keeps what was typed
-// through a structural edit, its undo and its redo -- redo has to find the
-// cell again.
+// Redo has to find the cell again.
 - (void)testACellsTextSurvivesAStructuralEditAndItsUndo {
   RDLDocument *doc = [self openWithFileMenu:[self copyOfSample:@"StudioRoster"]];
   RDLCanvasView *canvas = [self canvasOf:doc];
@@ -143,16 +130,15 @@ static NSArray<NSString *> *RDLUIGroupNames(RDLTablix *tablix) {
   XCTAssertTrue([[[canvas window] firstResponder] isKindOfClass:[NSTextView class]], @"a double click edits the cell");
   RDLUIKey('a', NSEventModifierFlagCommand);
   RDLUIType(@"=Fields!Name.Value & \"*\"");
-  RDLUIKey('\t', 0); // Tab moves on, and ends this cell's edit.
+  RDLUIKey('\t', 0);
   RDLUIClickAt(canvas, NSMakePoint(NSMaxX([canvas visibleRect]) - 20, NSMaxY([canvas visibleRect]) - 20), 1, 0);
   RDLTextbox *box = (RDLTextbox *)tablix.tablixBody.rows[last].cells[0].item;
   NSString * (^text)(void) = ^NSString * {
     RDLTextbox *b = (RDLTextbox *)tablix.tablixBody.rows[last].cells[[tablix.tablixBody.columns count] > 0 ? 0 : 0].item;
-    return [b.paragraphs count] ? [[b.paragraphs[0].runs valueForKey:@"value"] componentsJoinedByString:@""] : b.value;
+    return [b textAsWritten];
   };
   (void)box;
   XCTAssertEqualObjects(text(), @"=Fields!Name.Value & \"*\"", @"the cell holds the expression typed");
-  // A column inserted before it, undone and redone.
   NSMenu *menu = RDLUIContextMenu(canvas, cell);
   XCTAssertTrue(RDLUIChooseInMenu(menu, @"Insert Column Before"));
   RDLUIKey('z', NSEventModifierFlagCommand);
@@ -167,8 +153,6 @@ static NSArray<NSString *> *RDLUIGroupNames(RDLTablix *tablix) {
   XCTAssertEqual([tablix.tablixBody.columns count] >= 2, YES);
 }
 
-// TBL-05: dragging the border between two columns resizes the one on its
-// left, as one undo step.
 - (void)testDraggingAColumnBorderResizesTheColumn {
   RDLDocument *doc = [self openWithFileMenu:[self copyOfSample:@"StudioRoster"]];
   RDLCanvasView *canvas = [self canvasOf:doc];
@@ -177,7 +161,7 @@ static NSArray<NSString *> *RDLUIGroupNames(RDLTablix *tablix) {
     return XCTFail(@"the roster is a table of several columns");
   CGFloat zoom = [self contextOf:doc].zoom > 0 ? [self contextOf:doc].zoom : 1;
   NSRect r = [self rectOfItem:tablix inDocument:doc];
-  // Select the region first: its borders answer once it is the one worked in.
+  // A region's borders answer only once it is selected.
   RDLUIClickAt(canvas, [self pointOfRow:0 column:0 in:tablix doc:doc], 1, 0);
   CGFloat width = tablix.tablixBody.columns[0].width;
   NSPoint border = NSMakePoint(NSMinX(r) + width * 72 * zoom, NSMinY(r) + tablix.tablixBody.rows[0].height * 36 * zoom);

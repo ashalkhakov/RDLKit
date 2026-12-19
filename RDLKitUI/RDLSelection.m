@@ -3,8 +3,6 @@
 
 NSString * const RDLSelectionDidChangeNotification = @"RDLSelectionDidChangeNotification";
 
-// Depth-first search for `target` through a band's items and any nested
-// Rectangle children.
 static BOOL RDLItemsContain(NSArray *items, RDLItem *target) {
   for (RDLItem *it in items) {
     if (it == target)
@@ -29,8 +27,7 @@ static BOOL RDLItemsContain(NSArray *items, RDLItem *target) {
   return self;
 }
 
-// The three references are exclusive: whatever is being selected clears the
-// others, so nothing downstream has to work out which of them is stale.
+// The references are exclusive, so none is ever stale.
 - (void)clearReferencesExcept:(RDLSelectionScope)scope {
   if (scope != RDLSelectionScopeItem) {
     _item = nil;
@@ -144,8 +141,7 @@ static BOOL RDLItemsContain(NSArray *items, RDLItem *target) {
   _scope = RDLSelectionScopeItem;
   [self clearReferencesExcept:RDLSelectionScopeItem];
   _items = [items copy];
-  // The first is the anchor: what the inspector shows, and what the others are
-  // aligned and sized to.
+  // The anchor: what the inspector shows and what the others align and size to.
   _item = [items firstObject];
   _bandKey = [key copy];
   [self post];
@@ -155,7 +151,6 @@ static BOOL RDLItemsContain(NSArray *items, RDLItem *target) {
   if (item == nil)
     return;
   NSMutableArray<RDLItem *> *items = [_items mutableCopy] ?: [NSMutableArray array];
-  // An item selected on its own before any of this is the first of the list.
   if (_scope != RDLSelectionScopeItem)
     [items removeAllObjects];
   NSUInteger at = [items indexOfObjectIdenticalTo:item];
@@ -170,9 +165,7 @@ static BOOL RDLItemsContain(NSArray *items, RDLItem *target) {
   return item != nil && [_items indexOfObjectIdenticalTo:item] != NSNotFound;
 }
 
-// An empty cell: there is no item to point at, and it is still where the next
-// thing inserted goes. Report Builder shows the same thing -- a cell you have
-// emptied is a cell you can put something else in.
+// An empty cell is still where the next insertion goes, as in Report Builder.
 - (void)selectCellOfTablix:(RDLTablix *)tablix
                        row:(NSInteger)row
                     column:(NSInteger)column
@@ -212,7 +205,6 @@ static BOOL RDLItemsContain(NSArray *items, RDLItem *target) {
 - (void)validateAgainstReport:(RDLReport *)report {
   if (_scope != RDLSelectionScopeItem || _item == nil)
     return;
-  // Anything that is no longer in the report goes; the anchor decides the band.
   NSMutableArray<RDLItem *> *kept = [NSMutableArray array];
   for (RDLItem *item in _items)
     for (NSString *k in [RDLReport bandKeys])

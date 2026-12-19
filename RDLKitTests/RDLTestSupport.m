@@ -51,21 +51,19 @@ RDLReport *RDLMiniInvoice(void) {
     @{@"Sku" : @"W2", @"Amount" : @5},
   ];
   [r.dataSets addObject:ds];
-  // With somewhere for those rows to come from, so the fixture survives being
-  // written out and read back the way a real report does.
+  // So the fixture survives being written out and read back.
   RDLAttachInlineSource(r, ds, @"Demo");
 
   RDLTextbox *title = [[RDLTextbox alloc] init];
   title.name = @"Title";
-  title.value = @"=Parameters!InvoiceNo.Value";
+  title.value = RDLV(@"=Parameters!InvoiceNo.Value");
   title.left = 0.5;
   title.top = 0.1;
   title.width = 4;
   title.height = 0.35;
   title.style.fontSize = [RDLLength points:16];
   title.style.fontWeight = RDLFontWeightBold;
-  // A page section prints on neither the first page nor the last unless it
-  // says so -- MS-RDL's default, and this fixture wants both.
+  // MS-RDL's default prints a page section on neither the first page nor the last.
   r.pageHeader.printOnFirstPage = YES;
   r.pageHeader.printOnLastPage = YES;
   r.pageFooter.printOnFirstPage = YES;
@@ -74,7 +72,7 @@ RDLReport *RDLMiniInvoice(void) {
 
   RDLTextbox *note = [[RDLTextbox alloc] init];
   note.name = @"Note";
-  note.value = @"A & B";
+  note.value = RDLV(@"A & B");
   note.left = 4.6;
   note.top = 0.1;
   note.width = 2.4;
@@ -91,7 +89,7 @@ RDLReport *RDLMiniInvoice(void) {
 
   RDLTextbox *folio = [[RDLTextbox alloc] init];
   folio.name = @"Folio";
-  folio.value = @"=Globals!PageNumber";
+  folio.value = RDLV(@"=Globals!PageNumber");
   folio.left = 6.5;
   folio.top = 0.05;
   folio.width = 1;
@@ -108,15 +106,15 @@ RDLReport *RDLMiniInvoice(void) {
   tab.headerHeight = 0.3;
   tab.rowHeight = 0.28;
   tab.columnSpecs = @[
-    @{@"width" : @3, @"header" : @"Sku", @"value" : @"=Fields!Sku.Value"},
-    @{@"width" : @2, @"header" : @"Amt", @"value" : @"=Fields!Amount.Value"},
+    RDLTestColumn(3, @"Sku", @"=Fields!Sku.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(2, @"Amt", @"=Fields!Amount.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
   ];
   [tab rebuildTablix];
   [r.body.items addObject:tab];
 
   RDLTextbox *sum = [[RDLTextbox alloc] init];
   sum.name = @"Total";
-  sum.value = @"=Sum(Fields!Amount.Value)";
+  sum.value = RDLV(@"=Sum(Fields!Amount.Value)");
   sum.left = 4.5;
   sum.top = 1.0;
   sum.width = 2;
@@ -135,8 +133,6 @@ double RDLAsNum(id v) {
   return 0;
 }
 
-// Only a laid-out textbox carries text; asking anything else is a mistake the
-// class split now makes visible.
 NSString *RDLLaidText(RDLLaidOutItem *it) {
   return [it isKindOfClass:[RDLLaidOutTextbox class]] ? [(RDLLaidOutTextbox *)it text] : nil;
 }
@@ -180,8 +176,6 @@ RDLReport *RDLSalesWithRenamedColumns(void) {
   amount.name = @"Amount";
   amount.dataField = @"AMT";
   ds.fields = @[ region, amount ];
-  // The rows come back from the document, through the binder, as they would
-  // for a report opened from a file.
   ds.rows = nil;
   [r resolveDataSources];
   [[[RDLDataBinder alloc] init] bindReport:r error:NULL];
@@ -216,31 +210,15 @@ RDLReport *RDLGroupedJobs(void) {
   tab.rowGroups = @[ @"Finish" ];
   tab.noRowsMessage = @"No jobs in this run.";
   tab.columnSpecs = @[
-    @{@"width" : @2.8, @"header" : @"Job", @"value" : @"=Fields!Job.Value"},
-    @{@"width" : @2.1, @"header" : @"Amount", @"value" : @"=Fields!Amount.Value"},
+    RDLTestColumn(2.8, @"Job", @"=Fields!Job.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
+    RDLTestColumn(2.1, @"Amount", @"=Fields!Amount.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
   ];
   [tab rebuildTablix];
   [r.body.items addObject:tab];
   return r;
 }
 
-// The three synthetic templates in RDLKitTests/Fixtures.
-//
-// They are real Word documents -- every byte of markup kept from templates
-// that were written in Word and used for real work -- with the names,
-// addresses and account numbers replaced and the logo swapped for a plain
-// placeholder. That matters: a hand-built .docx does not fragment its runs,
-// does not carry a 35 KB styles.xml, and does not exercise a single one of the
-// things that actually broke. Each one imports to the same page size, body
-// height and item count as the document it was derived from.
-//
-// The directory this source file lives in.
-//
-// __FILE__ is absolute under Xcode and relative under gnustep-make, which
-// compiles as "RDLKitTests.m" with no directory to walk up from. Both make
-// runs start in the source directory, so anchoring a relative path to the
-// working directory gives the same answer either way. The checks therefore run
-// from a source tree, not from an installed bundle.
+// __FILE__ is relative under gnustep-make; make runs start in the source directory, so the cwd anchors it.
 NSString *RDLSourceDirectory(void) {
   NSString *file = @(__FILE__);
   if (![file isAbsolutePath])
@@ -249,19 +227,14 @@ NSString *RDLSourceDirectory(void) {
   return [file stringByDeletingLastPathComponent];
 }
 
-// Located from the source directory rather than from a bundle, because the test
-// target has no resources phase; a missing fixture is a loud failure rather
-// than a quietly skipped check.
+// The test target has no resources phase, so fixtures are found from the source tree.
 NSString *RDLFixturesDirectory(void) {
   return [RDLSourceDirectory() stringByAppendingPathComponent:@"Fixtures"];
 }
 
 @implementation RDLKitTestCase
 
-// Per test rather than per class: +setUp is a later addition to XCTest and
-// GNUstep's implementation does not call it, which the font assertion proved by
-// surviving one. -setUp every implementation has, and -sharedApplication is
-// idempotent.
+// Per test, not +setUp: GNUstep's XCTest does not call +setUp.
 - (void)setUp {
   [super setUp];
   [NSApplication sharedApplication];

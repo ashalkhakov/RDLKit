@@ -27,11 +27,7 @@
 
 #pragma mark - What there is to pick
 
-// The catalogue's categories, plus three the report itself provides. Those
-// depend on the datasets and parameters it has, so they are built here rather
-// than listed anywhere -- but they are categories of the same kind, holding
-// entries of the same kind, and that is what lets the two tables below be as
-// plain as they are.
+// The catalogue's categories plus three built from the report's datasets and parameters.
 - (void)buildCategories {
   NSMutableArray *categories = [NSMutableArray array];
   [categories addObject:[RDLFunctionCategory categoryNamed:@"Fields"
@@ -40,7 +36,6 @@
                                                 containing:[self parameterEntries]]];
   [categories addObject:[RDLFunctionCategory categoryNamed:@"Globals"
                                                 containing:[self globalEntries]]];
-  // What else the report gives an expression to read, where it has any.
   RDLExpressionScope *scope = [RDLExpressionScope scopeWithReport:_report dataSetName:_dataSetName];
   NSArray<RDLFunctionInfo *> *items = [self entriesFor:scope.reportItemNames
                                                 format:@"ReportItems!%@.Value"
@@ -68,9 +63,7 @@
   _categories = [categories copy];
 }
 
-// A name that stands on its own: it goes in whole, so it is its own insertion,
-// and it is its own signature too -- there is nothing to say about its
-// arguments because it takes none.
+// A name that takes no arguments is its own insertion and signature.
 static RDLFunctionInfo *RDLEntry(NSString *name, NSString *summary) {
   RDLFunctionInfo *f = [[RDLFunctionInfo alloc] init];
   f.name = name;
@@ -93,10 +86,8 @@ static RDLFunctionInfo *RDLEntry(NSString *name, NSString *summary) {
   for (RDLDataSet *ds in _report.dataSets)
     for (RDLField *f in ds.fields)
       if ([f.name length])
-        // The summary is where the two kinds of field are told apart here: an
-        // author choosing one should know whether it comes from the data or is
-        // worked out, and a calculated field says what it is worked out from.
-        [out addObject:RDLEntry([NSString stringWithFormat:@"Fields!%@.Value", f.name],
+        // The summary tells a query field from a calculated one.
+        [out addObject:RDLEntry([RDLValue referenceToField:f.name],
                                 [f isCalculated]
                                     ? [NSString stringWithFormat:@"The %@ calculated field of %@: %@",
                                                                  f.name, ds.name ?: @"the dataset",
@@ -115,9 +106,7 @@ static RDLFunctionInfo *RDLEntry(NSString *name, NSString *summary) {
   return out;
 }
 
-// The report's localized text: a key of its Strings dataset, looked up for
-// the reader -- shown with its text as the data last read gives it, in the
-// language the preview is for.
+// Keys of the Strings dataset, shown with their text as last read for the preview's language.
 - (NSArray<RDLFunctionInfo *> *)localizedTextEntries {
   RDLDataSet *strings = [_report dataSetNamed:RDLStringTableDataSetName];
   NSMutableArray<RDLFunctionInfo *> *out = [NSMutableArray array];
@@ -127,10 +116,10 @@ static RDLFunctionInfo *RDLEntry(NSString *name, NSString *summary) {
       continue;
     NSString *text = row[RDLStringTableValueField];
     NSString *literal = [key stringByReplacingOccurrencesOfString:@"\"" withString:@"\"\""];
-    // Listed by its key, with its text; what goes in is the lookup.
     RDLFunctionInfo *f = RDLEntry(key, [text isKindOfClass:[NSString class]] ? text : @"");
-    f.insertion = [NSString stringWithFormat:@"Lookup(\"%@\", Fields!%@.Value, Fields!%@.Value, \"%@\")", literal,
-                                             RDLStringTableKeyField, RDLStringTableValueField, RDLStringTableDataSetName];
+    f.insertion = [NSString stringWithFormat:@"Lookup(\"%@\", %@, %@, \"%@\")", literal,
+                                             [RDLValue referenceToField:RDLStringTableKeyField],
+                                             [RDLValue referenceToField:RDLStringTableValueField], RDLStringTableDataSetName];
     f.signature = f.insertion;
     [out addObject:f];
   }
@@ -180,9 +169,6 @@ static RDLFunctionInfo *RDLEntry(NSString *name, NSString *summary) {
   return [_sourceView textStorage];
 }
 
-// What the expression is, in one line: a literal, an expression that parses, or
-// one the parser could not finish. The context is named either way, since that
-// is what the result has to be.
 - (void)showStatus {
   NSString *text = [self source];
   NSString *expects = RDLExpressionContextDescription(_context);
@@ -197,7 +183,6 @@ static RDLFunctionInfo *RDLEntry(NSString *name, NSString *summary) {
     [_statusLabel setStringValue:@"The expression ends before the text does; the rest is ignored."];
     return;
   }
-  // What the checker finds, the first thing first, and how many more.
   RDLDiagnostic *first = [_diagnostics firstObject];
   if (first == nil) {
     [_statusLabel setStringValue:[NSString stringWithFormat:@"An expression. Expects %@.", expects]];
@@ -234,8 +219,7 @@ static RDLFunctionInfo *RDLEntry(NSString *name, NSString *summary) {
 
 #pragma mark - Actions
 
-// Inserted at the caret, replacing the selection, which is what makes the
-// picker useful mid-expression rather than only at the end.
+// At the caret, replacing the selection.
 - (void)insert:(id)sender {
   (void)sender;
   NSInteger row = [_itemTable selectedRow];
@@ -246,7 +230,6 @@ static RDLFunctionInfo *RDLEntry(NSString *name, NSString *summary) {
   NSRange at = [_sourceView selectedRange];
   if (at.location == NSNotFound)
     at = NSMakeRange([storage length], 0);
-  // An empty field becomes an expression: that is what the editor is for.
   if ([storage length] == 0) {
     [storage replaceCharactersInRange:NSMakeRange(0, 0) withString:@"="];
     at = NSMakeRange(1, 0);
@@ -319,8 +302,7 @@ static RDLFunctionInfo *RDLEntry(NSString *name, NSString *summary) {
   if (![nib instantiateWithOwner:ed topLevelObjects:NULL])
     return nil;
   RDLOwnWindow(ed.window);
-  // In code and not in the XIB: a text view's storage is reached through its
-  // layout manager, and Interface Builder has no way to repoint that.
+  // In code: Interface Builder can't repoint a text view's storage.
   [RDLExpressionTextStorage installedInTextView:ed.sourceView];
   [[ed.sourceView textStorage] setAttributedString:
                                    [[NSAttributedString alloc] initWithString:source ?: @""]];

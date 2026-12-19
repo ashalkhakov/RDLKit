@@ -1,15 +1,11 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// The runtime library function by function, and the table a call's name is
-// resolved in when an expression compiles.
 #import "RDLRuntimeLibrary.h"
 
 static id RDLArg(NSArray *vals, NSUInteger i) {
   return i < [vals count] ? vals[i] : nil;
 }
 
-// Everything after the first argument: what the formatting functions take as
-// their options.
+// What the formatting functions take as their options.
 static NSArray *RDLRest(NSArray *vals) {
   return [vals count] > 1 ? [vals subarrayWithRange:NSMakeRange(1, [vals count] - 1)] : @[];
 }
@@ -415,9 +411,7 @@ static id RDLFnFilter(NSString *name, NSArray *vals, RDLEvalScope *scope) {
   return kept;
 }
 
-// The maths of a Double: .NET's own answers, NaN and Infinity among them --
-// Sqrt(-1) is NaN and Log(0) -Infinity -- and #Error for an argument that is
-// not a number. Which one is decided by the name, once, here.
+// .NET's answers, NaN and Infinity included: Sqrt(-1) is NaN, Log(0) -Infinity.
 static id RDLFnOfDouble(NSString *name, NSArray *vals, RDLEvalScope *scope) {
   double (*ofDouble)(double) = NULL;
   if ([name isEqualToString:@"sqrt"])
@@ -434,7 +428,7 @@ static id RDLFnOfDouble(NSString *name, NSArray *vals, RDLEvalScope *scope) {
     ofDouble = tan;
   else if ([name isEqualToString:@"atan"])
     ofDouble = atan;
-  // Only the seven names above reach here, so there is always one.
+  // Only the seven names above reach here.
   if (ofDouble == NULL)
     return [RDLExprError errorWithMessage:[NSString stringWithFormat:@"'%@' is not declared.", name]];
   id x = RDLDoubleOperand(RDLArg(vals, 0));
@@ -450,8 +444,7 @@ static id RDLFnLog(NSString *name, NSArray *vals, RDLEvalScope *scope) {
                         : log([(RDLNumber *)x doubleValue]));
 }
 
-// Year to Second, and Weekday: Integers, of a date as CDate reads it. Each is
-// DatePart asked for one interval, which the name says.
+// Each is DatePart for the interval its name says.
 static id RDLFnDateComponent(NSString *name, NSArray *vals, RDLEvalScope *scope) {
   NSDictionary<NSString *, NSNumber *> *parts = @{
     @"year" : @(RDLDateIntervalNameYear), @"month" : @(RDLDateIntervalNameMonth), @"day" : @(RDLDateIntervalNameDay),
@@ -459,7 +452,7 @@ static id RDLFnDateComponent(NSString *name, NSArray *vals, RDLEvalScope *scope)
     @"weekday" : @(RDLDateIntervalNameWeekday)
   };
   NSNumber *interval = parts[name];
-  // Only the seven names above reach here, so there is always one.
+  // Only the seven names above reach here.
   if (interval == nil)
     return [RDLExprError errorWithMessage:[NSString stringWithFormat:@"'%@' is not declared.", name]];
   NSArray *partArguments = @[ interval, RDLArg(vals, 0) ?: [NSNull null],
@@ -471,8 +464,7 @@ static id RDLFnDayOrMonthName(NSString *name, NSArray *vals, RDLEvalScope *scope
   return RDLDayOrMonthName([name isEqualToString:@"monthname"], vals, scope.language);
 }
 
-// Math's and Financial's members, which SSRS makes available by their names
-// alone. Max and Min there are the aggregates, so they are not here.
+// Max and Min by name are the aggregates, so they are not here.
 static id RDLFnStaticMemberByName(NSString *name, NSArray *vals, RDLEvalScope *scope) {
   static NSSet<NSString *> *financial = nil;
   static dispatch_once_t once;
@@ -485,7 +477,6 @@ static id RDLFnStaticMemberByName(NSString *name, NSArray *vals, RDLEvalScope *s
   return RDLStaticMember([owner stringByAppendingString:name], vals, scope);
 }
 
-// The table the evaluator looks a name up in.
 static NSDictionary<NSString *, NSValue *> *RDLFunctionTable(void) {
   static NSDictionary<NSString *, NSValue *> *table = nil;
   static dispatch_once_t once;
@@ -597,15 +588,11 @@ static NSDictionary<NSString *, NSValue *> *RDLFunctionTable(void) {
 }
 
 id RDLCall(NSString *name, NSArray *vals, RDLEvalScope *scope) {
-  // The table first: a name it knows is a function of its own.
   {
     NSValue *found = RDLFunctionTable()[[name lowercaseString]];
     if (found) {
       RDLFunctionHandler handler = (RDLFunctionHandler)[found pointerValue];
-      // Whatever it answers is the call's value, nil included: CType and CObj
-      // hand back what they were given, and a report may give them nothing.
-      // Every name in the table is one its handler answers to, so there is no
-      // such thing here as a handler declining.
+      // nil is a valid answer: CType and CObj hand back what they were given.
       return handler([name lowercaseString], vals, scope);
     }
   }
@@ -618,37 +605,10 @@ id RDLCall(NSString *name, NSArray *vals, RDLEvalScope *scope) {
   RDLConversionTarget conversion = RDLConversionTargetNamed(n, &conversionStyle);
   if (conversion != RDLConversionTargetUnspecified)
     return RDLConvert(a0, conversion, conversionStyle);
-  // CType(value, type) cannot be honoured without .NET types, so it passes
-  // the value through rather than pretending to convert it.
-  // Val reads what number text starts with and never fails.
-          // Int goes down, Fix goes toward zero: they differ for negatives, which is
-  // the whole reason VB has both. Int(-2.7) is -3 and Fix(-2.7) is -2.
-  // StrDup(number, character): the character that many times; #Error for a
-  // count below zero or no character.
-      // DateSerial(year, month, day): the date, a month or day past its range carried
-  // into the next; a year of 0 to 99 is read as two digits and one below 0 is
-  // counted back from the year the report ran in.
-    // TimeSerial(hour, minute, second): the time on 1 January 0001, what runs past
-  // a minute or an hour carried on.
-    // DateValue and TimeValue: the date or the time a text or a date names, as
-  // CDate reads it.
-    // Str: a number as text, a space where a positive number's sign would go.
-    // StrComp(text, text, compare): -1, 0 or 1 as the first sorts before, with or
-  // after the second, ordinally unless CompareMethod.Text.
-    // StrConv(text, conversion): upper, lower or proper case; VB's conversions for
-  // East Asian scripts are #Error here.
-    // LSet and RSet: the text left- or right-aligned in that many characters,
-  // padded with spaces, or its first that many.
-    // AscW and ChrW: a character's UTF-16 code, and the character for one.
-      // GetChar(text, index): the character at that position, counting from 1.
-    // Filter(texts, match, include, compare): the texts that contain match, or
-  // with include False those that do not.
-    // An expression that fails is #Error before IsError is called, so what it is
-  // given is never an error; and this kit's data has no database nulls, only
-  // Nothing.
+  // A failing expression is #Error before IsError sees it, and this kit's data has no database nulls.
   if ([n isEqualToString:@"iserror"] || [n isEqualToString:@"isdbnull"])
     return RDLYes(NO);
-  // A function there is not: SSRS would not have accepted the report.
+  // SSRS would not have accepted the report.
   return [RDLExprError errorWithMessage:[NSString stringWithFormat:@"'%@' is not declared.", name]];
 }
 

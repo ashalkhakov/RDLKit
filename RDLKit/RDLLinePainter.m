@@ -3,9 +3,7 @@
 #import "RDLReport.h"
 #import "RDLCompatibility.h"
 
-// Points per inch: a line's direction is read from its size in inches, and a
-// size under half a point is no size at all.
-static const CGFloat kRDLLineDPI = 72.0;
+// In points: a size under half a point is no size.
 static const CGFloat kRDLLineFlat = 0.5;
 
 static CGFloat RDLLinePt(RDLLength *length, CGFloat fallback) {
@@ -26,15 +24,10 @@ static void RDLLineSetDash(NSBezierPath *p, RDLBorderStyle style) {
 @implementation RDLLinePainter
 
 + (RDLLineDirection)directionForWidth:(CGFloat)width height:(CGFloat)height {
-  // Under half a point of height is no height, and a negative height is no
-  // height either: MS-RDL draws a horizontal line for a negative Height and a
-  // vertical one for a negative Width. A plain comparison says both at once,
-  // which is why there is no fabs here -- taking the size's magnitude would
-  // turn a negative quarter inch into a real quarter inch and draw the slope
-  // the negative was there to rule out.
-  if (height * kRDLLineDPI < kRDLLineFlat)
+  // No fabs: MS-RDL draws a horizontal line for a negative Height and a vertical one for a negative Width.
+  if (height * RDLPointsPerInch < kRDLLineFlat)
     return RDLLineDirectionHorizontal;
-  if (width * kRDLLineDPI < kRDLLineFlat)
+  if (width * RDLPointsPerInch < kRDLLineFlat)
     return RDLLineDirectionVertical;
   return RDLLineDirectionSloped;
 }

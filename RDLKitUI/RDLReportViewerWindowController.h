@@ -4,7 +4,6 @@
 
 @class RDLReport;
 
-// A viewer in a window of its own, titled by the report.
 @interface RDLReportViewerWindowController : NSWindowController <NSWindowDelegate>
 - (instancetype)initWithViewer:(RDLReportViewController *)viewer;
 - (instancetype)initWithReport:(RDLReport *)report;

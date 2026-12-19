@@ -26,23 +26,16 @@ TARGETS = {
     # name: (group, sources phase, headers phase or None, resources phase or None)
     'RDLKit': ('45316B45CB436116EC434408', 'BBD96B25C463E4F2194995B6',
                 '7904DBFDD0ABC4FECE1D6E19', None),
-    # The viewer and the designer, as a framework (RDLKitUI/). A header
-    # registered here is made Public, which only the API is (RDLKitUI.h and
-    # what it imports): register an internal one's .m alone, and add the .h
-    # to the group by hand or with --shared-ref from a target without headers.
+    # Headers registered here become Public; register only the API's .h.
     'RDLKitUI': ('582420A36E459B31121B1DC9', 'D309EC81756F887B0B713410',
                  '24E8D77759D7E3A7B34C0124', 'BE7101C06E442BCFE7F3C587'),
     'RDLDesigner':    ('367BDD79C0EB7824B717F2C6', '9A62AC01A2B00BE761FA3E90',
                 None, 'F0BE7C60351F60A2424990B8'),
-    # The checks drive the tablix panel, so its XIB has to be in the test
-    # bundle as well: -bundleForClass: resolves there, not to RDLDesigner.app.
+    # -bundleForClass: resolves to the test bundle, so the XIBs go in it too.
     'RDLDesignerTests': ('9D4444B8635515926096826D', 'A38464B071A1A354E92781FB',
                           None, '0C7A1FD3B4E5A6C7D8E9F001'),
-    # Hosted in RDLDesigner.app (TEST_HOST), so it has no resources of its own.
     'RDLDesignerUITests': ('4E06CF1EB7168622901D7CCD', 'CF4048A249C714AA33CF3320', None, None),
-    # UDCode's RDL extension (UDCodeExtension/), and its tests, which compile
-    # its sources in: register a file of the extension's with --shared-ref for
-    # RDLTests.
+    # RDLTests compiles the extension's sources in: use --shared-ref for them.
     'RDL': ('268C8025E640F253EFE95057', '60C830235004F72B4513B4DA', None, '5F4F95A9AC25D60692A4B9D5'),
     'RDLTests': ('3A037570843C573DF39574A6', '5A98BBB7B39CDDE993A08575', None, '111FE4B953C633FC1FD291CA'),
 }
@@ -50,17 +43,13 @@ TARGETS = {
 FILETYPE = {
     '.h': 'sourcecode.c.h', '.m': 'sourcecode.c.objc',
     '.xib': 'file.xib', '.plist': 'text.plist.xml',
-    # Resources that are neither code nor markup: the app icon, the sample
-    # reports and the data they read.
     '.icns': 'image.icns', '.png': 'image.png',
     '.rdl': 'text.xml', '.json': 'text.json',
 }
 
-
 def uid(seed):
     """Stable 24-hex id, so re-running does not churn the file."""
     return hashlib.sha1(seed.encode()).hexdigest()[:24].upper()
-
 
 def insert_into_list(s, section_id, label, entry):
     """Append `entry` to the files=/children=( ... ) list of a given object.
@@ -80,7 +69,6 @@ def insert_into_list(s, section_id, label, entry):
         return s, False
     new = m.group(1) + body + entry + '\n' + m.group(3)
     return s[:m.start()] + new + s[m.end():], True
-
 
 def main():
     args = sys.argv[1:]
@@ -147,7 +135,6 @@ def main():
 
     open(PROJ, 'w').write(s)
     print('registered in %s: %s' % (target, ', '.join(added)))
-
 
 if __name__ == '__main__':
     main()

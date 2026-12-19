@@ -19,7 +19,6 @@ BOOL RDLSortExpressionsEqual(NSArray<RDLSortExpression *> *a, NSArray<RDLSortExp
   return YES;
 }
 
-// One row of the table: what to sort on, as written, and which way.
 @interface RDLSortRow : NSObject
 @property (nonatomic, copy) NSString *expression;
 @property (nonatomic, assign) BOOL descending;
@@ -39,11 +38,9 @@ BOOL RDLSortExpressionsEqual(NSArray<RDLSortExpression *> *a, NSArray<RDLSortExp
   RDLReport *_report;
 }
 
-// The way out of the field list, into the expression editor.
 static NSString *const kRDLSortExpressionItem = @"Expression…";
 
-// Every field, then the row's own expression when it is not one of them, then
-// the way to write one.
+// Fields, then the row's own expression if not among them, then "Expression…".
 - (NSArray<NSString *> *)itemsForRow:(RDLSortRow *)row {
   NSMutableArray *items = [NSMutableArray arrayWithArray:_fields];
   NSString *field = [RDLFilterEditor fieldNameInExpression:row.expression];
@@ -105,7 +102,7 @@ static NSString *const kRDLSortExpressionItem = @"Expression…";
     return nil;
   [ed.window center];
   NSInteger code = [NSApp runModalForWindow:ed.window];
-  [[ed.table window] makeFirstResponder:nil];  // commit whatever cell was being typed in
+  [[ed.table window] makeFirstResponder:nil]; // commit whatever cell was being typed in
   NSArray *edited = [ed sortExpressions];
   [ed.window orderOut:nil];
   return code == NSModalResponseOK ? edited : nil;
@@ -152,10 +149,9 @@ static NSString *const kRDLSortExpressionItem = @"Expression…";
 - (void)addSort:(id)sender {
   (void)sender;
   RDLSortRow *row = [[RDLSortRow alloc] init];
-  // The first field, so the row reads as something to change rather than a
-  // blank to fill in.
+  // So the row reads as something to change rather than a blank.
   NSString *field = [_fields firstObject];
-  row.expression = field ? [NSString stringWithFormat:@"=Fields!%@.Value", field] : @"";
+  row.expression = [RDLValue sourceReadingField:field] ?: @"";
   [_rows addObject:row];
   [self select:(NSInteger)[_rows count] - 1];
 }
@@ -169,7 +165,7 @@ static NSString *const kRDLSortExpressionItem = @"Expression…";
   [self select:MIN(row, (NSInteger)[_rows count] - 1)];
 }
 
-// Which sort decides first is the order of the rows, so the rows move.
+// Row order is sort precedence.
 - (void)moveSortUp:(id)sender {
   (void)sender;
   NSInteger row = [self selectedIndex];
@@ -252,7 +248,7 @@ static NSString *const kRDLSortExpressionItem = @"Expression…";
     [_table selectRowIndexes:[NSIndexSet indexSetWithIndex:(NSUInteger)row] byExtendingSelection:NO];
     [self editExpression:nil];
   } else if ([_fields containsObject:chosen]) {
-    r.expression = [NSString stringWithFormat:@"=Fields!%@.Value", chosen];
+    r.expression = [RDLValue sourceReadingField:chosen];
   } else if (chosen != nil) {
     r.expression = chosen;
   }

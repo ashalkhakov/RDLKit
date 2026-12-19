@@ -8,17 +8,12 @@
 #import "RDLTabBadge.h"
 #import "RDLTextDiff.h"
 
-// The report's problems, among the document's diagnostics.
 static UDDiagnosticSource const RDLIssueSource = @"rdl";
-// The Document Outline's width when the tab opens, and its narrowest.
 static const CGFloat RDLOutlineWidth = 220;
 static const CGFloat RDLOutlineMinimum = 160;
 
-// The tab's view (RDLEditor.xib): its controller after it in the chain,
-// wherever UDCode puts it, so the Editor menu's items and Undo reach the tab.
-// AppKit puts a view controller there by itself (since 10.10); gnustep-gui
-// does not; and a view put in another is given its superview as the next
-// responder again.
+// Keeps its controller next in the responder chain: AppKit does this for view
+// controllers, gnustep-gui does not, and reparenting resets it.
 @interface RDLEditorView : NSView
 @property (nonatomic, weak) IBOutlet NSResponder *controller;
 @end
@@ -37,9 +32,7 @@ static const CGFloat RDLOutlineMinimum = 160;
 
 @end
 
-// An inspector's tab's image, as Xcode's are: its SF Symbol on macOS; on
-// GNUstep, which has none, drawn alike. Report: a ruler (the page, its
-// margins); Attributes: sliders; Style: a brush.
+// SF Symbols on macOS; GNUstep has none, so drawn by hand.
 static NSImage *RDLInspectorImage(NSString *title) {
   NSDictionary *symbols =
       @{@"Report" : @"ruler", @"Attributes" : @"slider.horizontal.3", @"Style" : @"paintbrush"};
@@ -106,10 +99,8 @@ static NSImage *RDLInspectorImage(NSString *title) {
 @property (nonatomic, readwrite, copy) NSString *problem;
 @end
 
-// The designer's undo: none, the text's being the undo. Emptying an undo
-// manager turns its registration back on (-removeAllActions, AppKit's and
-// GNUstep's both), and the designer empties it on every read, the extension
-// after every write: this one stays off.
+// Records nothing (the text's undo is the undo). -removeAllActions re-enables
+// registration on both AppKit and GNUstep, so it is turned off again.
 @interface RDLNoUndoManager : NSUndoManager
 @end
 
@@ -133,14 +124,9 @@ static NSImage *RDLInspectorImage(NSString *title) {
 
 @implementation RDLEditorViewController {
   __weak id<UDWorkbench> _workbench;
-  // The designer's undo, which records nothing: the text's is the undo.
   NSUndoManager *_designerUndo;
-  // The text being read (what the designer reports then is no change of the
-  // user's), or written (what the text model reports then is the designer's
-  // own).
   BOOL _reading;
   BOOL _writing;
-  // Each problem's item, by its diagnostic's line and message.
   NSMutableDictionary<NSString *, NSString *> *_issueItems;
 }
 
@@ -171,14 +157,10 @@ static NSImage *RDLInspectorImage(NSString *title) {
 
 #pragma mark Reading
 
-// The folder the report's relative names (its data documents, subreports,
-// images) resolve against: its file's.
 - (NSURL *)baseURL {
   return [_document.fileURL URLByDeletingLastPathComponent];
 }
 
-// The designer, hosted, for the first text that is a report, recording no
-// undo of its own.
 - (RDLReportDesigner *)makeDesigner {
   _designerUndo = [[RDLNoUndoManager alloc] init];
   RDLReportDesigner *designer = [[RDLReportDesigner alloc] initWithReport:nil
@@ -188,7 +170,6 @@ static NSImage *RDLInspectorImage(NSString *title) {
   return designer;
 }
 
-// The text read into the designer; or, when it is no report, why.
 - (void)read {
   NSData *data = [[_document.textModel getValue] dataUsingEncoding:NSUTF8StringEncoding];
   if (_designer == nil)
@@ -205,9 +186,8 @@ static NSImage *RDLInspectorImage(NSString *title) {
   [self scheduleIssues];
 }
 
-// The text changed, not by the designer: read again, at once while the tab
-// shows (an undo), a moment later while it does not (typed in a tab of its
-// text, each key would be a read of the whole report).
+// Read at once when visible (an undo); deferred otherwise so typing in a text
+// tab does not reparse the whole report per key.
 - (void)textDidChange:(NSNotification *)notification {
   (void)notification;
   if (_writing)
@@ -219,7 +199,6 @@ static NSImage *RDLInspectorImage(NSString *title) {
     [self performSelector:@selector(readAgain) withObject:nil afterDelay:0.3];
 }
 
-// Read again, the item that was selected selected again where it still is.
 - (void)readAgain {
   NSString *selected = [_designer selectedItemName];
   [self read];
@@ -229,8 +208,7 @@ static NSImage *RDLInspectorImage(NSString *title) {
 
 #pragma mark Writing
 
-// The report changed: written once the change is done (one user's action is
-// several of the designer's), so one action is one edit of the text, one undo.
+// Deferred so one user action (several designer changes) is one text edit and one undo.
 - (void)reportDesignerDidChange:(RDLReportDesigner *)designer {
   (void)designer;
   if (_reading)
@@ -240,9 +218,7 @@ static NSImage *RDLInspectorImage(NSString *title) {
   [_workbench closeLibrary];
 }
 
-// The report written as the text: an edit for each run of lines that differs
-// (RDLLineChanges), made at once, so undone as one, and a diff of the file
-// says what changed.
+// Line-run edits applied together: undone as one, and the file's diff stays minimal.
 - (void)write {
   [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(write) object:nil];
   if (_designer == nil || self.problem != nil)
@@ -250,7 +226,7 @@ static NSImage *RDLInspectorImage(NSString *title) {
   NSString *text = [_designer RDLString];
   UDTextModel *model = _document.textModel;
   NSString *old = [model getValue];
-  // A byte order mark the text as read did not show.
+  // Drop a byte order mark the original text did not have.
   if ([text hasPrefix:@"﻿"] && ![old hasPrefix:@"﻿"])
     text = [text substringFromIndex:1];
   if (text == nil || [text isEqualToString:old])
@@ -265,16 +241,13 @@ static NSImage *RDLInspectorImage(NSString *title) {
   _writing = YES;
   [model applyEdits:edits];
   _writing = NO;
-  // The designer opens a group for each action even with nothing recorded:
-  // kept empty, it never says it has something to undo.
+// The designer opens an undo group per action even with nothing recorded.
   [_designerUndo removeAllActions];
   [self scheduleIssues];
 }
 
 #pragma mark Showing
 
-// The designer's parts in the tab, and the tab after the designer's view in
-// the chain; or why there is none.
 - (void)show {
   if (![self isViewLoaded])
     return;
@@ -304,8 +277,6 @@ static NSImage *RDLInspectorImage(NSString *title) {
   }
 }
 
-// The Document Outline keeps its width as the tab is resized, the editor
-// taking the difference.
 - (BOOL)splitView:(NSSplitView *)splitView shouldAdjustSizeOfSubview:(NSView *)subview {
   (void)splitView;
   return subview != _outlineHost;
@@ -321,16 +292,11 @@ static NSImage *RDLInspectorImage(NSString *title) {
 
 #pragma mark Issues
 
-// The report's problems found again a moment after it changes (a burst of
-// changes finds them once), as the designer's Problems pane does.
 - (void)scheduleIssues {
   [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(findIssues) object:nil];
   [self performSelector:@selector(findIssues) withObject:nil afterDelay:0.5];
 }
 
-// The problems as the document's diagnostics: each at the line its item is
-// written on (its Name's), the report's first line when it is about no item;
-// none while the text is no report.
 - (void)findIssues {
   NSMutableArray *items = [NSMutableArray array];
   _issueItems = [NSMutableDictionary dictionary];
@@ -376,7 +342,6 @@ static NSImage *RDLInspectorImage(NSString *title) {
   return groups != nil ? @[ groups ] : @[];
 }
 
-// Its badge, as the designer's tab bars have them.
 - (NSImage *)imageForBottomAreaViewController:(NSViewController *)viewController {
   if (viewController != _designer.groupsController)
     return nil;
@@ -402,8 +367,7 @@ static NSImage *RDLInspectorImage(NSString *title) {
 
 #pragma mark The designer (RDLReportDesignerDelegate)
 
-// A part brought forward in its pane: the Attributes inspector, unless Style
-// (which shows the selection too) is the one in front; the groups.
+// Don't steal focus from the Style inspector, which shows the selection too.
 - (void)reportDesigner:(RDLReportDesigner *)designer showPart:(NSViewController *)part {
   NSArray *inspectors = designer.inspectorControllers;
   if ([inspectors indexOfObjectIdenticalTo:part] != NSNotFound) {
@@ -415,7 +379,6 @@ static NSImage *RDLInspectorImage(NSString *title) {
   }
 }
 
-// A subreport opened as UDCode opens a file: in a tab of its own.
 - (BOOL)reportDesigner:(RDLReportDesigner *)designer openSubreportAtURL:(NSURL *)url {
   (void)designer;
   [_workbench showURL:url];
@@ -424,8 +387,7 @@ static NSImage *RDLInspectorImage(NSString *title) {
 
 #pragma mark Actions
 
-// The designer's commands reach it from anywhere in the tab: from the
-// Document Outline, which is outside its view, too.
+// Forwarded so commands work from the Document Outline, outside the designer's view.
 - (BOOL)isDesignerCommand:(SEL)action {
   for (RDLReportDesignerCommand *command in [RDLReportDesigner commands])
     if (sel_isEqual(command.action, action))

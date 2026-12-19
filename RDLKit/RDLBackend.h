@@ -1,7 +1,7 @@
 #import <Foundation/Foundation.h>
 @class RDLLaidOutPage;
 
-// Render pipeline sink. Layout produces pages of elements; a backend paints them.
+// Render pipeline sink: layout produces pages of elements, a backend paints them.
 @protocol RDLBackend <NSObject>
 @property (nonatomic, readonly) NSString *name;
 @property (nonatomic, readonly) NSString *pathExtension;

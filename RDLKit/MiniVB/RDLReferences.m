@@ -1,7 +1,4 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// What a reference reads: Fields!, Parameters!, Globals! and User!, and
-// another text box's value or a variable, as layout recorded them.
 #import "RDLRuntimeLibrary.h"
 
 static id RDLEvaluateField(RDLEvalScope *scope, RDLExprNode *node) {
@@ -9,10 +6,7 @@ static id RDLEvaluateField(RDLEvalScope *scope, RDLExprNode *node) {
   BOOL missing = [node.prop caseInsensitiveCompare:@"IsMissing"] == NSOrderedSame;
   if (scope.row == nil)
     return missing ? RDLYes(YES) : nil;
-  // Through the node's memo: this runs once per row of the dataset, and
-  // resolving the key each time costs several times the lookup. The key is
-  // the field's DataField; reading the row by the field's Name found nothing
-  // whenever the two differed.
+  // Memoized on the node: this runs once per row. Keyed by DataField, not Name, which can differ.
   RDLField *field = [scope.dataSet fieldNamed:name];
   id v = [node valueFromRow:scope.row
                           key:([scope.dataSet rowKeyForFieldNamed:name] ?: name)];
@@ -20,22 +14,16 @@ static id RDLEvaluateField(RDLEvalScope *scope, RDLExprNode *node) {
     v = [field.value evaluateInScope:scope];
   if (missing)
     return RDLYes(v == nil);
-  // A number from the data source -- a JSON document's, a host's KVC object's --
-  // as the number it is.
   if ([v isKindOfClass:[NSNumber class]] && !RDLNumberIsBoolean(v))
     v = [RDLNumber numberWithFoundationNumber:v];
   RDLNumericType carried = RDLNumericTypeUnspecified;
   RDLConversionTarget declared = RDLConversionTargetOfFieldType(field.dataType, &carried);
   BOOL typed = declared != RDLConversionTargetUnspecified || field.dataType == RDLFieldDataTypeDateTime ||
                field.dataType == RDLFieldDataTypeBoolean;
-  // Nothing as a collection holds it, and a typed column's empty value as a text
-  // source writes it, where a data extension would hand over DBNull. A String
-  // field's "" is a string.
+  // An empty value in a typed column is Nothing, as a data extension's DBNull would be; a String field's "" stays a string.
   if (v == [NSNull null] || (typed && [v isKindOfClass:[NSString class]] && [(NSString *)v length] == 0))
     return nil;
-  // In the type the report declared, as SSRS hands a report its data: the
-  // text "12" in an Integer field is the Integer 12, "2026-06-03" in a DateTime
-  // one a date, and text that is neither there is #Error. Nothing stays Nothing.
+  // Converted to the declared type as SSRS does: "12" in an Integer field is 12, text that does not convert is #Error.
   if (field.dataType == RDLFieldDataTypeDateTime && [v isKindOfClass:[NSString class]] && !RDLIsNothing(v))
     return RDLConvertToDate(v);
   if (field.dataType == RDLFieldDataTypeBoolean && !RDLIsNothing(v) && !RDLNumberIsBoolean(v))
@@ -47,8 +35,6 @@ static id RDLEvaluateField(RDLEvalScope *scope, RDLExprNode *node) {
   return RDLValueConvertedTo(v, declared);
 }
 
-// The report's parameters as this scope has them, worked out the first time
-// they are read.
 static RDLParameterValues *RDLParametersOfScope(RDLEvalScope *scope) {
   if (scope.parameterValues == nil && scope.report != nil) {
     RDLRenderEnvironment *environment = [[RDLRenderEnvironment alloc] init];
@@ -62,9 +48,6 @@ static RDLParameterValues *RDLParametersOfScope(RDLEvalScope *scope) {
   return scope.parameterValues;
 }
 
-// Parameters!Name: its Value, the Label its value goes under -- the valid
-// value's label, or the value itself when it has none -- how many values it
-// has, and whether it may have several.
 static id RDLParam(RDLEvalScope *scope, NSString *name, NSString *prop) {
   RDLParameterValue *parameter = [RDLParametersOfScope(scope) valueNamed:name];
   if (parameter == nil)
@@ -118,7 +101,7 @@ static id RDLGlobal(RDLEvalScope *scope, NSString *name) {
     format.interactive = scope.renderFormat != RDLRenderFormatPDF;
     return format;
   }
-  // A report rendered here has no folder on a report server, and no server.
+  // A local report has no report server or folder.
   return @"";
 }
 
@@ -141,11 +124,8 @@ id RDLLoadReference(RDLOpcode opcode, RDLExprNode *node, RDLEvalScope *scope) {
     return RDLGlobal(scope, node.name);
   case RDLOpcodeLoadUser:
     return RDLUser(scope, node.name);
-  // Another textbox's value, as the layout recorded it when it placed that
-  // textbox.
   case RDLOpcodeLoadReportItem:
     return RDLOutOfCollection(scope.reportItemValues[node.name ?: @""]);
-  // A report or group variable, as layout worked it out for this scope.
   case RDLOpcodeLoadVariable:
     return RDLOutOfCollection(scope.variableValues[node.name ?: @""]);
   default:

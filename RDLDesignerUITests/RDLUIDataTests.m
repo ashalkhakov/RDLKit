@@ -1,9 +1,4 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// Data, parameters, expressions and the preview (RDL-DESIGNER-USE-CASES.md,
-// J, K and O): a report built from nothing on a delimited-text file, a
-// parameter added and named, an expression written in the editor, and
-// previews of reports reading JSON and XML.
 #import "RDLUITestCase.h"
 
 @interface RDLUIDataTests : RDLUITestCase
@@ -11,7 +6,6 @@
 
 @implementation RDLUIDataTests
 
-// The words on the preview's pages.
 - (NSString *)previewTextOf:(RDLDocument *)doc {
   id preview = [[self designerOf:doc] valueForKey:@"preview"];
   NSMutableArray *texts = [NSMutableArray array];
@@ -30,16 +24,13 @@
   return preview;
 }
 
-// DAT-01, DAT-02, DAT-03, TBL-01, PRE-01: a report made from nothing on a
-// CSV file beside it -- a data source of the CSV kind naming the file, a
-// dataset reading it, a table of its fields -- previews with the file's rows.
 - (void)testAReportOnADelimitedTextFile {
   RDLDocument *doc = [self newBlankReport];
   NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:[[NSUUID UUID] UUIDString]];
   [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:NULL];
   [@"Item,Qty\nWalnut desk,2\nOak shelf,5\nBirch stool,11\n" writeToFile:[dir stringByAppendingPathComponent:@"stock.csv"]
                                                               atomically:YES encoding:NSUTF8StringEncoding error:NULL];
-  // A file of its own first: what it reads is beside it.
+  // Saved first, so what it reads is beside it.
   RDLUIAnswerFilePanel([NSURL fileURLWithPath:[dir stringByAppendingPathComponent:@"Stock.rdl"]]);
   XCTAssertTrue(RDLUIMenu(@"File > Save As…"));
   RDLUIWaitFor(3, ^BOOL { return [doc fileURL] != nil; });
@@ -47,12 +38,10 @@
 
   XCTAssertTrue([self clickTab:@"Datasets" inBar:@"leftTabBar" of:doc], @"there is a Datasets tab");
   RDLUIPump(0.2);
-  // A data source first, with its own +: its pane opens.
   RDLUIClick([[[self designerOf:doc] valueForKey:@"dataSourceNavigator"] valueForKey:@"addButton"]);
   XCTAssertEqual([doc.report.dataSources count], (NSUInteger)1, @"+ adds a data source");
   RDLDataSource *source = [doc.report.dataSources firstObject];
   id datasets = [[self designerOf:doc] valueForKey:@"datasetNavigator"];
-  // The source's kind and file, in the pane it opens in.
   id pane = [[self designerOf:doc] valueForKey:@"dataSourceView"];
   XCTAssertFalse([(NSView *)pane isHiddenOrHasHiddenAncestor], @"the data source's pane is showing");
   XCTAssertTrue(RDLUIChoosePopUp([pane valueForKey:@"typePop"], @"CSV"));
@@ -66,7 +55,7 @@
   XCTAssertEqual([doc.report.dataSets count], (NSUInteger)1, @"a dataset on the source");
   RDLDataSet *ds = [doc.report.dataSets firstObject];
   XCTAssertEqualObjects(ds.dataSourceName, source.name);
-  // Its pane reads the document when asked, which is what finds its fields.
+  // Its pane reads the document only when asked, which is what finds its fields.
   id fieldsPane = [[self designerOf:doc] valueForKey:@"datasetFields"];
   NSButton *load = RDLUIFindView(fieldsPane, [NSButton class], ^BOOL(NSButton *b) {
     return sel_isEqual([b action], @selector(loadData:));
@@ -76,7 +65,6 @@
   XCTAssertEqualObjects([ds.fields valueForKey:@"name"], (@[ @"Item", @"Qty" ]),
                         @"the dataset's fields are the file's columns");
 
-  // A table of what it reads.
   [[self contextOf:doc].selection selectBandWithKey:@"body"];
   RDLTablix *table = (RDLTablix *)[self addElement:@"Tablix" toDocument:doc];
   XCTAssertTrue([table isKindOfClass:[RDLTablix class]]);
@@ -90,8 +78,6 @@
   [[preview valueForKey:@"window"] orderOut:nil];
 }
 
-// DAT-02: a dataset asked for before there is any source to read offers to
-// make the source first, and then makes the dataset.
 - (void)testADatasetAskedForFirstOffersASource {
   RDLDocument *doc = [self newBlankReport];
   XCTAssertTrue([self clickTab:@"Datasets" inBar:@"leftTabBar" of:doc]);
@@ -112,8 +98,6 @@
   XCTAssertEqualObjects([doc.report.dataSets[0] dataSourceName], [doc.report.dataSources[0] name]);
 }
 
-// DAT-07, DAT-08: parameters added in their navigator, named in their
-// inspector, and moved up; each undone.
 - (void)testParametersAreAddedNamedAndMoved {
   RDLDocument *doc = [self newBlankReport];
   XCTAssertTrue([self clickTab:@"Datasets" inBar:@"leftTabBar" of:doc]);
@@ -137,10 +121,6 @@
   XCTAssertNotEqualObjects(second.name, @"Season", @"and another takes the name back");
 }
 
-// EXP-01, EXP-02, INSP-10: f(x) beside a style property opens the expression
-// editor; what is unfinished is said as it is typed, and OK stores what is
-// written as an expression. (Beside the value it opens the rich-text editor,
-// RTF-05.)
 - (void)testTheExpressionEditorChecksAndStores {
   RDLDocument *doc = [self newBlankReport];
   [[self contextOf:doc].selection selectBandWithKey:@"body"];
@@ -172,7 +152,6 @@
   });
   RDLUIClick(fx);
   RDLUIPump(0.3);
-  // As the file will have it.
   NSString *xml = [doc XMLString];
   XCTAssertTrue([xml rangeOfString:@"<Color>=IIf(Globals!PageNumber &gt; 1, \"Gray\", \"Black\")</Color>"].location != NSNotFound,
                 @"OK stores what was written as the box's colour expression");
@@ -189,8 +168,6 @@
                 [[[[self designerOf:doc] window] firstResponder] class]);
 }
 
-// PRE-01, DAT-06: a report reading a JSON document and an XML one previews
-// with the rows of both.
 - (void)testPreviewReadsJSONAndXML {
   RDLDocument *doc = [self openWithFileMenu:[self copyOfSample:@"HarborManifest"]];
   id preview = [self previewOf:doc];
@@ -205,9 +182,6 @@
   [[preview valueForKey:@"window"] orderOut:nil];
 }
 
-// The Generator: File > Generator opens it on the report in front; Bind Data
-// reads what the report names, the preview shows its rows, and each export
-// button writes its format where the save panel says.
 - (void)testTheGeneratorReadsRendersAndExports {
   RDLDocument *doc = [self openWithFileMenu:[self copyOfSample:@"QuarterlyLedger"]];
   XCTAssertTrue(RDLUIMenu(@"File > Generator"));

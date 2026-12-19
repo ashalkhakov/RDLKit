@@ -46,16 +46,12 @@ NSXMLElement *RDLNewText(NSString *name, NSString *text) {
   return el;
 }
 
-// Take an element out of its parent so it can be put somewhere else. The
-// subtree, including its namespace, comes with it.
 NSXMLElement *RDLTake(NSXMLElement *el) {
   [el detach];
   return el;
 }
 
-// Sum the <Width>/<Height> of a run of elements, in inches. Used to give a
-// converted data region the Width and Height that 2005 left implicit and 2010
-// requires -- an item with no size lays out as nothing.
+// In inches. 2010 requires the Width and Height that 2005 left implicit; an item with no size lays out as nothing.
 NSString *RDLSumExtent(NSArray<NSXMLElement *> *elements, NSString *name) {
   CGFloat total = 0;
   for (NSXMLElement *e in elements) {
@@ -66,9 +62,7 @@ NSString *RDLSumExtent(NSArray<NSXMLElement *> *elements, NSString *name) {
   return [NSString stringWithFormat:@"%.5gin", (double)total];
 }
 
-// 2005 lets a data region leave DataSetName out when the report has exactly
-// one dataset; from 2008 the element is required. Materialise it, or the
-// region finds no rows and renders only its no-rows message.
+// 2005 may leave DataSetName out when there is one dataset; from 2008 it is required, else the region finds no rows.
 void RDLFillDataSetName(NSXMLElement *region, NSXMLElement *root) {
   if (RDLKid(region, @"DataSetName") != nil)
     return;
@@ -80,7 +74,6 @@ void RDLFillDataSetName(NSXMLElement *region, NSXMLElement *root) {
     [region addChild:RDLNewText(@"DataSetName", name)];
 }
 
-// The element the whole document hangs off, for the rules that need to see it.
 NSXMLElement *RDLRootOf(NSXMLElement *el) {
   NSXMLNode *n = el;
   while ([n parent] != nil && [[n parent] kind] == NSXMLElementKind)

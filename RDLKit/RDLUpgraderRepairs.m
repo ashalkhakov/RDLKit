@@ -1,17 +1,8 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-// What this kit used to write that no schema has. Its files announced the
-// 2010 namespace, so no migration sees these; they are put right on every
-// document once it is in the current grammar, where none of them can be
-// mistaken for something a schema means.
+// Fixes for what this kit used to write that no schema has; its files claimed 2010, so no migration sees these.
 #import "RDLUpgraderSupport.h"
 
 #pragma mark - Chart names
-
-// Charts from before this kit used the spec's names: a series typed Pie,
-// Doughnut or Bubble where RDL says Shape/Pie, Shape/Doughnut and
-// Scatter/Bubble; an axis with Hidden, MajorInterval and MajorTickMarks where
-// RDL has Visible, Interval and ChartMajorTickMarks/Type; grid lines and data
-// labels with Hidden where RDL has Enabled and Visible.
 
 static void RDLUpgradeChartSeriesKind(NSXMLElement *series) {
   NSXMLElement *type = RDLKid(series, @"Type");
@@ -66,8 +57,7 @@ static void RDLUpgradeChartDataLabel(NSXMLElement *label) {
   if (hidden)
     RDLReplaceKid(label, hidden, RDLNewText(@"Visible", RDLSaysTrue(hidden) ? @"false" : @"true"));
   else if ([RDLElems(label) count] == 0)
-    // An empty label element was how this kit said "show the labels"; in the
-    // spec a label is hidden unless it says Visible.
+    // An empty label element was how this kit said "show the labels"; in the spec a label is hidden unless Visible.
     [label addChild:RDLNewText(@"Visible", @"true")];
 }
 
@@ -83,15 +73,9 @@ static void RDLUpgradeChartNames(NSXMLElement *el) {
     RDLUpgradeChartNames(child);
 }
 
-// PageName inside PageBreak is RDLKit's own invention -- no schema has it
-// there -- and files this kit wrote carry it. It belongs to the region or the
-// group that owns the break, so that is where it goes.
-
 #pragma mark - Page names
 
-// PageName inside PageBreak is RDLKit's own invention -- no schema has it
-// there -- and files this kit wrote carry it. It belongs to the region or the
-// group that owns the break, so that is where it goes.
+// PageName inside PageBreak is this kit's invention; it belongs to the region or group that owns the break.
 static void RDLUpgradePageNames(NSXMLElement *el) {
   for (NSXMLElement *child in RDLElems(el))
     RDLUpgradePageNames(child);
@@ -108,8 +92,7 @@ static void RDLUpgradePageNames(NSXMLElement *el) {
 }
 
 void RDLRepairRDLKitOutput(NSXMLElement *root) {
-  // A <Name> child is not in any schema: RDLKit wrote one for years, and the
-  // reader wants the name where the current writer puts it.
+  // <Name> is in no schema; this kit wrote one for years.
   NSXMLElement *legacyName = RDLKid(root, @"Name");
   if (legacyName && RDLKid(root, @"ReportName") == nil)
     [legacyName setName:@"ReportName"];

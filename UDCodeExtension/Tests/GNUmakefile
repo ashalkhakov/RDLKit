@@ -1,10 +1,4 @@
-# The RDL extension's tests (an XCTest bundle; tools-xctest), against UDCode's
-# SDK installed: the extension's sources and RDLKitUI's compiled in (their XIBs
-# found in this bundle, as in RDL.bundle), UDCodeKit's document and text model
-# linked.
-#
-#   make            build the bundle
-#   make run-tests  build and run it (under xvfb-run where there is no display)
+# The RDL extension's XCTest bundle, against an installed UDCode SDK; `make run-tests` runs it.
 include $(GNUSTEP_MAKEFILES)/common.make
 
 BUNDLE_NAME = RDLTests

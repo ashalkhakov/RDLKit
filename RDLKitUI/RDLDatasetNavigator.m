@@ -15,16 +15,10 @@
 
 @implementation RDLDatasetNavigator {
   RDLEditingContext *_context;
-  // Set while this pane is putting the selection back after a reload.
-  // -selectRowIndexes: tells the delegate the selection changed even when it
-  // has not on GNUstep, where Cocoa stays quiet -- and the delegate answers by
-  // switching panes and tabs, from inside the table's own reload. The outline
-  // guards its own reselection the same way, for the same reason.
+  // On GNUstep -selectRowIndexes: notifies the delegate even when nothing changed, which switched panes mid-reload.
   BOOL _reselecting;
 }
 
-// Puts the selection back without telling anyone: this is the pane catching up
-// with the report, not the user choosing a dataset.
 - (void)selectRow:(NSUInteger)row {
   _reselecting = YES;
   [_table selectRowIndexes:[NSIndexSet indexSetWithIndex:row] byExtendingSelection:NO];
@@ -41,10 +35,7 @@
   RDLFillHost(self, _content);
   RDLSetToolbarIcon(_addButton, RDLToolbarGlyphAdd);
   RDLSetToolbarIcon(_removeButton, RDLToolbarGlyphRemove);
-  // -tableViewSelectionDidChange: only fires when the selection CHANGES, so
-  // clicking the row that is already selected says nothing. It is still the
-  // user asking for that dataset, so the click itself is an action too -- the
-  // XIB connects it to -rowClicked:.
+  // Selection-change doesn't fire for a click on the selected row, so the XIB also connects -rowClicked:.
   [_table setAllowsEmptySelection:YES];
   return self;
 }
@@ -65,13 +56,7 @@
 
 #pragma mark - Adding and removing
 
-// A dataset with no fields is still a dataset: a tablix has to name one, and
-// the fields are filled in afterwards. That is the same rule scaffolding
-// follows when it imports a table.
-// A dataset reads from a data source, so there has to be one first -- the same
-// order Report Builder makes you work in, and what MS-RDL means by
-// Query/DataSourceName. A dataset naming nothing has nowhere to read from and
-// nothing to say about what it holds.
+// A dataset needs a data source first (MS-RDL's Query/DataSourceName), the order Report Builder enforces.
 - (BOOL)canAddDataSet {
   return [_context.report.dataSources count] > 0;
 }
@@ -79,30 +64,18 @@
 - (void)addDataSet:(id)sender {
   (void)sender;
   if (![self canAddDataSet]) {
-    // Asking rather than telling: the window is what puts the question to the
-    // person and what owns the data-source navigator that answers it. A pane
-    // that ran its own modal would also be a pane no check could drive.
+    // The window owns the question and the data-source navigator; a pane running its own modal couldn't be checked.
     if ([_delegate respondsToSelector:@selector(datasetNavigatorNeedsDataSource:)])
       [_delegate datasetNavigatorNeedsDataSource:self];
     if (![self canAddDataSet])
       return;
   }
-  RDLDataSource *source = [_context.report.dataSources firstObject];
-  RDLDataSet *ds = [[RDLDataSet alloc] init];
-  NSUInteger n = 1;
-  NSString *name = @"DataSet1";
-  while ([_context.report dataSetNamed:name])
-    name = [NSString stringWithFormat:@"DataSet%lu", (unsigned long)++n];
-  ds.name = name;
-  // The source it reads, and the query that takes everything in it: a starting
-  // point that renders, rather than one that silently reads nothing.
-  ds.dataSourceName = source.name;
-  ds.commandText = @"$[*]";
+  RDLDataSet *ds = [_context.report newDataSet];
   [_context.editor addDataSet:ds];
   [self reload];
   NSUInteger i = [_context.report.dataSets indexOfObject:ds];
   if (i != NSNotFound) {
-    // Adding one IS choosing it, so this selection is announced.
+    // Adding is choosing, so this selection is announced.
     [self selectRow:i];
     [_delegate datasetNavigator:self didSelectDataSet:ds];
   }
