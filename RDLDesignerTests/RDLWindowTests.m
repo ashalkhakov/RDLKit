@@ -21,6 +21,8 @@
 #import "RDLPreviewWindow.h"
 #import "RDLProblemsView.h"
 #import "RDLGroupsView.h"
+#import "RDLParameterLayoutPane.h"
+#import "RDLParameterGridView.h"
 #import "RDLSourceView.h"
 #import "RDLOutlineDataSource.h"
 #import "RDLValueListEditor.h"
@@ -141,7 +143,8 @@ static NSArray<NSView *> *RDLEveryViewUnder(NSView *view) {
     XCTFail(@"%@", [NSString stringWithFormat:@"the canvas gained %g of the split's %g",
                                               NSWidth([panes[1] frame]) - centreWas, splitGrew]);
 
-  NSScrollView *canvasScroll = [wc valueForKey:@"canvasScroll"];
+  // The canvas with the Parameters pane over it.
+  NSView *canvasScroll = [wc valueForKey:@"canvasArea"];
   NSView *groupsHost = [wc valueForKey:@"groupsHost"];
   if (NSHeight([canvasScroll frame]) + NSHeight([groupsHost frame]) < NSHeight([panes[1] frame]) - 40)
     XCTFail(@"%@", @"the canvas and the groups pane should fill the centre pane between them");
@@ -1129,6 +1132,56 @@ static NSTabView *_centerTabViewOf(id wc) {
                                                                       context:ctx];
   if (editor == nil)
     XCTFail(@"%@", @"the group the pane has picked out should open in the properties panel");
+}
+
+// The viewer's bar puts each prompt in its cell; a hidden one leaves its cell empty, a row of nothing takes no room.
+- (void)testPromptsSitInTheirParameterLayoutCells {
+  RDLReport *report = [RDLReport emptyReportNamed:@"Asks"];
+  for (NSString *name in @[ @"A", @"B", @"Quiet", @"C" ]) {
+    RDLParameter *p = [report newParameter];
+    p.name = name;
+    p.prompt = name;
+    p.hidden = [name isEqualToString:@"Quiet"];
+    [report.parameters addObject:p];
+  }
+  RDLParameterLayout *layout = [RDLParameterLayout defaultLayout];
+  layout.numberOfRows = 3;
+  layout.cells = @[ [RDLParameterCell cellWithParameterName:@"A" column:2 row:0],
+                    [RDLParameterCell cellWithParameterName:@"B" column:0 row:0],
+                    [RDLParameterCell cellWithParameterName:@"Quiet" column:0 row:1],
+                    [RDLParameterCell cellWithParameterName:@"C" column:1 row:2] ];
+  report.parameterLayout = layout;
+  RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
+  RDLParameterPrompts *prompts = [[RDLParameterPrompts alloc] initWithFrame:NSMakeRect(0, 0, 400, 0) document:ctx.document];
+  prompts.followsLayout = YES;
+  [prompts reload];
+  NSMutableDictionary<NSString *, NSValue *> *fields = [NSMutableDictionary dictionary];
+  for (NSView *v in RDLEveryViewUnder(prompts))
+    if ([v isKindOfClass:[NSTextField class]] && [(NSTextField *)v isEditable])
+      fields[report.parameters[(NSUInteger)[(NSTextField *)v tag]].name] = [NSValue valueWithRect:[v frame]];
+  XCTAssertEqual([fields count], 3u, @"the hidden one is not asked: %@", fields);
+  NSRect a = [fields[@"A"] rectValue], b = [fields[@"B"] rectValue], c = [fields[@"C"] rectValue];
+  XCTAssertEqual(NSMinY(a), NSMinY(b), @"one row");
+  XCTAssertGreaterThan(NSMinX(a), NSMinX(b), @"A is two columns along");
+  XCTAssertGreaterThan(NSMinX(c), NSMinX(b));
+  XCTAssertLessThan(NSMinX(c), NSMinX(a));
+  RDLParameterLayout *without = [layout copy];
+  [without moveParameterNamed:@"Quiet" toColumn:3 row:0];
+  [without moveParameterNamed:@"C" toColumn:1 row:1];
+  report.parameterLayout = without;
+  [prompts reload];
+  for (NSView *v in RDLEveryViewUnder(prompts))
+    if ([v isKindOfClass:[NSTextField class]] && [(NSTextField *)v isEditable] && [(NSTextField *)v tag] == 3)
+      XCTAssertEqual(NSMinY([v frame]), NSMinY(c), @"the hidden prompt's row takes no room");
+
+  prompts.followsLayout = NO;
+  [prompts reload];
+  NSMutableArray<NSValue *> *column = [NSMutableArray array];
+  for (NSView *v in RDLEveryViewUnder(prompts))
+    if ([v isKindOfClass:[NSTextField class]] && [(NSTextField *)v isEditable])
+      [column addObject:[NSValue valueWithRect:[v frame]]];
+  for (NSValue *frame in column)
+    XCTAssertEqual(NSMinX([frame rectValue]), NSMinX([column[0] rectValue]), @"the data pane's prompts are one column");
 }
 
 - (void)testADateIsAskedForWithADatePicker {
@@ -2771,6 +2824,139 @@ static NSTabView *_centerTabViewOf(id wc) {
     XCTFail(@"a removed parameter should come back to its place, reads %@", names());
 }
 
+// A parameter's cell in the prompt grid follows it through a rename and goes with it, undoably.
+- (void)testAParametersCellFollowsItsRenameAndRemoval {
+  RDLReport *report = [RDLReport emptyReportNamed:@"Asks"];
+  RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
+  RDLParameter *p = [report newParameter];
+  [ctx.editor addParameter:p];
+  RDLParameterLayout *layout = [report placedParameterLayout];
+  [layout moveParameterNamed:p.name toColumn:2 row:1];
+  [ctx.editor setParameterLayout:layout];
+  XCTAssertEqualObjects([report.parameterLayout parameterNameAtColumn:2 row:1], p.name);
+  [ctx.editor setValue:@"Kiln" forKeyPath:@"name" ofParameter:p];
+  XCTAssertEqualObjects([report.parameterLayout parameterNameAtColumn:2 row:1], @"Kiln");
+  [ctx.document.undoManager undo];
+  XCTAssertEqualObjects([report.parameterLayout parameterNameAtColumn:2 row:1], @"Parameter1");
+  [ctx.editor removeParameter:p];
+  XCTAssertNil([report.parameterLayout cellOfParameterNamed:@"Parameter1"]);
+  [ctx.document.undoManager undo];
+  XCTAssertEqualObjects([report.parameterLayout parameterNameAtColumn:2 row:1], @"Parameter1");
+  [ctx.document.undoManager undo];
+  XCTAssertEqualObjects([[report placedParameterLayout] parameterNameAtColumn:0 row:0], @"Parameter1",
+                        @"undoing the arrangement puts it back in the first free cell");
+}
+
+static RDLReport *RDLReportAskingTwo(void) {
+  RDLReport *report = [RDLReport emptyReportNamed:@"Asks"];
+  for (NSString *name in @[ @"From", @"To" ]) {
+    RDLParameter *p = [report newParameter];
+    p.name = name;
+    p.prompt = name;
+    [report.parameters addObject:p];
+  }
+  return report;
+}
+
+// The pane's XIB: the grid, its menu and its delegate all connected.
+- (void)testTheParametersPaneLoadsConnected {
+  RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:RDLReportAskingTwo()];
+  RDLParameterLayoutPane *pane = [[RDLParameterLayoutPane alloc] initWithFrame:NSMakeRect(0, 0, 700, 80) context:ctx];
+  XCTAssertNotNil(pane);
+  RDLParameterGridView *grid = pane.grid;
+  XCTAssertNotNil(grid);
+  XCTAssertEqual((id)grid.delegate, (id)pane);
+  XCTAssertNotNil([pane valueForKey:@"gridScroll"]);
+  XCTAssertNotNil([pane valueForKey:@"headingLabel"]);
+  NSMenu *menu = [grid menu];
+  XCTAssertGreaterThanOrEqual([[menu itemArray] count], 9u);
+  for (NSMenuItem *item in [menu itemArray])
+    if (![item isSeparatorItem]) {
+      XCTAssertEqual([item target], (id)pane, @"%@", [item title]);
+      XCTAssertTrue([pane respondsToSelector:[item action]], @"%@", [item title]);
+    }
+  XCTAssertEqual(grid.layout.numberOfColumns, 4u);
+  XCTAssertEqualObjects([grid.layout parameterNameAtColumn:1 row:0], @"To");
+  NSUInteger column = 0, row = 0;
+  XCTAssertTrue([grid getColumn:&column row:&row atPoint:NSMakePoint(NSMidX([grid rectOfColumn:3 row:1]), NSMidY([grid rectOfColumn:3 row:1]))]);
+  XCTAssertEqual(column, 3u);
+  XCTAssertEqual(row, 1u);
+  XCTAssertFalse([grid getColumn:&column row:&row atPoint:NSMakePoint(-1, 2)]);
+}
+
+// Report Builder's pane commands, each one undoable step on the report's layout.
+- (void)testTheParametersPaneArrangesTheGrid {
+  RDLReport *report = RDLReportAskingTwo();
+  RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
+  RDLParameterLayoutPane *pane = [[RDLParameterLayoutPane alloc] initWithFrame:NSMakeRect(0, 0, 700, 80) context:ctx];
+  RDLParameterGridView *grid = pane.grid;
+  NSMenuItem *deleteRow = [[NSMenuItem alloc] initWithTitle:@"" action:@selector(deleteRow:) keyEquivalent:@""];
+  NSMenuItem *deleteParameter = [[NSMenuItem alloc] initWithTitle:@"" action:@selector(deleteParameter:) keyEquivalent:@""];
+
+  [grid selectColumn:0 row:0];
+  XCTAssertFalse([pane validateMenuItem:deleteRow], @"a row with a prompt stays");
+  XCTAssertTrue([pane validateMenuItem:deleteParameter]);
+  [pane insertColumnLeft:nil];
+  XCTAssertEqual(report.parameterLayout.numberOfColumns, 5u);
+  XCTAssertEqualObjects([report.parameterLayout parameterNameAtColumn:1 row:0], @"From");
+  XCTAssertEqualObjects([grid.layout parameterNameAtColumn:1 row:0], @"From", @"the grid shows the change");
+  [ctx.document.undoManager undo];
+  XCTAssertEqualObjects([[report placedParameterLayout] parameterNameAtColumn:0 row:0], @"From");
+
+  [grid selectColumn:0 row:1];
+  XCTAssertTrue([pane validateMenuItem:deleteRow]);
+  XCTAssertFalse([pane validateMenuItem:deleteParameter], @"the cell is empty");
+  [grid.delegate parameterGrid:grid moveParameterNamed:@"To" toColumn:3 row:1];
+  XCTAssertEqualObjects([report.parameterLayout parameterNameAtColumn:3 row:1], @"To");
+  [grid.delegate parameterGrid:grid moveParameterNamed:@"From" toColumn:3 row:1];
+  XCTAssertEqualObjects([report.parameterLayout parameterNameAtColumn:3 row:1], @"To", @"a taken cell refuses the drop");
+
+  [grid selectColumn:2 row:1];
+  [pane addParameter:nil];
+  XCTAssertEqual([report.parameters count], 3u);
+  RDLParameter *added = [report.parameters lastObject];
+  XCTAssertEqualObjects([report.parameterLayout parameterNameAtColumn:2 row:1], added.name, @"added in the cell chosen");
+  XCTAssertEqual(ctx.selection.parameter, added, @"and shown in the inspector");
+  XCTAssertEqualObjects([ctx.document.undoManager undoActionName], @"Add Parameter");
+  [ctx.document.undoManager undo];
+  XCTAssertEqual([report.parameters count], 2u, @"one step takes it back");
+  XCTAssertNil([report.parameterLayout cellOfParameterNamed:added.name]);
+}
+
+// It sits over the canvas, as in Report Builder, and View > Parameters shuts it.
+- (void)testTheParametersPaneSitsOverTheCanvas {
+  RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:RDLReportAskingTwo()];
+  RDLDesignerWindow *wc = [[RDLDesignerWindow alloc] initWithContext:ctx];
+  [[wc window] orderFront:nil];
+  [[wc window] setFrame:NSMakeRect(60, 60, 1100, 900) display:YES];
+  NSView *area = [wc valueForKey:@"canvasArea"], *host = [wc valueForKey:@"parameterPaneHost"];
+  NSScrollView *canvas = [wc valueForKey:@"canvasScroll"];
+  XCTAssertTrue([wc parametersPaneIsShowing]);
+  XCTAssertEqual([host superview], area);
+  XCTAssertEqualWithAccuracy(NSMaxY([host frame]), NSMaxY([area bounds]), 0.5, @"at the top");
+  XCTAssertEqualWithAccuracy(NSHeight([host frame]) + NSHeight([canvas frame]), NSHeight([area bounds]), 0.5);
+  CGFloat was = NSHeight([host frame]);
+  XCTAssertGreaterThan(was, 40);
+
+  RDLParameterLayout *layout = [ctx.report placedParameterLayout];
+  [layout insertRowAtIndex:2];
+  [ctx.editor setParameterLayout:layout];
+  XCTAssertGreaterThan(NSHeight([host frame]), was, @"a row more, a taller pane");
+
+  NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:@"Parameters" action:@selector(toggleParametersPane:) keyEquivalent:@""];
+  XCTAssertTrue([wc validateMenuItem:item]);
+  XCTAssertEqual([item state], NSOnState);
+  [wc toggleParametersPane:nil];
+  XCTAssertFalse([wc parametersPaneIsShowing]);
+  XCTAssertTrue([host isHidden]);
+  XCTAssertEqualWithAccuracy(NSHeight([canvas frame]), NSHeight([area bounds]), 0.5, @"the canvas takes its room");
+  [wc validateMenuItem:item];
+  XCTAssertEqual([item state], NSOffState);
+  [wc toggleParametersPane:nil];
+  XCTAssertTrue([wc parametersPaneIsShowing]);
+  [[wc window] orderOut:nil];
+}
+
 - (void)testChoosingAParameterShowsItInTheInspector {
   RDLReport *report = [RDLSamples atelierInvoice];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -3579,7 +3765,7 @@ paperOrigin:NSMakePoint(0, 0)];
     XCTFail(@"%@", @"the groups pane should be showing to begin with");
   if (![(id<NSSplitViewDelegate>)wc splitView:split canCollapseSubview:host] ||
       [(id<NSSplitViewDelegate>)wc splitView:split
-                          canCollapseSubview:[wc valueForKey:@"canvasScroll"]])
+                          canCollapseSubview:[wc valueForKey:@"canvasArea"]])
     XCTFail(@"%@", @"the groups pane should collapse and the canvas should not");
 
   // A known window: the default size differs by machine. On-screen so GNUstep sizes the centre split.
@@ -3591,7 +3777,7 @@ paperOrigin:NSMakePoint(0, 0)];
   // A collapsed subview keeps its frame, so the split view says whether it is shut.
   if ([wc groupsPaneIsShowing] || ![split isSubviewCollapsed:host])
     XCTFail(@"%@", @"the pane should be shut");
-  if (NSHeight([[wc valueForKey:@"canvasScroll"] frame]) < NSHeight([split bounds]) - 20)
+  if (NSHeight([[wc valueForKey:@"canvasArea"] frame]) < NSHeight([split bounds]) - 20)
     XCTFail(@"%@", @"the canvas should take the room the pane gave up");
 
   [wc toggleGroupsPane:nil];
@@ -3612,7 +3798,7 @@ paperOrigin:NSMakePoint(0, 0)];
   [wc toggleGroupsPane:nil];  // shut
   [wc toggleGroupsPane:nil];  // and open again, into whatever room there is
   CGFloat squeezed = NSHeight([host frame]);
-  CGFloat canvas = NSHeight([[wc valueForKey:@"canvasScroll"] frame]);
+  CGFloat canvas = NSHeight([[wc valueForKey:@"canvasArea"] frame]);
   // 200 is the canvas's floor (kRDLCanvasMinimumHeight).
   CGFloat room = NSHeight([split bounds]) - 200 - [split dividerThickness];
   if (room < was - 1) {

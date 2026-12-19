@@ -12,8 +12,6 @@
 static const CGFloat kRDLViewerToolbarHeight = 32.0;
 static const CGFloat kRDLViewerParameterBarMaximum = 132.0;
 static const CGFloat kRDLViewerStatusHeight = 20.0;
-// Parameters per column before the next starts beside it.
-static const CGFloat kRDLViewerPromptColumn = 100.0;
 
 static NSArray<NSNumber *> *RDLViewerZoomStops(void) {
   return @[ @0.5, @0.75, @1.0, @1.25, @1.5, @2.0, @3.0, @4.0 ];
@@ -93,7 +91,7 @@ static NSArray<NSNumber *> *RDLViewerZoomStops(void) {
                                                name:NSViewBoundsDidChangeNotification
                                              object:clip];
   _prompts = [[RDLParameterPrompts alloc] initWithFrame:NSMakeRect(0, 0, 400, 0) document:_document];
-  _prompts.columnHeight = kRDLViewerPromptColumn;
+  _prompts.followsLayout = YES;
   __weak RDLReportViewController *weakSelf = self;
   _prompts.whenValueGiven = ^{
     [weakSelf readerGaveValue];

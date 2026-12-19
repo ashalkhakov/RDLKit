@@ -636,6 +636,9 @@ typedef NS_ENUM(NSInteger, RDLBoxEdge) {
 - (NSArray<RDLLaidOutParagraph *> *)paragraphsAsWritten;
 // A line per paragraph; @"" for an empty box.
 - (NSString *)textAsWritten;
+// The same, each run as its placeholder (-[RDLValue placeholder]), as the design surface shows it.
+- (NSArray<RDLLaidOutParagraph *> *)paragraphsAsDesigned;
+- (NSString *)textAsDesigned;
 @end
 
 @interface RDLLine : RDLItem
@@ -1200,6 +1203,40 @@ typedef NS_ENUM(NSInteger, RDLTablixColumnKind) {
 - (RDLValue *)labelForValidValue:(NSString *)value;
 @end
 
+// A prompt's place in the parameter pane, counted from 0.
+@interface RDLParameterCell : NSObject <NSCopying>
++ (instancetype)cellWithParameterName:(NSString *)name column:(NSUInteger)column row:(NSUInteger)row;
+@property (nonatomic, copy) NSString *parameterName;
+@property (nonatomic, assign) NSUInteger column, row;
+@end
+
+// ReportParametersLayout/GridLayoutDefinition (RDL 2016): the grid the parameter prompts sit in.
+@interface RDLParameterLayout : NSObject <NSCopying>
+// Report Builder's for a new report: four across, two down, nothing placed.
++ (instancetype)defaultLayout;
+// At least 1 each.
+@property (nonatomic, assign) NSUInteger numberOfColumns, numberOfRows;
+// As written; may name parameters the report no longer has.
+@property (nonatomic, copy) NSArray<RDLParameterCell *> *cells;
+- (RDLParameterCell *)cellOfParameterNamed:(NSString *)name;
+// nil for an empty cell.
+- (NSString *)parameterNameAtColumn:(NSUInteger)column row:(NSUInteger)row;
+// Each of `names` once: in its own cell, else the next free one row by row, rows added as needed; nothing else.
+- (RDLParameterLayout *)layoutPlacingParameterNames:(NSArray<NSString *> *)names;
+// NO for a cell outside the grid or taken by another.
+- (BOOL)moveParameterNamed:(NSString *)name toColumn:(NSUInteger)column row:(NSUInteger)row;
+- (void)renameParameterNamed:(NSString *)was to:(NSString *)name;
+- (void)removeParameterNamed:(NSString *)name;
+// At `index` (up to the count); the cells at and past it move along.
+- (void)insertColumnAtIndex:(NSUInteger)index;
+- (void)insertRowAtIndex:(NSUInteger)index;
+// Only an empty one, and never the last: Report Builder will not drop a prompt with its row.
+- (BOOL)canRemoveColumnAtIndex:(NSUInteger)index;
+- (BOOL)canRemoveRowAtIndex:(NSUInteger)index;
+- (BOOL)removeColumnAtIndex:(NSUInteger)index;
+- (BOOL)removeRowAtIndex:(NSUInteger)index;
+@end
+
 // As MS-RDL gives it.
 RDLKIT_EXPORT const CGFloat RDLDefaultColumnSpacing;
 
@@ -1278,6 +1315,8 @@ RDLKIT_EXPORT NSArray<RDLItem *> *RDLItemsInPaintOrder(NSArray<RDLItem *> *items
 @property (nonatomic, strong) NSMutableArray<RDLDataSource *> *dataSources;
 @property (nonatomic, strong) NSMutableArray<RDLDataSet *> *dataSets;
 @property (nonatomic, strong) NSMutableArray<RDLParameter *> *parameters;
+// As the file gives it, Report Builder's default when it gives none; see -placedParameterLayout.
+@property (nonatomic, strong) RDLParameterLayout *parameterLayout;
 @property (nonatomic, strong) NSMutableArray<RDLEmbeddedImage *> *embeddedImages;
 // e.g. "Subreport 'X'".
 @property (nonatomic, strong) NSMutableArray<NSString *> *warnings;
@@ -1320,6 +1359,11 @@ RDLKIT_EXPORT NSArray<RDLItem *> *RDLItemsInPaintOrder(NSArray<RDLItem *> *items
 - (NSString *)whyItemName:(NSString *)name isRefusedFor:(RDLItem *)item;
 // Each after its element (Textbox1, Rectangle2): what a pasted copy needs.
 - (void)renameItemTreeApart:(RDLItem *)item;
+@end
+
+@interface RDLReport (RDLParameterLayout)
+// The layout with every parameter, hidden ones too, in a cell: what is written and what prompts follow.
+- (RDLParameterLayout *)placedParameterLayout;
 @end
 
 // Each comes back uniquely named but not added: adding is an undoable edit (RDLEditor's).

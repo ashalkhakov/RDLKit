@@ -190,6 +190,31 @@
   [self showGroupsPane:![self groupsPaneIsShowing]];
 }
 
+#pragma mark - The Parameters pane
+
+- (BOOL)parametersPaneIsShowing {
+  return self.parameterPane != nil && !_hidesParametersPane;
+}
+
+- (void)fitParametersPane {
+  NSView *area = self.canvasArea, *host = self.parameterPaneHost;
+  if (area == nil || host == nil)
+    return;
+  [self.parameterPane reload];
+  BOOL showing = [self parametersPaneIsShowing];
+  CGFloat height = showing ? MIN([self.parameterPane fittingHeight], kRDLParametersPaneMaximum) : 0;
+  NSRect bounds = [area bounds];
+  [host setHidden:!showing];
+  [host setFrame:NSMakeRect(0, NSMaxY(bounds) - height, NSWidth(bounds), height)];
+  [self.canvasScroll setFrame:NSMakeRect(0, 0, NSWidth(bounds), NSHeight(bounds) - height)];
+}
+
+- (void)toggleParametersPane:(id)sender {
+  RDL_UNUSED(sender);
+  _hidesParametersPane = !_hidesParametersPane;
+  [self fitParametersPane];
+}
+
 - (CGFloat)splitView:(NSSplitView *)splitView
     constrainMaxCoordinate:(CGFloat)proposed
                ofSubviewAt:(NSInteger)index {

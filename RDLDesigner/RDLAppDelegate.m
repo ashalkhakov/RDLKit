@@ -225,12 +225,29 @@ static const NSInteger RDLCheckForUpdatesTag = 1001;
     }
 }
 
+- (void)toggleParametersPane:(id)sender {
+  for (NSWindowController *wc in [[self currentDocument] windowControllers])
+    if ([wc isKindOfClass:[RDLDesignerWindow class]]) {
+      [(RDLDesignerWindow *)wc toggleParametersPane:sender];
+      return;
+    }
+}
+
 - (BOOL)validateMenuItem:(NSMenuItem *)item {
   if (sel_isEqual([item action], @selector(checkForUpdates:))) return _updater.canCheckForUpdates;
   if (sel_isEqual([item action], @selector(toggleGroupsPane:))) {
     for (NSWindowController *wc in [[self currentDocument] windowControllers])
       if ([wc isKindOfClass:[RDLDesignerWindow class]]) {
         [item setState:[(RDLDesignerWindow *)wc groupsPaneIsShowing] ? NSOnState : NSOffState];
+        return YES;
+      }
+    [item setState:NSOffState];
+    return NO;
+  }
+  if (sel_isEqual([item action], @selector(toggleParametersPane:))) {
+    for (NSWindowController *wc in [[self currentDocument] windowControllers])
+      if ([wc isKindOfClass:[RDLDesignerWindow class]]) {
+        [item setState:[(RDLDesignerWindow *)wc parametersPaneIsShowing] ? NSOnState : NSOffState];
         return YES;
       }
     [item setState:NSOffState];

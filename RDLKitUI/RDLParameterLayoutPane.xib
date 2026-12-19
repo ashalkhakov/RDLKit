@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.Cocoa.XIB" version="3.0" toolsVersion="24127" targetRuntime="MacOSX.Cocoa" propertyAccessControl="none" useAutolayout="YES" customObjectInstantitationMethod="direct">
+    <dependencies>
+        <deployment identifier="macosx"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.CocoaPlugin" version="24127"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <objects>
+        <customObject id="-2" userLabel="File's Owner" customClass="RDLParameterLayoutPane">
+            <connections>
+                <outlet property="content" destination="content" id="contentOutlet"/>
+                <outlet property="headingLabel" destination="headingLabel" id="headingLabelOutlet"/>
+                <outlet property="gridScroll" destination="gridScroll" id="gridScrollOutlet"/>
+                <outlet property="grid" destination="grid" id="gridOutlet"/>
+            </connections>
+        </customObject>
+        <customObject id="-1" userLabel="First Responder" customClass="FirstResponder"/>
+        <customObject id="-3" userLabel="Application" customClass="NSObject"/>
+        <customView id="content">
+            <rect key="frame" x="0.0" y="0.0" width="700" height="72"/>
+            <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+            <subviews>
+                <textField toolTip="Where each prompt sits when the report asks for its parameters" focusRingType="none" verticalHuggingPriority="750" id="headingLabel">
+                    <rect key="frame" x="6" y="54" width="500" height="16"/>
+                    <autoresizingMask key="autoresizingMask" widthSizable="YES" flexibleMinY="YES"/>
+                    <textFieldCell key="cell" controlSize="small" lineBreakMode="truncatingTail" selectable="YES" title="Parameters" id="headingLabelCell">
+                        <font key="font" metaFont="smallSystemBold"/>
+                        <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
+                        <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
+                    </textFieldCell>
+                </textField>
+                <scrollView borderType="line" autohidesScrollers="YES" horizontalLineScroll="10" horizontalPageScroll="10" verticalLineScroll="10" verticalPageScroll="10" hasVerticalScroller="NO" id="gridScroll">
+                    <rect key="frame" x="0.0" y="0.0" width="700" height="52"/>
+                    <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                    <clipView key="contentView" copiesOnScroll="NO" id="gridClip">
+                        <rect key="frame" x="1" y="1" width="698" height="50"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+                            <customView id="grid" customClass="RDLParameterGridView">
+                                <rect key="frame" x="0.0" y="0.0" width="640" height="48"/>
+                                <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMaxY="YES"/>
+                                <connections>
+                                    <outlet property="delegate" destination="-2" id="gridDelegate"/>
+                                    <outlet property="menu" destination="cellMenu" id="gridMenuOutlet"/>
+                                </connections>
+                            </customView>
+                        </subviews>
+                    </clipView>
+                    <scroller key="horizontalScroller" verticalHuggingPriority="750" horizontal="YES" id="gridScrollH">
+                        <rect key="frame" x="1" y="35" width="698" height="16"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" flexibleMinY="YES"/>
+                    </scroller>
+                    <scroller key="verticalScroller" hidden="YES" verticalHuggingPriority="750" horizontal="NO" id="gridScrollV">
+                        <rect key="frame" x="683" y="1" width="16" height="50"/>
+                        <autoresizingMask key="autoresizingMask" flexibleMinX="YES" heightSizable="YES"/>
+                    </scroller>
+                </scrollView>
+            </subviews>
+        </customView>
+        <!-- Report Builder's Parameters pane menu; the cell it opens over is the one it acts on. -->
+        <menu title="Parameter Cell" id="cellMenu">
+            <items>
+                <menuItem title="Add Parameter" id="cellAdd">
+                    <connections>
+                        <action selector="addParameter:" target="-2" id="cellAddAction"/>
+                    </connections>
+                </menuItem>
+                <menuItem title="Parameter Properties" id="cellEdit">
+                    <connections>
+                        <action selector="editParameter:" target="-2" id="cellEditAction"/>
+                    </connections>
+                </menuItem>
+                <menuItem title="Delete Parameter" id="cellDelete">
+                    <connections>
+                        <action selector="deleteParameter:" target="-2" id="cellDeleteAction"/>
+                    </connections>
+                </menuItem>
+                <menuItem isSeparatorItem="YES" id="cellSep1"/>
+                <menuItem title="Insert Column Left" id="cellColumnLeft">
+                    <connections>
+                        <action selector="insertColumnLeft:" target="-2" id="cellColumnLeftAction"/>
+                    </connections>
+                </menuItem>
+                <menuItem title="Insert Column Right" id="cellColumnRight">
+                    <connections>
+                        <action selector="insertColumnRight:" target="-2" id="cellColumnRightAction"/>
+                    </connections>
+                </menuItem>
+                <menuItem title="Insert Row Above" id="cellRowAbove">
+                    <connections>
+                        <action selector="insertRowAbove:" target="-2" id="cellRowAboveAction"/>
+                    </connections>
+                </menuItem>
+                <menuItem title="Insert Row Below" id="cellRowBelow">
+                    <connections>
+                        <action selector="insertRowBelow:" target="-2" id="cellRowBelowAction"/>
+                    </connections>
+                </menuItem>
+                <menuItem isSeparatorItem="YES" id="cellSep2"/>
+                <menuItem title="Delete Column" id="cellDeleteColumn">
+                    <connections>
+                        <action selector="deleteColumn:" target="-2" id="cellDeleteColumnAction"/>
+                    </connections>
+                </menuItem>
+                <menuItem title="Delete Row" id="cellDeleteRow">
+                    <connections>
+                        <action selector="deleteRow:" target="-2" id="cellDeleteRowAction"/>
+                    </connections>
+                </menuItem>
+            </items>
+        </menu>
+    </objects>
+</document>

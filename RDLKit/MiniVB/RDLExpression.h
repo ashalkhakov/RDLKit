@@ -275,6 +275,9 @@ typedef NS_ENUM(NSInteger, RDLExprCompleteness) {
 @property (nonatomic, readonly, copy) NSString *aggregateFunction;
 // For a source not yet made a value.
 + (NSString *)fieldReadBySource:(NSString *)source;
+// As Report Builder's design surface shows it: a literal as itself, [Field], [@Parameter],
+// [&Global], [Sum(Field)], and any other expression as «Expr».
+@property (nonatomic, readonly, copy) NSString *placeholder;
 @end
 
 // Asks the object, since GNUstep has no CFBooleanGetTypeID and the runtimes disagree on a boolean's class.

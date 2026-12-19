@@ -100,6 +100,7 @@ RDLKit_OBJC_FILES = \
   MiniVB/RDLCodeAST.m \
   MiniVB/RDLCodeParser.m \
   MiniVB/RDLExpressionParser.m \
+  RDLParameterLayout.m \
   RDLParameterValues.m \
   MiniVB/RDLNumber.m \
   MiniVB/RDLNumberDecimal.m \

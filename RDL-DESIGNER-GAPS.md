@@ -205,7 +205,7 @@ bin that moved since the previous audit.
 | Multi-value defaults | Done | A parameter of several values has its defaults as a list, edited in the list panel; the field sums them up and is never written back as a value. |
 | `DataSetReference` valid values and defaults | UI | Shown as what they read -- the dataset and its value and label fields -- and not typed over, since the file holds the reference. Editing the reference itself has no control. |
 | `MultiValue` value entry in the data pane | Done | A box to tick for each value accepted, or a list written one a line; previews and exports are given the array. |
-| `ReportParametersLayout` | MODEL | |
+| `ReportParametersLayout` | Done | Report Builder's Parameters pane over the canvas (View > Parameters): drag a parameter to an empty cell; its menu adds, edits and deletes parameters and inserts or deletes rows and columns, each a step. |
 | Data source kinds beyond JSON/XML/CSV | MODEL | Shown as JSON and rewritten on first edit (§5). |
 | `ConnectionProperties/Prompt`, `IntegratedSecurity` | MODEL | |
 | `QueryParameters` | Done | Dataset Properties, from the dataset pane: named, valued -- a new one passes a report parameter of its name -- and typed. |

@@ -48,6 +48,14 @@
 }
 
 - (NSArray<RDLLaidOutParagraph *> *)paragraphsAsWritten {
+  return [self paragraphsShowing:^NSString *(RDLValue *value) { return value.source; }];
+}
+
+- (NSArray<RDLLaidOutParagraph *> *)paragraphsAsDesigned {
+  return [self paragraphsShowing:^NSString *(RDLValue *value) { return value.placeholder; }];
+}
+
+- (NSArray<RDLLaidOutParagraph *> *)paragraphsShowing:(NSString * (^)(RDLValue *))show {
   if (self.paragraphs == nil)
     return nil;
   NSMutableArray<RDLLaidOutParagraph *> *out = [NSMutableArray array];
@@ -57,7 +65,7 @@
     [shown takeLayoutFrom:para];
     for (RDLTextRun *run in para.runs) {
       RDLLaidOutRun *text = [[RDLLaidOutRun alloc] init];
-      text.text = run.value.source;
+      text.text = show(run.value);
       text.style = run.style;
       [shown.runs addObject:text];
     }
@@ -67,13 +75,21 @@
 }
 
 - (NSString *)textAsWritten {
+  return [self textShowing:^NSString *(RDLValue *value) { return value.source; }];
+}
+
+- (NSString *)textAsDesigned {
+  return [self textShowing:^NSString *(RDLValue *value) { return value.placeholder; }];
+}
+
+- (NSString *)textShowing:(NSString * (^)(RDLValue *))show {
   if (self.paragraphs == nil)
-    return self.value.source ?: @"";
+    return (self.value ? show(self.value) : nil) ?: @"";
   NSMutableArray<NSString *> *lines = [NSMutableArray array];
   for (RDLParagraph *para in self.paragraphs) {
     NSMutableString *line = [NSMutableString string];
     for (RDLTextRun *run in para.runs)
-      [line appendString:run.value.source ?: @""];
+      [line appendString:(run.value ? show(run.value) : nil) ?: @""];
     [lines addObject:line];
   }
   return [lines componentsJoinedByString:@"\n"];

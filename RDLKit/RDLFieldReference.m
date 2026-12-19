@@ -3,6 +3,7 @@
 
 static NSString *const kRDLExpressionMark = @"=";
 static NSString *const kRDLValueProperty = @"Value";
+static NSString *const kRDLExpressionPlaceholder = @"\u00ABExpr\u00BB";
 
 static RDLExprNode *RDLRootOf(RDLValue *value) {
   if (value == nil)
@@ -74,6 +75,23 @@ static RDLExprNode *RDLCallOfField(RDLExprNode *node) {
 
 + (NSString *)fieldReadBySource:(NSString *)source {
   return [[self valueWithSource:source] fieldRead];
+}
+
+- (NSString *)placeholder {
+  if (!self.isExpression)
+    return self.literal ?: @"";
+  RDLExprNode *root = self.expression.parsedCompletely ? self.expression.root : nil;
+  BOOL readsValue = [root.prop length] == 0 || [root.prop caseInsensitiveCompare:kRDLValueProperty] == NSOrderedSame;
+  if (RDLIsFieldValue(root))
+    return [NSString stringWithFormat:@"[%@]", root.name];
+  if (root.kind == RDLExprNodeKindParameter && [root.name length] && readsValue)
+    return [NSString stringWithFormat:@"[@%@]", root.name];
+  if ((root.kind == RDLExprNodeKindGlobal || root.kind == RDLExprNodeKindUser) && [root.name length])
+    return [NSString stringWithFormat:@"[&%@]", root.name];
+  RDLExprNode *call = RDLCallOfField(root);
+  if (call != nil)
+    return [NSString stringWithFormat:@"[%@(%@)]", call.name, call.args[0].name];
+  return kRDLExpressionPlaceholder;
 }
 
 @end

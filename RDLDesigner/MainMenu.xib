@@ -305,6 +305,11 @@
                                     <action selector="toggleGroupsPane:" target="-1" id="groupsPaneAction"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Parameters" id="parametersPaneItem">
+                                <connections>
+                                    <action selector="toggleParametersPane:" target="-1" id="parametersPaneAction"/>
+                                </connections>
+                            </menuItem>
                         </items>
                     </menu>
                 </menuItem>

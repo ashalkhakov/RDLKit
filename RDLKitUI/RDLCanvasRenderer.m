@@ -37,6 +37,19 @@ static NSAttributedString *RDLAttributedText(NSString *text, RDLStyle *style) {
   return [RDLTextAttributes attributedStringForText:text style:style scale:1.0];
 }
 
+// `text`, cut short with an ellipsis where it would run past `length`.
+static NSString *RDLTextFittingLength(NSString *text, NSDictionary *attrs, CGFloat length) {
+  if ([text sizeWithAttributes:attrs].width <= length)
+    return text;
+  NSString *ellipsis = @"\u2026";
+  for (NSUInteger keep = [text length]; keep > 0; keep--) {
+    NSString *cut = [[text substringToIndex:keep - 1] stringByAppendingString:ellipsis];
+    if ([cut sizeWithAttributes:attrs].width <= length)
+      return cut;
+  }
+  return ellipsis;
+}
+
 @implementation RDLCanvasRenderer {
   RDLEditingContext *_ctx;
   RDLPageGeometry *_geometry;
@@ -253,15 +266,17 @@ static NSAttributedString *RDLAttributedText(NSString *text, RDLStyle *style) {
     [[NSColor colorWithCalibratedWhite:0.55 alpha:1] set];
     NSFrameRect(br);
 
-    // An empty page header or footer has no room for its name, which overlapped the body's.
-    if (NSHeight(br) >= 1) {
+    // A band's name stays beside it: a short page header's ran down into the body's.
+    CGFloat labelLength = [bf labelLength];
+    if (labelLength > 0) {
       [[NSGraphicsContext currentContext] saveGraphicsState];
       NSAffineTransform *xf = [NSAffineTransform transform];
-      [xf translateXBy:NSMinX(br) - 12 yBy:NSMinY(br) + 8];
+      [xf translateXBy:NSMinX(br) - 12 yBy:NSMinY(br) + RDLBandLabelInset];
       [xf rotateByDegrees:90];
       [xf concat];
-      [[RDLItemFactory titleForBandKey:bf.bandKey] drawAtPoint:NSZeroPoint
-                                                withAttributes:labelAttr];
+      [RDLTextFittingLength([RDLItemFactory titleForBandKey:bf.bandKey], labelAttr, labelLength)
+          drawAtPoint:NSZeroPoint
+       withAttributes:labelAttr];
       [[NSGraphicsContext currentContext] restoreGraphicsState];
     }
 
@@ -424,10 +439,10 @@ static void RDLDrawGroupBrackets(RDLTablix *tablix, NSRect r) {
       RDLTextbox *tb = [it isKindOfClass:[RDLTextbox class]] ? (RDLTextbox *)it : nil;
       NSAttributedString *text =
           [tb.paragraphs count]
-              ? [RDLTextAttributes attributedStringForParagraphs:[tb paragraphsAsWritten]
+              ? [RDLTextAttributes attributedStringForParagraphs:[tb paragraphsAsDesigned]
                                                        baseStyle:it.style
                                                            scale:1.0]
-              : RDLAttributedText(tb ? [tb textAsWritten] : it.rdlElementName, it.style);
+              : RDLAttributedText(tb ? [tb textAsDesigned] : it.rdlElementName, it.style);
       [RDLTextAttributes drawText:text inTextRect:textRect clippedTo:r];
     }
   }

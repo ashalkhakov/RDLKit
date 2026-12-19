@@ -32,6 +32,8 @@ RDLKITUI_OBJC_FILES = \
   RDLFilterEditor.m \
   RDLGroupPropertiesEditor.m \
   RDLGroupsView.m \
+  RDLParameterGridView.m \
+  RDLParameterLayoutPane.m \
   RDLInPlaceEditor.m \
   RDLInsertPalette.m \
   RDLInspectorFields.m \
@@ -96,6 +98,7 @@ RDLKITUI_RESOURCE_FILES = \
   RDLFilterEditor.xib \
   RDLGroupPropertiesEditor.xib \
   RDLGroupsView.xib \
+  RDLParameterLayoutPane.xib \
   RDLReportDesignerCommands.xib \
   RDLDataView.xib \
   RDLCanvasMenus.xib \

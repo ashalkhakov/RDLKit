@@ -39,7 +39,12 @@ RDLKITUI_EXPORT NSRect RDLRectResizedByHandle(NSRect rect, NSString *kind, NSSiz
 @property (nonatomic, readonly, strong) RDLBand *band;
 // Inside the page margins.
 @property (nonatomic, readonly, assign) NSRect frame;
+// How far the band's name may run down the margin, from RDLBandLabelInset below its top, so it
+// stays beside its own band; 0 when the band is too short for a readable name.
+- (CGFloat)labelLength;
 @end
+
+RDLKITUI_EXPORT const CGFloat RDLBandLabelInset;
 
 @interface RDLPageGeometry : NSObject
 // `origin` is where the paper's top-left sits in the view.

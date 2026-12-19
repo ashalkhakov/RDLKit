@@ -137,7 +137,10 @@ typedef NS_ENUM(NSInteger, RDLDistributeAxis) {
 - (void)addParameter:(RDLParameter *)parameter;
 - (void)insertParameter:(RDLParameter *)parameter atIndex:(NSUInteger)index;
 - (BOOL)moveParameter:(RDLParameter *)parameter toIndex:(NSUInteger)index;
+// Takes its parameter's cell with it.
 - (void)removeParameter:(RDLParameter *)parameter;
+// A copy is kept; arranging the prompt pane is one undoable step.
+- (void)setParameterLayout:(RDLParameterLayout *)layout;
 - (void)setValue:(id)value forKeyPath:(NSString *)keyPath ofParameter:(RDLParameter *)parameter;
 - (void)setValidValues:(NSArray *)values ofParameter:(RDLParameter *)parameter;
 - (void)setValidValues:(NSArray<RDLValue *> *)values

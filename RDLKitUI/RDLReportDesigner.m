@@ -191,6 +191,9 @@ static const NSUInteger kRDLOpeningNotesShown = 8;
   if (affectsTree)
     [self reloadUI];
   [self reloadPanes];
+  // A row added or taken away.
+  if (change.scope == RDLChangeScopeReport)
+    [self fitParametersPane];
   [self tellDelegateAboutChange];
 }
 
@@ -522,7 +525,7 @@ static NSViewController *RDLTakePage(NSTabViewItem *item, NSString *title) {
   dispatch_once(&once, ^{
     own = [NSSet setWithObjects:@"addElement:", @"removeElement:", @"delete:", @"showPreview:",
                                 @"preview:", @"exportPDF:", @"exportHTML:", @"printReport:",
-                                @"zoomIn:", @"zoomOut:", @"toggleGrid:", @"toggleGroupsPane:",
+                                @"zoomIn:", @"zoomOut:", @"toggleGrid:", @"toggleGroupsPane:", @"toggleParametersPane:",
                                 @"editSubreport:", @"validateUserInterfaceItem:",
                                 @"validateMenuItem:", @"validateToolbarItem:", nil];
   });
@@ -611,6 +614,10 @@ static NSViewController *RDLTakePage(NSTabViewItem *item, NSString *title) {
   if (sel_isEqual(action, @selector(toggleGroupsPane:))) {
     [menuItem setState:[self groupsPaneIsShowing] ? NSOnState : NSOffState];
     return _embedsGroupsPane;
+  }
+  if (sel_isEqual(action, @selector(toggleParametersPane:))) {
+    [menuItem setState:[self parametersPaneIsShowing] ? NSOnState : NSOffState];
+    return self.parameterPane != nil;
   }
   if (sel_isEqual(action, @selector(toggleGrid:))) {
     [menuItem setState:_context.showsGrid ? NSOnState : NSOffState];

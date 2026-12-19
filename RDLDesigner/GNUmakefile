@@ -45,6 +45,7 @@ RDLDesigner_RESOURCE_FILES += \
   ../RDLKitUI/RDLFilterEditor.xib \
   ../RDLKitUI/RDLGroupPropertiesEditor.xib \
   ../RDLKitUI/RDLGroupsView.xib \
+  ../RDLKitUI/RDLParameterLayoutPane.xib \
   ../RDLKitUI/RDLReportDesignerCommands.xib \
   ../RDLKitUI/RDLDataView.xib \
   ../RDLKitUI/RDLCanvasMenus.xib \

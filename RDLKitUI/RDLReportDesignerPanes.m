@@ -168,6 +168,11 @@ static CGFloat RDLZoomFromTitle(NSString *title) {
   self.groupsView = [[RDLGroupsView alloc] initWithFrame:[self.groupsHost bounds] context:self.context];
   RDLFillHost(self.groupsHost, self.groupsView);
 
+  self.parameterPane = [[RDLParameterLayoutPane alloc] initWithFrame:[self.parameterPaneHost bounds]
+                                                             context:self.context];
+  RDLFillHost(self.parameterPaneHost, self.parameterPane);
+  [self fitParametersPane];
+
   self.problemsView = [[RDLProblemsView alloc] initWithFrame:[self.problemsHost bounds] context:self.context];
   RDLFillHost(self.problemsHost, self.problemsView);
 

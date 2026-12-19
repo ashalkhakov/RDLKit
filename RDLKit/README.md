@@ -118,7 +118,7 @@ A `Subreport` renders another report inside this one. The element carries a `Rep
 | `RDLJSONPath` | JSONPath: names, indexes, wildcards, slices, unions, descent and filters, parsed into steps |
 | `RDLZipArchive` | Minimal ZIP reader (central directory, raw inflate; refuses Zip64 and encryption) — the `.docx` container |
 | `RDLDocxReader` | `word/document.xml` → format-neutral blocks. The only file that knows WordprocessingML |
-| `RDLImporter` | Blocks → a positioned report: measured heights, tabs as positions, tables as data regions. See the root `README.md` |
+| `RDLImporter` | Blocks → a positioned report: measured heights, tabs as positions, tables as data regions. See [docs/checking-and-importing.md](../docs/checking-and-importing.md) |
 
 ## Tests
 

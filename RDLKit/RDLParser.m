@@ -1535,6 +1535,29 @@ void RDLPutBackPreserved(NSXMLElement *root, RDLReport *report) {
   }
 }
 
+// Report Builder's default when the file has none, as the element is optional.
+static RDLParameterLayout *RDLParseParameterLayout(NSXMLElement *grid) {
+  if (grid == nil)
+    return [RDLParameterLayout defaultLayout];
+  RDLParameterLayout *layout = [[RDLParameterLayout alloc] init];
+  layout.numberOfColumns = (NSUInteger)MAX([RDLText(RDLChild(grid, @"NumberOfColumns")) integerValue], 1);
+  layout.numberOfRows = (NSUInteger)MAX([RDLText(RDLChild(grid, @"NumberOfRows")) integerValue], 1);
+  NSMutableArray<RDLParameterCell *> *cells = [NSMutableArray array];
+  for (NSXMLNode *n in [RDLChild(grid, @"CellDefinitions") children]) {
+    if (n.kind != NSXMLElementKind)
+      continue;
+    NSXMLElement *cell = (NSXMLElement *)n;
+    NSString *name = RDLText(RDLChild(cell, @"ParameterName"));
+    if ([name length] == 0)
+      continue;
+    [cells addObject:[RDLParameterCell cellWithParameterName:name
+                                                      column:(NSUInteger)MAX([RDLText(RDLChild(cell, @"ColumnIndex")) integerValue], 0)
+                                                         row:(NSUInteger)MAX([RDLText(RDLChild(cell, @"RowIndex")) integerValue], 0)]];
+  }
+  layout.cells = cells;
+  return layout;
+}
+
 // Only the 2010+ ReportSections shape is read; RDLUpgrader rewrites older files. Sections after the first are announced rather than rendered.
 - (NSXMLElement *)layoutSectionOf:(NSXMLElement *)root {
   NSXMLElement *sections = RDLChild(root, @"ReportSections");
@@ -1746,11 +1769,12 @@ void RDLPutBackPreserved(NSXMLElement *root, RDLReport *report) {
     }
     [r.parameters addObject:rp];
   }
+  r.parameterLayout = RDLParseParameterLayout(RDLChild(RDLChild(root, @"ReportParametersLayout"), @"GridLayoutDefinition"));
   if ([r.name length] == 0)
     r.name = @"Report";
   if (wasVersion != RDLSchemaVersion2010 && wasVersion != RDLSchemaVersion2016)
     [self.notes insertObject:[NSString stringWithFormat:
-        @"upgraded from RDL %@ to the 2010 grammar",
+        @"upgraded from RDL %@ to the 2016 grammar",
         wasVersion == RDLSchemaVersionUnknown ? @"(no namespace)"
                                               : @((long)wasVersion).stringValue] atIndex:0];
   [r resolveDataSources];

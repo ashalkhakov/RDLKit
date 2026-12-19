@@ -34,5 +34,7 @@
 - (NSURL *)URLForSubreport:(RDLSubreport *)subreport;
 - (void)toggleGroupsPane:(id)sender;
 - (BOOL)groupsPaneIsShowing;
+- (void)toggleParametersPane:(id)sender;
+- (BOOL)parametersPaneIsShowing;
 - (void)presentOpeningNotes;
 @end

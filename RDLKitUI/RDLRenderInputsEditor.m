@@ -117,7 +117,6 @@ static CGFloat RDLPlaceRow(NSView *view, CGFloat y, CGFloat advance) {
   _prompts = [[RDLParameterPrompts alloc] initWithFrame:NSMakeRect(left, y, NSWidth([_noParametersLabel frame]), 0)
                                                document:_context.document];
   // One column: the panel scrolls.
-  _prompts.columnHeight = 0;
   __weak RDLRenderInputsEditor *weakSelf = self;
   _prompts.whenValueGiven = ^{
     [weakSelf rebuildPrompts];
