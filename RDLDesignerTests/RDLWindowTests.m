@@ -2771,6 +2771,29 @@ static NSTabView *_centerTabViewOf(id wc) {
     XCTFail(@"a removed parameter should come back to its place, reads %@", names());
 }
 
+// A parameter's cell in the prompt grid follows it through a rename and goes with it, undoably.
+- (void)testAParametersCellFollowsItsRenameAndRemoval {
+  RDLReport *report = [RDLReport emptyReportNamed:@"Asks"];
+  RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
+  RDLParameter *p = [report newParameter];
+  [ctx.editor addParameter:p];
+  RDLParameterLayout *layout = [report placedParameterLayout];
+  [layout moveParameterNamed:p.name toColumn:2 row:1];
+  [ctx.editor setParameterLayout:layout];
+  XCTAssertEqualObjects([report.parameterLayout parameterNameAtColumn:2 row:1], p.name);
+  [ctx.editor setValue:@"Kiln" forKeyPath:@"name" ofParameter:p];
+  XCTAssertEqualObjects([report.parameterLayout parameterNameAtColumn:2 row:1], @"Kiln");
+  [ctx.document.undoManager undo];
+  XCTAssertEqualObjects([report.parameterLayout parameterNameAtColumn:2 row:1], @"Parameter1");
+  [ctx.editor removeParameter:p];
+  XCTAssertNil([report.parameterLayout cellOfParameterNamed:@"Parameter1"]);
+  [ctx.document.undoManager undo];
+  XCTAssertEqualObjects([report.parameterLayout parameterNameAtColumn:2 row:1], @"Parameter1");
+  [ctx.document.undoManager undo];
+  XCTAssertEqualObjects([[report placedParameterLayout] parameterNameAtColumn:0 row:0], @"Parameter1",
+                        @"undoing the arrangement puts it back in the first free cell");
+}
+
 - (void)testChoosingAParameterShowsItInTheInspector {
   RDLReport *report = [RDLSamples atelierInvoice];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];

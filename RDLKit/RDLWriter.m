@@ -981,15 +981,35 @@ static void RDLAddChartAxes(NSXMLElement *parent, NSString *collectionName, NSAr
   return [[[self alloc] initWithUnit:report.unit] XMLStringFromReport:report];
 }
 
+static NSXMLElement *RDLParameterLayoutElement(RDLParameterLayout *layout) {
+  NSXMLElement *grid = RDLEl(@"GridLayoutDefinition");
+  RDLAdd(grid, @"NumberOfColumns", [NSString stringWithFormat:@"%lu", (unsigned long)layout.numberOfColumns]);
+  RDLAdd(grid, @"NumberOfRows", [NSString stringWithFormat:@"%lu", (unsigned long)layout.numberOfRows]);
+  if ([layout.cells count]) {
+    NSXMLElement *cells = RDLEl(@"CellDefinitions");
+    for (RDLParameterCell *cell in layout.cells) {
+      NSXMLElement *ce = RDLEl(@"CellDefinition");
+      RDLAdd(ce, @"ColumnIndex", [NSString stringWithFormat:@"%lu", (unsigned long)cell.column]);
+      RDLAdd(ce, @"RowIndex", [NSString stringWithFormat:@"%lu", (unsigned long)cell.row]);
+      RDLAdd(ce, @"ParameterName", cell.parameterName);
+      [cells addChild:ce];
+    }
+    [grid addChild:cells];
+  }
+  NSXMLElement *element = RDLEl(@"ReportParametersLayout");
+  [element addChild:grid];
+  return element;
+}
+
 - (NSXMLElement *)rootForReport:(RDLReport *)report {
   NSXMLElement *root = RDLEl(@"Report");
   // Plain attributes, not -addNamespace:: GNUstep writes an empty-prefix namespace that does not read back.
   RDLAddAttr(root, @"xmlns",
-              @"http://schemas.microsoft.com/sqlserver/reporting/2010/01/reportdefinition");
+              @"http://schemas.microsoft.com/sqlserver/reporting/2016/01/reportdefinition");
   RDLAddAttr(root, @"xmlns:rd",
               @"http://schemas.microsoft.com/SQLServer/reporting/reportdesigner");
   RDLAdd(root, @"rd:ReportUnitType", RDLStringFromReportUnit(report.unit));
-  // The 2010 Report has no Name child; this kit's name goes in the designer namespace (xsd:any ##other), which the reader matches by local name.
+  // The 2016 Report has no Name child; this kit's name goes in the designer namespace (xsd:any ##other), which the reader matches by local name.
   RDLAdd(root, @"rd:ReportName", report.name);
   RDLAdd(root, @"Description", report.reportDescription);
   RDLAdd(root, @"Author", report.author);
@@ -1118,6 +1138,8 @@ static void RDLAddChartAxes(NSXMLElement *parent, NSString *collectionName, NSAr
     [params addChild:pe];
   }
   [root addChild:params];
+  if ([report.parameters count])
+    [root addChild:RDLParameterLayoutElement([report placedParameterLayout])];
 
   if ([report.embeddedImages count]) {
     NSXMLElement *imgs = RDLEl(@"EmbeddedImages");

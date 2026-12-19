@@ -129,6 +129,7 @@
 		C0DE00000000000000000FC1 /* RDLCodeAST.m in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00000000000000000FC0 /* RDLCodeAST.m */; };
 		C0DE00000000000000000FA1 /* RDLExpressionParser.m in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00000000000000000FA0 /* RDLExpressionParser.m */; };
 		C0DE00000000000000000B03 /* RDLParameterValues.m in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00000000000000000B02 /* RDLParameterValues.m */; };
+		D4727E139B18496B811C98D4 /* RDLParameterLayout.m in Sources */ = {isa = PBXBuildFile; fileRef = 2C5B21D1B6B77C64D1867EA1 /* RDLParameterLayout.m */; };
 		C0DE00000000000000000E03 /* RDLTablixStructure.m in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00000000000000000E02 /* RDLTablixStructure.m */; };
 		C0DE00000000000000000E04 /* RDLTablixStructure.m in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00000000000000000E02 /* RDLTablixStructure.m */; };
 		C0DE00000000000000000B04 /* RDLParameterValues.h in Headers */ = {isa = PBXBuildFile; fileRef = C0DE00000000000000000B01 /* RDLParameterValues.h */; settings = {ATTRIBUTES = (Public, ); }; };
@@ -793,6 +794,7 @@
 		C0DE00000000000000000E02 /* RDLTablixStructure.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLTablixStructure.m; sourceTree = "<group>"; };
 		C0DE00000000000000000B01 /* RDLParameterValues.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLParameterValues.h; sourceTree = "<group>"; };
 		C0DE00000000000000000B02 /* RDLParameterValues.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLParameterValues.m; sourceTree = "<group>"; };
+		2C5B21D1B6B77C64D1867EA1 /* RDLParameterLayout.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLParameterLayout.m; sourceTree = "<group>"; };
 		C0DE00000000000000000D01 /* RDLNumber.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLNumber.h; sourceTree = "<group>"; };
 		C9C316DDDDFD538FD6810FC7 /* RDLNumberInternal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLNumberInternal.h; sourceTree = "<group>"; };
 		C0DE00000000000000000D02 /* RDLNumber.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLNumber.m; sourceTree = "<group>"; };
@@ -1183,6 +1185,7 @@
 				5EBD968C905DB599112D8838 /* RDLMarkup.m */,
 				C0DE00000000000000000B01 /* RDLParameterValues.h */,
 				C0DE00000000000000000B02 /* RDLParameterValues.m */,
+				2C5B21D1B6B77C64D1867EA1 /* RDLParameterLayout.m */,
 				C0DE00000000000000000C01 /* RDLDataEvaluation.h */,
 				C0DE00000000000000000C02 /* RDLDataEvaluation.m */,
 				D7D74E030B048EC215609423 /* RDLUpgrader.h */,
@@ -2138,6 +2141,7 @@
 				C0DE00000000000000000FC1 /* RDLCodeAST.m in Sources */,
 				C0DE00000000000000000FA1 /* RDLExpressionParser.m in Sources */,
 				C0DE00000000000000000B03 /* RDLParameterValues.m in Sources */,
+				D4727E139B18496B811C98D4 /* RDLParameterLayout.m in Sources */,
 				C0DE00000000000000000D03 /* RDLNumber.m in Sources */,
 				C0DE00000000000000000C03 /* RDLDataEvaluation.m in Sources */,
 				7F76015BA9F94F61D881BA25 /* RDLUpgrader.m in Sources */,

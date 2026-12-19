@@ -774,7 +774,7 @@ needs, so a caller can validate what it is about to supply.
 ```
 rdlgen report.rdl --check      # diagnostics; non-zero exit on errors
 rdlgen report.rdl --contract   # JSON: datasets, field types, parameters
-rdlgen report.rdl -o out.rdl   # written back: 2010 grammar, unread parts kept
+rdlgen report.rdl -o out.rdl   # written back: 2016 grammar, unread parts kept
 ```
 
 It works over a small type language rather than a flat set of scalars: a
@@ -849,7 +849,7 @@ holds three synthetic Word documents that exercise all of the above.
 
 `RDL-COVERAGE.md` scores the parser against 86 real report definitions from the
 Majorsilence Reporting project, imported under `Examples/majorsilence/`. They
-are all RDL 2005 or older; `RDLUpgrader` rewrites them into the 2010 grammar on
+are all RDL 2005 or older; `RDLUpgrader` rewrites them into the 2016 grammar on
 read, the way SSRS upgrades an older report, so the object model only ever has
 to know one shape. 79 of the 86 now parse and lay out; the 7 that do not are
 honest refusals naming a report item we have not implemented. Re-score with

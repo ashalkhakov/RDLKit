@@ -87,7 +87,7 @@ static NSString *RDLReportWithUnsupportedItems(void) {
   if ([xml rangeOfString:@"Mini Invoice"].location == NSNotFound)
     XCTFail(@"%@", @"writer omitted report name");
   if ([xml rangeOfString:@"reportdefinition"].location == NSNotFound)
-    XCTFail(@"%@", @"writer omitted 2010 namespace");
+    XCTFail(@"%@", @"writer omitted the 2016 namespace");
   if ([xml rangeOfString:@"<Tablix"].location == NSNotFound)
     XCTFail(@"%@", @"writer omitted Tablix");
   if ([xml rangeOfString:@"TablixBody"].location == NSNotFound)
@@ -2840,6 +2840,101 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
   XCTAssertNil([RDLValue fieldReadBySource:@"=\"Fields!Total.Value\""]);
   XCTAssertNil([RDLValue fieldReadBySource:@"=Fields!Total.IsMissing"]);
   XCTAssertNil([[RDLValue valueReadingField:@"Total"] aggregateFunction]);
+}
+
+static NSString *RDLReportWithParameters(NSString *year, NSArray<NSString *> *names, NSString *layout) {
+  NSMutableString *xml = [NSMutableString stringWithFormat:
+      @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/%@/01/reportdefinition\"><ReportParameters>", year];
+  for (NSString *name in names)
+    [xml appendFormat:@"<ReportParameter Name=\"%@\"><DataType>String</DataType><Prompt>%@</Prompt></ReportParameter>", name, name];
+  [xml appendFormat:@"</ReportParameters>%@<ReportSections><ReportSection><Body><Height>1in</Height></Body>"
+                    @"<Width>6in</Width><Page/></ReportSection></ReportSections></Report>", layout ?: @""];
+  return xml;
+}
+
+// RDL 2016's ReportParametersLayout: where each prompt sits, read and written back as given.
+- (void)testAParameterLayoutIsReadAndWrittenBack {
+  NSString *layout = @"<ReportParametersLayout><GridLayoutDefinition>"
+                     @"<NumberOfColumns>3</NumberOfColumns><NumberOfRows>2</NumberOfRows><CellDefinitions>"
+                     @"<CellDefinition><ColumnIndex>2</ColumnIndex><RowIndex>1</RowIndex><ParameterName>From</ParameterName></CellDefinition>"
+                     @"<CellDefinition><ColumnIndex>0</ColumnIndex><RowIndex>0</RowIndex><ParameterName>To</ParameterName></CellDefinition>"
+                     @"</CellDefinitions></GridLayoutDefinition></ReportParametersLayout>";
+  NSError *err = nil;
+  RDLReport *r = [RDLParser reportFromXMLString:RDLReportWithParameters(@"2016", @[ @"From", @"To" ], layout) error:&err];
+  XCTAssertNotNil(r, @"%@", err);
+  XCTAssertEqual(r.parameterLayout.numberOfColumns, 3u);
+  XCTAssertEqual(r.parameterLayout.numberOfRows, 2u);
+  XCTAssertEqualObjects([r.parameterLayout parameterNameAtColumn:2 row:1], @"From");
+  XCTAssertEqualObjects([r.parameterLayout parameterNameAtColumn:0 row:0], @"To");
+  for (NSString *w in r.warnings)
+    XCTAssertEqual([w rangeOfString:@"ReportParametersLayout"].location, (NSUInteger)NSNotFound, @"read, not kept: %@", w);
+
+  NSString *xml = [RDLWriter XMLStringFromReport:r];
+  XCTAssertNotEqual([xml rangeOfString:@"reporting/2016/01/reportdefinition"].location, (NSUInteger)NSNotFound);
+  XCTAssertEqual([[xml componentsSeparatedByString:@"<ReportParametersLayout>"] count], 2u, @"written once: %@", xml);
+  RDLReport *back = [RDLParser reportFromXMLString:xml error:&err];
+  XCTAssertEqualObjects([back.parameterLayout parameterNameAtColumn:2 row:1], @"From");
+  XCTAssertEqualObjects([back.parameterLayout parameterNameAtColumn:0 row:0], @"To");
+  XCTAssertEqualObjects([RDLWriter XMLStringFromReport:back], xml);
+}
+
+// A 2010 file, or a 2016 one without the optional element, gets Report Builder's grid: four across, in order.
+- (void)testAReportWithoutALayoutGetsReportBuildersDefault {
+  NSError *err = nil;
+  RDLReport *r = [RDLParser reportFromXMLString:RDLReportWithParameters(@"2010", @[ @"A", @"B", @"C", @"D", @"E", @"F", @"G", @"H", @"I" ], nil)
+                                          error:&err];
+  RDLParameterLayout *placed = [r placedParameterLayout];
+  XCTAssertEqual(placed.numberOfColumns, 4u);
+  XCTAssertEqual(placed.numberOfRows, 3u, @"rows are added for the ninth");
+  XCTAssertEqualObjects([placed parameterNameAtColumn:3 row:0], @"D");
+  XCTAssertEqualObjects([placed parameterNameAtColumn:0 row:1], @"E");
+  XCTAssertEqualObjects([placed parameterNameAtColumn:0 row:2], @"I");
+  NSString *xml = [RDLWriter XMLStringFromReport:r];
+  XCTAssertNotEqual([xml rangeOfString:@"<NumberOfRows>3</NumberOfRows>"].location, (NSUInteger)NSNotFound, @"%@", xml);
+
+  RDLReport *none = [RDLParser reportFromXMLString:RDLReportWithParameters(@"2016", @[], nil) error:&err];
+  XCTAssertEqual([[RDLWriter XMLStringFromReport:none] rangeOfString:@"ReportParametersLayout"].location, (NSUInteger)NSNotFound,
+                 @"a report that asks nothing writes no grid");
+}
+
+// Placing keeps each parameter's own cell and finds the rest a free one; cells for gone parameters drop.
+- (void)testPlacingParametersFillsTheFreeCells {
+  RDLParameterLayout *layout = [RDLParameterLayout defaultLayout];
+  layout.numberOfColumns = 2;
+  layout.numberOfRows = 1;
+  layout.cells = @[ [RDLParameterCell cellWithParameterName:@"B" column:0 row:0],
+                    [RDLParameterCell cellWithParameterName:@"Gone" column:1 row:0],
+                    [RDLParameterCell cellWithParameterName:@"Out" column:5 row:0] ];
+  RDLParameterLayout *placed = [layout layoutPlacingParameterNames:@[ @"A", @"B", @"Out" ]];
+  XCTAssertEqualObjects([placed parameterNameAtColumn:0 row:0], @"B");
+  XCTAssertEqualObjects([placed parameterNameAtColumn:1 row:0], @"A");
+  XCTAssertEqualObjects([placed parameterNameAtColumn:0 row:1], @"Out", @"a cell outside the grid is placed again");
+  XCTAssertNil([placed cellOfParameterNamed:@"Gone"]);
+  XCTAssertEqual(placed.numberOfRows, 2u);
+  XCTAssertEqual([layout.cells count], 3u, @"placing leaves the layout as written");
+}
+
+// Report Builder's Insert and Delete Row/Column: only an empty line goes, and never the last.
+- (void)testAParameterLayoutGrowsAndShrinksAroundItsPrompts {
+  RDLParameterLayout *layout = [RDLParameterLayout defaultLayout];
+  layout.cells = @[ [RDLParameterCell cellWithParameterName:@"P" column:1 row:1] ];
+  [layout insertColumnAtIndex:1];
+  [layout insertRowAtIndex:0];
+  XCTAssertEqual(layout.numberOfColumns, 5u);
+  XCTAssertEqual(layout.numberOfRows, 3u);
+  XCTAssertEqualObjects([layout parameterNameAtColumn:2 row:2], @"P");
+  XCTAssertFalse([layout removeColumnAtIndex:2], @"a column with a prompt stays");
+  XCTAssertTrue([layout removeColumnAtIndex:0]);
+  XCTAssertTrue([layout removeRowAtIndex:0]);
+  XCTAssertEqualObjects([layout parameterNameAtColumn:1 row:1], @"P");
+  XCTAssertFalse([layout moveParameterNamed:@"P" toColumn:9 row:0]);
+  XCTAssertTrue([layout moveParameterNamed:@"P" toColumn:0 row:0]);
+  XCTAssertTrue([layout removeRowAtIndex:1]);
+  XCTAssertFalse([layout canRemoveRowAtIndex:0], @"the last row stays");
+  [layout renameParameterNamed:@"P" to:@"Q"];
+  XCTAssertEqualObjects([layout parameterNameAtColumn:0 row:0], @"Q");
+  [layout removeParameterNamed:@"Q"];
+  XCTAssertEqual([layout.cells count], 0u);
 }
 
 @end

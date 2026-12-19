@@ -249,6 +249,13 @@ static void RDLAdoptItems(NSArray<RDLItem *> *items, RDLReport *report) {
 }
 
 @synthesize codeModule = _codeModule;
+@synthesize parameterLayout = _parameterLayout;
+
+- (RDLParameterLayout *)parameterLayout {
+  if (_parameterLayout == nil)
+    _parameterLayout = [RDLParameterLayout defaultLayout];
+  return _parameterLayout;
+}
 
 - (void)setCode:(NSString *)code {
   _code = [code copy];

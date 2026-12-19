@@ -157,6 +157,22 @@
   // The order is the prompt order and what cascading parameters read.
   [[self undoProxy] insertParameter:parameter atIndex:index];
   [self.document.report.parameters removeObjectAtIndex:index];
+  // Its cell goes with it, or a later parameter of the same name would land there.
+  RDLParameterLayout *layout = [self.document.report.parameterLayout copy];
+  [[self undoProxy] setParameterLayout:self.document.report.parameterLayout];
+  [layout removeParameterNamed:parameter.name];
+  self.document.report.parameterLayout = layout;
+  [self endGroup];
+  [self noteChange:[RDLChange changeWithScope:RDLChangeScopeReport]];
+}
+
+- (void)setParameterLayout:(RDLParameterLayout *)layout {
+  RDLReport *report = self.document.report;
+  if (layout == nil || report == nil)
+    return;
+  [self beginGroup:@"Arrange Parameters"];
+  [[self undoProxy] setParameterLayout:report.parameterLayout];
+  report.parameterLayout = [layout copy];
   [self endGroup];
   [self noteChange:[RDLChange changeWithScope:RDLChangeScopeReport]];
 }
@@ -169,8 +185,11 @@
     return;
   [self beginGroup:@"Edit Parameter"];
   [[self undoProxy] setValue:old forKeyPath:keyPath ofParameter:parameter];
-  if ([keyPath isEqualToString:@"name"])
+  if ([keyPath isEqualToString:@"name"]) {
     [self.document.report renameKeptPiecesOfElement:@"ReportParameter" from:old to:value];
+    // Undone by the rename back.
+    [self.document.report.parameterLayout renameParameterNamed:old to:value];
+  }
   [parameter setValue:value forKeyPath:keyPath];
   [self endGroup];
   [self noteChange:[RDLChange changeWithScope:RDLChangeScopeReport]];
