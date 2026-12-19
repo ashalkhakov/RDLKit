@@ -34,6 +34,21 @@
     XCTFail(@"%@", @"Paste should be enabled when there is something to paste");
 }
 
+- (void)testABandsNameStaysBesideItsOwnBand {
+  RDLReport *r = [RDLReport emptyReportNamed:@"Bands"];
+  r.pageHeader.height = 0.25;
+  r.body.height = 2.0;
+  r.pageFooter.height = 0.6;
+  RDLPageGeometry *g = [RDLPageGeometry geometryForReport:r paperOrigin:NSZeroPoint];
+  for (RDLBandFrame *band in g.bandFrames) {
+    CGFloat length = [band labelLength];
+    XCTAssertTrue(length == 0 || RDLBandLabelInset + length <= NSHeight(band.frame) - RDLBandLabelInset,
+                  @"%@'s name runs %.1f down a band %.1f tall", band.bandKey, length, NSHeight(band.frame));
+  }
+  XCTAssertEqual([g.bandFrames[0] labelLength], 0.0, @"a quarter-inch header has no room for its name");
+  XCTAssertGreaterThan([g.bandFrames[1] labelLength], 0.0, @"the body's name is shown");
+}
+
 - (void)testNoSampleRulesAreSloped {
   for (NSDictionary *entry in [RDLSamples catalog]) {
     RDLReport *report = [RDLSamples reportWithId:entry[@"id"]];

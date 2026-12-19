@@ -87,6 +87,10 @@ out again.
   literal.
 - **Answers:** the field it reads, when it reads one; the aggregate and the
   field it summarises.
+- **Shows itself:** as Report Builder's design surface does (`placeholder`):
+  `[Field]`, `[@Parameter]`, `[&Global]`, `[Sum(Field)]`, otherwise `«Expr»`.
+  A textbox shows its runs so on the canvas (`paragraphsAsDesigned`), and is
+  edited as written (`paragraphsAsWritten`).
 - **Is made by:** `+literal:`, `+expression:`, and the constructors for a
   field and an aggregate of one.
 

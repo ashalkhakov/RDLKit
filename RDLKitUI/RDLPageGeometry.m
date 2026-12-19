@@ -47,7 +47,15 @@ static const CGFloat kColumnBorderSlop = 5.0;
 @property (nonatomic, strong) RDLBand *band;
 @property (nonatomic, assign) NSRect frame;
 @end
+const CGFloat RDLBandLabelInset = 8.0;
+// Room for a few letters and an ellipsis.
+static const CGFloat kRDLBandLabelShortest = 24.0;
+
 @implementation RDLBandFrame
+- (CGFloat)labelLength {
+  CGFloat length = NSHeight(self.frame) - 2 * RDLBandLabelInset;
+  return length >= kRDLBandLabelShortest ? length : 0;
+}
 @end
 
 @implementation RDLPageGeometry {

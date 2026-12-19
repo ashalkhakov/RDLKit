@@ -636,6 +636,9 @@ typedef NS_ENUM(NSInteger, RDLBoxEdge) {
 - (NSArray<RDLLaidOutParagraph *> *)paragraphsAsWritten;
 // A line per paragraph; @"" for an empty box.
 - (NSString *)textAsWritten;
+// The same, each run as its placeholder (-[RDLValue placeholder]), as the design surface shows it.
+- (NSArray<RDLLaidOutParagraph *> *)paragraphsAsDesigned;
+- (NSString *)textAsDesigned;
 @end
 
 @interface RDLLine : RDLItem

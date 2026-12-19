@@ -2842,6 +2842,30 @@ static RDLChart *RDLFirstChart(RDLReport *r) {
   XCTAssertNil([[RDLValue valueReadingField:@"Total"] aggregateFunction]);
 }
 
+- (void)testAnExpressionShowsAsReportBuildersPlaceholder {
+  NSDictionary<NSString *, NSString *> *shown = @{
+    @"Net receipts" : @"Net receipts",
+    @"=Fields!Month.Value" : @"[Month]",
+    @"=Sum(Fields!Total.Value)" : @"[Sum(Total)]",
+    @"=Count(Fields!Total.Value, \"Months\")" : @"[Count(Total)]",
+    @"=Parameters!House.Value" : @"[@House]",
+    @"=Globals!ReportName" : @"[&ReportName]",
+    @"=User!UserID" : @"[&UserID]",
+    @"=Format(Sum(Fields!Total.Value), \"C\")" : @"\u00ABExpr\u00BB",
+    @"=Parameters!House.Label" : @"\u00ABExpr\u00BB",
+    @"=Fields!Total.Value * 2" : @"\u00ABExpr\u00BB",
+    @"=Sum(" : @"\u00ABExpr\u00BB",
+  };
+  for (NSString *source in shown)
+    XCTAssertEqualObjects([RDLValue valueWithSource:source].placeholder, shown[source], @"%@", source);
+
+  RDLTextbox *box = [[RDLTextbox alloc] init];
+  box.value = [RDLValue valueWithSource:@"=Format(Sum(Fields!Total.Value), \"C\")"];
+  XCTAssertEqualObjects([box textAsDesigned], @"\u00ABExpr\u00BB");
+  XCTAssertEqualObjects([box textAsWritten], @"=Format(Sum(Fields!Total.Value), \"C\")",
+                        @"what is edited stays the expression");
+}
+
 static NSString *RDLReportWithParameters(NSString *year, NSArray<NSString *> *names, NSString *layout) {
   NSMutableString *xml = [NSMutableString stringWithFormat:
       @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/%@/01/reportdefinition\"><ReportParameters>", year];
