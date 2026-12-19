@@ -1,7 +1,5 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// The element inspector: what its fields are bound to, in both directions, and
-// that its hand-written sections do not overlap.
+// The element inspector: its bindings in both directions, and its sections not overlapping.
 #import "RDLDesignerTestSupport.h"
 #import "RDLBordersEditor.h"
 #import "RDLChartAxisEditor.h"
@@ -19,12 +17,7 @@
 @end
 @implementation RDLInspectorTests
 
-// An undo has to show. The inspector used to ignore every change to the item
-// on show -- it could not tell its own writing from anyone else's -- so after
-// ⌘Z the report went back and the fields still read what had been undone,
-// which is indistinguishable from undo not working.
-// The settings that used to be behind the More Style button are in the Style
-// tab itself: set one, read it back off the item, undo it.
+// The inspector once ignored changes to the item on show, so after an undo the fields still read the undone value.
 - (void)testTheRestOfAStyleIsInTheStyleTab {
   RDLReport *report = [RDLReport emptyReportNamed:@"All of it"];
   RDLTextbox *box = [[RDLTextbox alloc] init];
@@ -43,7 +36,6 @@
   if ([[style valueForKey:@"styleRestBox"] isHidden])
     XCTFail(@"%@", @"the rest of a style should be shown, not hidden behind a button");
 
-  // A measurement, a colour and a choice: one of each kind the section holds.
   NSTextField *lineHeight = [style valueForKey:@"styleLineHeightField"];
   [lineHeight setStringValue:@"14pt"];
   [style changed:lineHeight];
@@ -79,10 +71,6 @@
             (long)box.style.writingMode);
 }
 
-// The right pane's tabs, as Xcode arranges them: what a thing *is* in
-// Attributes, how it *looks* in Style. Padding and borders were behind a More
-// Style button in a pane full of everything else, which is why they could not
-// be found.
 - (void)testStyleAndAttributesAreDifferentTabs {
   RDLReport *report = [RDLReport emptyReportNamed:@"Two tabs"];
   RDLTextbox *box = [[RDLTextbox alloc] init];
@@ -102,11 +90,9 @@
   [attributes reload];
   [style reload];
 
-  // What it is: its name, where it sits, what it says.
   for (NSString *section in @[ @"nameBox", @"geoBox", @"textBox" ])
     if ([[attributes valueForKey:section] isHidden])
       XCTFail(@"Attributes should show %@", section);
-  // How it looks, and not in the other tab.
   for (NSString *section in @[ @"textStyleBox", @"styleRestBox" ]) {
     if ([[style valueForKey:section] isHidden])
       XCTFail(@"Style should show %@", section);
@@ -116,8 +102,6 @@
   if (![[style valueForKey:@"geoBox"] isHidden] || ![[style valueForKey:@"textBox"] isHidden])
     XCTFail(@"%@", @"and Style should not repeat what a thing is");
 
-  // The fields that were hard to find are in the Style tab, and they work
-  // there: padding writes through, and so does a colour.
   NSTextField *padLeft = [style valueForKey:@"padLeftField"];
   [padLeft setStringValue:@"6pt"];
   [style changed:padLeft];
@@ -152,7 +136,6 @@
                                                                 context:ctx];
   [inspector reload];
 
-  // Typed into and committed, the way a field reports itself.
   NSTextField *value = [inspector valueForKey:@"valueField"];
   [value setStringValue:@"After"];
   [inspector changed:value];
@@ -165,8 +148,6 @@
   if (![[value stringValue] isEqualToString:@"Before"])
     XCTFail(@"the field should show what the report now says, it shows %@", [value stringValue]);
 
-  // The same for a colour, where the well and the field have to agree
-  // afterwards as well.
   NSTextField *colour = [inspector valueForKey:@"colorField"];
   NSColorWell *well = [inspector valueForKey:@"colorWell"];
   [colour setStringValue:@"#c0392b"];
@@ -231,7 +212,6 @@
   [bindings bind:docNameField keyPath:@"name" scope:RDLFieldScopeReport
             kind:RDLFieldKindText];
 
-  // Model -> UI.
   [bindings fillFromItem:item band:report.body report:report];
   if (![[leftField stringValue] isEqualToString:@"1.250"])
     XCTFail(@"%@", [NSString stringWithFormat:@"number fill gave %@", [leftField stringValue]]);
@@ -246,8 +226,7 @@
   if (![[docNameField stringValue] isEqualToString:@"Fields"])
     XCTFail(@"%@", @"report fill should show the report name");
 
-  // A placeholder stands in for an empty value, so the field reads as a
-  // default rather than as blank.
+  // A placeholder stands in for an empty value, so the field reads as a default.
   if (![[formatField stringValue] isEqualToString:@""])
     XCTFail(@"%@", @"a field with no placeholder should fill empty");
   item.style.fontFamily = nil;
@@ -255,7 +234,6 @@
   if (![[fontField stringValue] isEqualToString:@"Georgia"])
     XCTFail(@"%@", @"an empty value should show its placeholder");
 
-  // UI -> model, through the editor so every field is undoable.
   [leftField setStringValue:@"2.5"];
   if (![bindings applyControl:leftField editor:editor item:item bandKey:@"body"])
     XCTFail(@"%@", @"applyControl should recognise a bound control");
@@ -275,8 +253,7 @@
   if (item.style.textAlign != RDLTextAlignCenter)
     XCTFail(@"%@", @"popup-title apply should write the title");
 
-  // Clearing a text field removes the property rather than storing "", so a
-  // cleared style does not end up in the saved RDL as an empty element.
+  // Removed rather than stored as "", so the saved RDL has no empty element.
   [fontField setStringValue:@""];
   item.style.fontFamily = @"Courier";
   [bindings applyControl:fontField editor:editor item:item bandKey:@"body"];
@@ -284,7 +261,6 @@
     XCTFail(@"%@", [NSString stringWithFormat:@"clearing a field should write nil, got %@",
                                                item.style.fontFamily]);
 
-  // Band and report scopes reach the right target.
   [bandHField setStringValue:@"6.5"];
   [bindings applyControl:bandHField editor:editor item:item bandKey:@"pageHeader"];
   if (fabs(report.pageHeader.height - 6.5) > 0.0001)
@@ -294,9 +270,7 @@
   if (![report.name isEqualToString:@"Renamed"])
     XCTFail(@"%@", @"a report binding should write the report");
 
-  // Page setup: the dimensions and the body width are not independent, so the
-  // editor applies them together as one undo step. This rule used to be
-  // hardcoded in the inspector.
+  // The dimensions and body width depend on each other, so the editor applies them as one undo step.
   RDLDocument *pdoc = [[RDLDocument alloc] initWithReport:[RDLReport emptyReportNamed:@"Page"]];
   RDLEditor *ped = [[RDLEditor alloc] initWithDocument:pdoc];
   pdoc.report.page.leftMargin = pdoc.report.page.rightMargin = 1.0;
@@ -326,28 +300,24 @@
   if (fabs(page.leftMargin - 1.0) > 0.001)
     XCTFail(@"%@", @"one undo should restore all four margins");
 
-  // Matching a page back to a preset, which is how the popup shows the
-  // current size. A4 in inches is not exact, so the match is loose.
+  // A4 in inches is not exact, so the match is loose.
   if (![[pdoc.report.page matchingStandardSize].name hasPrefix:@"Letter"])
     XCTFail(@"%@", @"a Letter page should match the Letter preset");
   pdoc.report.page.pageWidth = 20.0;
   if ([pdoc.report.page matchingStandardSize] != nil)
     XCTFail(@"%@", @"a custom size should match no preset");
 
-  // Every band has a Style of its own, written and painted.
   for (NSString *key in [RDLReport bandKeys])
     if (![RDLReport bandKeySupportsBackground:key])
       XCTFail(@"the %@ should support a background", key);
   if ([RDLReport bandKeySupportsBackground:@"sidebar"])
     XCTFail(@"%@", @"a band the report does not have supports nothing");
 
-  // An unbound control is reported as unhandled, so the caller can deal with
-  // the composite fields itself.
+  // So the caller can deal with the composite fields itself.
   NSTextField *stray = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 80, 22)];
   if ([bindings applyControl:stray editor:editor item:item bandKey:@"body"])
     XCTFail(@"%@", @"an unbound control should not be claimed");
 
-  // A nil target must not crash or write.
   [bindings fillFromItem:nil band:nil report:report];
   if (![[docNameField stringValue] isEqualToString:@"Renamed"])
     XCTFail(@"%@", @"filling with a nil item should still fill the report fields");
@@ -368,15 +338,12 @@
   RDLFieldBindings *bindings = [[RDLFieldBindings alloc] init];
   [bindings bind:well keyPath:@"style.color" scope:RDLFieldScopeItem kind:RDLFieldKindColor];
 
-  // Model -> well.
   [bindings fillFromItem:box band:nil report:report];
   NSString *bad = RDLColorMismatch([well color], RDLColorFromHex(@"#336699"), @"the colour well");
   if (bad)
     XCTFail(@"%@", bad);
 
-  // Well -> model, through the editor, so it is undoable like any other edit.
-  // In sRGB, the space RDL's colours are in: a colour in another space is
-  // written as the sRGB colour it is.
+  // In sRGB, the space RDL's colours are in.
   [well setColor:[NSColor colorWithSRGBRed:1.0 green:0.5 blue:0.0 alpha:1.0]];
   if (![bindings applyControl:well editor:ctx.editor item:box bandKey:nil])
     XCTFail(@"%@", @"the well is bound but the binding did not claim it");
@@ -384,9 +351,7 @@
     XCTFail(@"%@", [NSString stringWithFormat:@"the style reads %@, expected #ff8000",
                                               box.style.color]);
 
-  // A transparent background has no colour to show, so the well shows the
-  // paper it would let through rather than black -- which is what scanning
-  // "Transparent" as hex would give.
+  // Shows the paper, not the black that scanning "Transparent" as hex would give.
   box.style.backgroundColor = @"Transparent";
   NSColorWell *bg = [[NSColorWell alloc] initWithFrame:NSMakeRect(0, 0, 44, 22)];
   [bindings bind:bg keyPath:@"style.backgroundColor" scope:RDLFieldScopeItem
@@ -472,14 +437,12 @@
   [bindings bind:field keyPath:@"style.color" scope:RDLFieldScopeItem
             kind:RDLFieldKindTextOrExpression];
 
-  // A literal shows as itself, and the field says it is not an expression.
   [bindings fillFromItem:box band:nil report:report];
   if (![[field stringValue] isEqualToString:@"#336699"])
     XCTFail(@"%@", [NSString stringWithFormat:@"the field shows %@", [field stringValue]]);
   if ([field holdsExpression])
     XCTFail(@"%@", @"a literal is being read as an expression");
 
-  // Typing an expression writes the expression and clears the literal.
   [field setStringValue:@"=IIf(Fields!Due.Value < 0, \"#b00020\", \"#1a1916\")"];
   if (![field holdsExpression] || field.expression == nil)
     XCTFail(@"%@", @"the field does not recognise a complete expression");
@@ -489,7 +452,6 @@
   if (box.style.color != nil)
     XCTFail(@"%@", [NSString stringWithFormat:@"the literal survived as %@", box.style.color]);
 
-  // One undo puts the literal back and takes the expression away.
   NSUndoManager *undo = [ctx.document undoManager];
   if ([undo groupingLevel] > 0)
     [undo endUndoGrouping];
@@ -499,13 +461,11 @@
   [undo redo];
   XCTAssertNotNil(box.style.expressions.color, @"redo writes the expression again");
 
-  // And it comes back as what was typed, byte for byte.
   [bindings fillFromItem:box band:nil report:report];
   if (![[field stringValue] hasPrefix:@"=IIf("])
     XCTFail(@"%@", [NSString stringWithFormat:@"the expression reads back as %@",
                                               [field stringValue]]);
 
-  // Typing a literal over it clears the expression again.
   [field setStringValue:@"#0a0a0a"];
   [bindings applyControl:field editor:ctx.editor item:box bandKey:nil];
   if (box.style.expressions.color != nil)
@@ -513,11 +473,7 @@
   if (![box.style.color isEqualToString:@"#0a0a0a"])
     XCTFail(@"%@", @"the literal was not written");
 
-  // Text the parser could not consume to the end: everything after the first
-  // expression is silently ignored when the report runs, so the field marks it.
-  // This is what -parsedCompletely detects -- trailing tokens, not a missing
-  // operand, which parses to a tree with a hole in it and is RDLChecker's to
-  // find.
+  // Trailing tokens are ignored when the report runs; a missing operand is RDLChecker's to find.
   [field setStringValue:@"=Sum(Fields!Amount.Value) and then some"];
   if (![field holdsExpression])
     XCTFail(@"%@", @"text beginning with = is an expression whatever follows");
@@ -554,8 +510,7 @@
   if (box.style.fontSize != nil)
     XCTFail(@"%@", @"the measurement survived the expression");
 
-  // And back to a measurement, which has to arrive as an RDLLength and not as
-  // the string that was typed.
+  // An RDLLength, not the string typed.
   [field setStringValue:@"12pt"];
   [bindings applyControl:field editor:ctx.editor item:box bandKey:nil];
   if (box.style.expressions.fontSize != nil)
@@ -567,10 +522,6 @@
                                               [box.style.fontSize stringValue]]);
 }
 
-// Language, in the inspector. The report's is an RDLValue -- one box holding
-// either a culture code or an expression -- and a text box's is a style
-// property like Format, so both directions of both are checked here rather
-// than only that the fields exist.
 - (void)testLanguageBindings {
   RDLReport *report = [RDLSamples reportWithId:@"letter"];
   RDLTextbox *box = nil;
@@ -591,15 +542,12 @@
   [bindings bind:itemField keyPath:@"style.language" scope:RDLFieldScopeItem
             kind:RDLFieldKindTextOrExpression values:nil placeholder:nil];
 
-  // Model -> fields.
   [bindings fillFromItem:box band:nil report:report];
   if (![[reportField stringValue] isEqualToString:@"de-DE"] ||
       ![[itemField stringValue] isEqualToString:@"fr-FR"])
     XCTFail(@"%@", [NSString stringWithFormat:@"filled with %@ / %@", [reportField stringValue],
                                               [itemField stringValue]]);
 
-  // Fields -> model. An expression in the report's box is an expression, which
-  // is how a report follows whoever is reading it.
   [reportField setStringValue:@"=User!Language"];
   if (![bindings applyControl:reportField editor:ctx.editor item:box bandKey:nil])
     XCTFail(@"%@", @"the report's Language field is bound but was not claimed");
@@ -613,18 +561,14 @@
   if (![box.style.language isEqualToString:@"en-GB"])
     XCTFail(@"%@", [NSString stringWithFormat:@"text box Language → %@", box.style.language]);
 
-  // Cleared, it goes back to being unset: no Language and an empty one are
-  // different things in the file.
+  // No Language and an empty one are different things in the file.
   [reportField setStringValue:@""];
   [bindings applyControl:reportField editor:ctx.editor item:box bandKey:nil];
   if (report.language != nil)
     XCTFail(@"%@", @"clearing the box should remove the report's Language");
 }
 
-// A measurement box in the inspector is in the report's own unit. Inside, all
-// geometry stays inches -- the layout engine, the canvas and the file's own
-// default all measure in them -- so the conversion happens at the two edges,
-// and this is the test that they agree.
+// Geometry is inches inside; the report's unit applies only at the fields.
 - (void)testMeasurementFieldsAreInTheReportsUnit {
   RDLReport *report = [RDLSamples reportWithId:@"letter"];
   RDLItem *item = [report.body.items firstObject];
@@ -635,27 +579,21 @@
   RDLFieldBindings *bindings = [[RDLFieldBindings alloc] init];
   [bindings bind:widthField keyPath:@"width" scope:RDLFieldScopeItem kind:RDLFieldKindNumber];
 
-  // In inches, two inches reads as two.
   [bindings fillFromItem:item band:nil report:report];
   if (fabs([[widthField stringValue] doubleValue] - 2.0) > 0.001)
     XCTFail(@"%@", [NSString stringWithFormat:@"inches → %@", [widthField stringValue]]);
 
-  // In centimetres, the same item reads as 5.08 -- the item did not change.
   report.unit = RDLReportUnitCentimeter;
   [bindings fillFromItem:item band:nil report:report];
   if (fabs([[widthField stringValue] doubleValue] - 5.08) > 0.001)
     XCTFail(@"%@", [NSString stringWithFormat:@"centimetres → %@", [widthField stringValue]]);
 
-  // And typing centimetres stores inches, so everything downstream is
-  // unaffected by which unit the author happens to be working in.
   [widthField setStringValue:@"10.16"];
   if (![bindings applyControl:widthField editor:ctx.editor item:item bandKey:nil])
     XCTFail(@"%@", @"the width field is bound but was not claimed");
   if (fabs(item.width - 4.0) > 0.001)
     XCTFail(@"%@", [NSString stringWithFormat:@"10.16cm should be 4in, stored %.4f", item.width]);
 
-  // The unit itself is a report property like any other, so it is edited the
-  // same way and undone the same way.
   NSPopUpButton *unitPop = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(0, 0, 120, 22)];
   [unitPop addItemWithTitle:@"Inches"];
   [unitPop addItemWithTitle:@"Centimeters"];
@@ -671,9 +609,7 @@
 }
 
 
-// One selection, one set of sections. A section that stays visible under the
-// next selection draws over it -- two inspectors at once, which is what a
-// section missing from the hide list looked like on screen.
+// A section left visible draws over the next selection's.
 - (void)testOnlyTheSectionsForWhatIsSelectedAreVisible {
   RDLReport *report = [RDLReport emptyReportNamed:@"Sections"];
   RDLSubreport *sub = [[RDLSubreport alloc] init];
@@ -692,14 +628,12 @@
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
   RDLInspectorView *inspector = [[RDLInspectorView alloc] initWithFrame:NSMakeRect(0, 0, 260, 600)
                                                                 context:ctx];
-  // The subreport first, so its section is the one on screen...
   [ctx.selection selectItem:sub inBandWithKey:@"body"];
   NSView *subreportBox = [inspector valueForKey:@"subreportBox"];
   if ([subreportBox isHidden]) {
     XCTFail(@"%@", @"a subreport should show the subreport section");
     return;
   }
-  // ... and then a text box, which must put it away rather than draw over it.
   [ctx.selection selectItem:text inBandWithKey:@"body"];
   if (![subreportBox isHidden])
     XCTFail(@"%@", @"the subreport section is still on screen under the text box's");
@@ -709,15 +643,11 @@
   for (NSString *name in others)
     if (![[inspector valueForKey:name] isHidden])
       XCTFail(@"%@", [NSString stringWithFormat:@"%@ should not be shown for a text box", name]);
-  // What a text box does show: its geometry and its own settings.
   if ([[inspector valueForKey:@"geoBox"] isHidden] || [[inspector valueForKey:@"textBox"] isHidden])
     XCTFail(@"%@", @"a text box shows the geometry and text sections");
 }
 
-// Padding, in the real inspector rather than a field made for the check: the
-// four outlets have to be connected in the XIB and bound to the right side, or
-// the section shows boxes that quietly do nothing. The engine has drawn padding
-// all along and the inspector never showed it.
+// The four outlets must be connected in the XIB and bound to the right side.
 - (void)testThePaddingFieldsAreConnectedAndBindBothWays {
   RDLReport *report = [RDLReport emptyReportNamed:@"Padded"];
   RDLTextbox *box = [[RDLTextbox alloc] init];
@@ -741,32 +671,25 @@
       return;
     }
 
-  // Model -> field, on the side that was set and not on the others.
   NSTextField *left = [inspector valueForKey:@"padLeftField"];
   if (![[left stringValue] isEqualToString:@"6pt"])
     XCTFail(@"the left padding shows %@", [left stringValue]);
-  // A side nobody set still holds the default every style has -- none -- so
-  // that is what the field shows: the box says what the item has, not what is
-  // left over once the defaults are taken away.
+  // A side nobody set shows the default every style has.
   NSTextField *top = [inspector valueForKey:@"padTopField"];
   if (![[top stringValue] isEqualToString:@"0pt"])
     XCTFail(@"an unset padding should show the 0pt default, shows %@", [top stringValue]);
 
-  // Field -> model, as a length rather than the string that was typed.
   [top setStringValue:@"3pt"];
   [inspector changed:top];
   if (![box.style.paddingTop isKindOfClass:[RDLLength class]])
     XCTFail(@"%@", @"a string was written where an RDLLength belongs");
   if (![[box.style.paddingTop stringValue] isEqualToString:@"3pt"])
     XCTFail(@"the top padding reads %@", [box.style.paddingTop stringValue]);
-  // And the other sides were left where they were.
   if (![[box.style.paddingRight stringValue] isEqualToString:@"0pt"])
     XCTFail(@"the right padding moved to %@", [box.style.paddingRight stringValue]);
   if (![[box.style.paddingLeft stringValue] isEqualToString:@"6pt"])
     XCTFail(@"the left padding moved to %@", [box.style.paddingLeft stringValue]);
 
-  // Each side takes an expression too, which belongs in the expressions and
-  // not in the measurement.
   NSTextField *bottom = [inspector valueForKey:@"padBottomField"];
   [bottom setStringValue:@"=IIf(Fields!Tight.Value, \"1pt\", \"6pt\")"];
   [inspector changed:bottom];
@@ -776,10 +699,7 @@
     XCTFail(@"%@", @"the measurement survived the expression");
 }
 
-// The borders panel says what each edge states, not what it ends up drawing:
-// an edge that gives only a width shows that width and no style, because the
-// style it draws in is the default's and is not the edge's to claim. Leaving
-// it blank is how an edge says nothing, which is not the same as None.
+// Each edge shows what it states, not what it draws; blank says nothing, which is not None.
 - (void)testTheBordersPanelStatesEachEdgeAndAppliesTogether {
   RDLReport *report = [RDLReport emptyReportNamed:@"Edged"];
   RDLTextbox *box = [[RDLTextbox alloc] init];
@@ -799,7 +719,6 @@
     return;
   }
 
-  // The default states a style and a colour; the top edge states only a width.
   RDLBorder *shownDefault = [panel borderForEdge:RDLBoxEdgeUnspecified];
   if (shownDefault.style != RDLBorderStyleSolid ||
       ![shownDefault.color isEqualToString:@"#336699"])
@@ -810,13 +729,9 @@
     XCTFail(@"%@", @"an edge that states no style should show none, not the default's");
   if (![[shownTop.width stringValue] isEqualToString:@"5pt"])
     XCTFail(@"the top row shows width %@", [shownTop.width stringValue]);
-  // An edge that states nothing at all stays blank.
   if ([panel borderForEdge:RDLBoxEdgeRight].style != RDLBorderStyleUnspecified)
     XCTFail(@"%@", @"an edge nobody set should state nothing");
 
-  // A colour is chosen the way it is chosen everywhere else in this designer:
-  // a well beside the field, showing what the field holds, and writing what is
-  // picked back into it -- the field is still where the colour is stated.
   NSColorWell *defaultWell = [panel valueForKey:@"defaultColorWell"];
   NSTextField *defaultColor = [panel valueForKey:@"defaultColorField"];
   if (defaultWell == nil) {
@@ -831,7 +746,6 @@
   if (![[defaultColor stringValue] isEqualToString:@"#c0392b"])
     XCTFail(@"choosing a colour should fill the field beside it, it reads %@",
             [defaultColor stringValue]);
-  // Put back, so what follows tests the panel as it was found.
   [defaultColor setStringValue:@"#336699"];
 
   // Applying an untouched panel changes nothing and records nothing.
@@ -842,8 +756,6 @@
   if (box.style.borderTop.style != RDLBorderStyleUnspecified)
     XCTFail(@"%@", @"and the top edge should still state only its width");
 
-  // Turn the left edge off: None is a style, so it is written, and the item's
-  // other edges are left as they were.
   [[panel valueForKey:@"leftStylePop"] selectItemWithTitle:RDLStringFromBorderStyle(RDLBorderStyleNone)];
   if (![panel apply])
     XCTFail(@"%@", @"the panel should apply");
@@ -857,9 +769,7 @@
     XCTFail(@"%@", @"the edges nobody touched should still state nothing");
 }
 
-// A cell's style is the style of the item in it: MS-RDL has no style of its
-// own on TablixCell, so the padding fields and the borders panel reach a cell
-// through its text box. An empty cell is the next test.
+// MS-RDL has no style on TablixCell, so a cell is styled through its text box.
 - (void)testACellIsStyledThroughTheItemInIt {
   RDLReport *report = [RDLSamples atelierInvoice];
   RDLTablix *tablix = nil;
@@ -888,10 +798,7 @@
   inspector.shows = RDLInspectorShowsStyle;
   [ctx.selection selectItem:inCell inBandWithKey:@"body"];
 
-  // The style of a text box in a cell is where every other text box's is --
-  // the Style tab, which carries the padding fields and the Borders… button --
-  // and the geometry section is shown nowhere for it, since the cell decides
-  // where the item is.
+  // The cell decides where its item is, so no geometry section.
   if ([[inspector valueForKey:@"textStyleBox"] isHidden])
     XCTFail(@"%@", @"a text box in a cell should show its style");
   if (![[inspector valueForKey:@"geoBox"] isHidden])
@@ -899,14 +806,12 @@
   if ([[inspector valueForKey:@"cellBox"] isHidden])
     XCTFail(@"%@", @"and the cell's own section should be shown beside it");
 
-  // Padding reaches it like any other text box.
   NSTextField *left = [inspector valueForKey:@"padLeftField"];
   [left setStringValue:@"4pt"];
   [inspector changed:left];
   if (![[inCell.style.paddingLeft stringValue] isEqualToString:@"4pt"])
     XCTFail(@"the cell's padding reads %@", [inCell.style.paddingLeft stringValue]);
 
-  // And so does the borders panel, edge by edge.
   RDLBordersEditor *panel = [RDLBordersEditor editorForItem:inCell context:ctx];
   if (panel == nil) {
     XCTFail(@"%@", @"the borders panel should open for an item in a cell");
@@ -922,10 +827,7 @@
     XCTFail(@"%@", @"the cell's top edge should draw at the width it was given");
 }
 
-// An empty cell has nothing to carry a style, so its borders go on the blank
-// text box Report Builder keeps in every cell -- put there only when the panel
-// changes something, and taken away with the borders by a single undo. The
-// cell section offers the button wherever the contents' own section does not.
+// Report Builder keeps a blank text box in every cell; it is added only when the panel changes something.
 - (void)testAnEmptyCellIsGivenBordersThroughABlankTextbox {
   RDLReport *report = [RDLSamples atelierInvoice];
   RDLTablix *tablix = nil;
@@ -939,8 +841,6 @@
     XCTFail(@"%@", @"the sample should have a tablix of at least two rows and columns");
     return;
   }
-  // The fixture: one cell emptied, another holding an image, whose own section
-  // has no borders to offer.
   RDLTablixCell *empty = rows[1].cells[0];
   empty.item = nil;
   RDLTablixCell *pictured = rows[1].cells[1];
@@ -964,8 +864,6 @@
   NSView *cellBox = [inspector valueForKey:@"cellBox"];
   NSTextField *widthField = [inspector valueForKey:@"cellWidthField"];
 
-  // Shown for the image, whose section has no borders; hidden for a text box,
-  // whose section does -- and the section is no taller than what it shows.
   [ctx.selection selectItem:image inBandWithKey:@"body"];
   if ([cellBox isHidden] || [button isHidden])
     XCTFail(@"%@", @"an image in a cell should be offered borders by the cell section");
@@ -987,8 +885,6 @@
                       inBandWithKey:@"body"];
   if ([cellBox isHidden] || [button isHidden])
     XCTFail(@"%@", @"an empty cell should be offered borders");
-  // Hiding the button and showing it again leaves the section as it was: the
-  // same height, and the width field where it started, inside the section.
   if (NSHeight([cellBox frame]) != withButton)
     XCTFail(@"the section is %.0f tall after showing the button again, not %.0f",
             NSHeight([cellBox frame]), withButton);
@@ -996,7 +892,6 @@
     XCTFail(@"the width field moved from %@ to %@", NSStringFromRect(fieldAt),
             NSStringFromRect([widthField frame]));
 
-  // Opening the panel, and applying it untouched, leave the cell empty.
   RDLBordersEditor *panel = [RDLBordersEditor editorForSelectedEmptyCellInContext:ctx];
   if (panel == nil) {
     XCTFail(@"%@", @"the borders panel should open for an empty cell");
@@ -1007,7 +902,6 @@
   if (empty.item != nil)
     XCTFail(@"%@", @"a panel that changed nothing should put nothing in the cell");
 
-  // A border given: the cell now holds a blank text box that draws it.
   [[panel valueForKey:@"defaultStylePop"] selectItemWithTitle:RDLStringFromBorderStyle(RDLBorderStyleSolid)];
   [[panel valueForKey:@"defaultColorField"] setStringValue:@"#336699"];
   if (![panel apply])
@@ -1017,8 +911,7 @@
     return;
   }
   RDLTextbox *blank = (RDLTextbox *)empty.item;
-  // Blank the way a file's blank cell is: an empty value, not a missing one,
-  // which the canvas would label "Textbox".
+  // An empty value, not a missing one, which the canvas would label "Textbox".
   if ([[blank textAsWritten] length] != 0)
     XCTFail(@"the cell's text box should say nothing, it says %@", [blank textAsWritten]);
   if ([blank.style borderForEdge:RDLBoxEdgeBottom].style != RDLBorderStyleSolid ||
@@ -1029,20 +922,14 @@
   if ([[tablix structuralProblems] count])
     XCTFail(@"the table should stay consistent: %@", [tablix structuralProblems]);
 
-  // One undo takes the borders and the text box away together.
   [ctx.document.undoManager undo];
   if (empty.item != nil)
     XCTFail(@"one undo should leave the cell empty again, not holding %@", empty.item);
-  // And with no empty cell selected there is no panel to open.
   [ctx.selection selectItem:image inBandWithKey:@"body"];
   if ([RDLBordersEditor editorForSelectedEmptyCellInContext:ctx] != nil)
     XCTFail(@"%@", @"a cell that holds something is not an empty cell");
 }
 
-// What every report item has: whether it shows and what toggles it, a link,
-// keeping it on one page, and a region's page breaks and page name -- each in
-// the sections of the kinds MS-RDL gives it to, and each written through the
-// editor. The model has carried all of them; the inspector had none.
 - (void)testTheInspectorEditsWhatEveryItemHas {
   RDLReport *report = [RDLReport emptyReportNamed:@"Common"];
   RDLTextbox *heading = [[RDLTextbox alloc] init];
@@ -1074,7 +961,6 @@
     [inspector changed:field];
   };
 
-  // A text box: shown or not, a link, keeping together -- no page breaks.
   [ctx.selection selectItem:detail inBandWithKey:@"body"];
   if (!shown(@"visibilityBox") || !shown(@"linkBox") || !shown(@"keepBox") || shown(@"pageBox"))
     XCTFail(@"%@", @"a text box shows visibility, a link and keep-together, and no page breaks");
@@ -1093,7 +979,6 @@
   if (!detail.keepTogether)
     XCTFail(@"%@", @"ticking keep-together should set it");
 
-  // What toggles it: the other text boxes, not itself, and None.
   NSPopUpButton *toggle = [inspector valueForKey:@"toggleItemPop"];
   if (![[toggle itemTitles] isEqualToArray:@[ @"None", @"Heading" ]])
     XCTFail(@"the toggle list is %@", [toggle itemTitles]);
@@ -1115,7 +1000,6 @@
   if (detail.toggleItem != nil)
     XCTFail(@"%@", @"None should clear the toggle");
 
-  // A rectangle: page breaks and a page name, and no link.
   [ctx.selection selectItem:box inBandWithKey:@"body"];
   if (!shown(@"visibilityBox") || shown(@"linkBox") || !shown(@"keepBox") || !shown(@"pageBox"))
     XCTFail(@"%@", @"a rectangle shows visibility, keep-together and page breaks, and no link");
@@ -1133,7 +1017,6 @@
   type(@"pageNameField", @"=Fields!Region.Value");
   if (![box.pageBreakDisabled isExpression] || ![box.pageName isExpression])
     XCTFail(@"disabled reads %@, page name %@", [box.pageBreakDisabled source], [box.pageName source]);
-  // And each kept on a round trip through the file.
   RDLReport *back = [RDLParser reportFromXMLString:[RDLWriter XMLStringFromReport:report] error:NULL];
   RDLItem *panel = nil, *detailBack = nil;
   for (RDLItem *item in back.body.items) {
@@ -1148,17 +1031,11 @@
   if (!detailBack.keepTogether || ![[detailBack.hyperlink literal] isEqualToString:@"https://example.org"])
     XCTFail(@"%@", @"the text box's keep-together and link should survive a save");
 
-  // A line: whether it shows, and nothing else of these.
   [ctx.selection selectItem:rule inBandWithKey:@"body"];
   if (!shown(@"visibilityBox") || shown(@"linkBox") || shown(@"keepBox") || shown(@"pageBox"))
     XCTFail(@"%@", @"a line shows only visibility");
 }
 
-// An item renamed in the inspector takes its references with it: a text box in
-// the page header reading ReportItems!Total, and a toggle naming it. A name RDL
-// does not accept, or another item's, is refused and the field shows the name
-// again; one undo puts every reference back. An item in a tablix cell has no
-// geometry of its own, but it has a name.
 - (void)testRenamingAnItemRenamesWhatRefersToIt {
   RDLReport *report = [RDLReport emptyReportNamed:@"Renamed"];
   RDLTextbox *total = [[RDLTextbox alloc] init];
@@ -1181,7 +1058,6 @@
     XCTFail(@"%@", @"the name field should be editable");
   [ctx.selection selectItem:total inBandWithKey:@"body"];
 
-  // Refused: not a name, and a name another item has.
   for (NSString *refused in @[ @"Grand total", @"2nd", @"Detail" ]) {
     [nameField setStringValue:refused];
     [inspector changed:nameField];
@@ -1203,7 +1079,6 @@
       ![footer.value.source isEqualToString:@"=ReportItems!Total.Value"])
     XCTFail(@"%@", @"one undo should put the name and every reference back");
 
-  // A text box in a cell shows its name, and not its geometry.
   RDLReport *sample = [RDLSamples atelierInvoice];
   RDLTablix *tablix = nil;
   for (RDLItem *it in sample.body.items)
@@ -1218,10 +1093,6 @@
     XCTFail(@"%@", @"an item in a cell should show its name and not its geometry");
 }
 
-// The paper, in the report's own section: its size either way up, each
-// margin, the columns, the page's background, the first page's name and
-// whether containers consume whitespace. The body's width follows the space
-// the side margins and the columns leave.
 - (void)testThePaperSectionSetsUpThePage {
   RDLReport *report = [RDLReport emptyReportNamed:@"Paper"];
   report.page.pageWidth = 8.5;
@@ -1229,9 +1100,7 @@
   report.page.leftMargin = report.page.rightMargin = 1;
   report.page.topMargin = report.page.bottomMargin = 1;
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
-  // The Report tab: the one place the document's own settings are edited. The
-  // Attributes tab used to show them as well, so the same fields were live in
-  // two panes at once.
+  // The Report tab is the only place the document's settings are edited.
   RDLInspectorView *inspector = [[RDLInspectorView alloc] initWithFrame:NSMakeRect(0, 0, 260, 900)
                                                                 context:ctx];
   inspector.shows = RDLInspectorShowsReport;
@@ -1257,7 +1126,6 @@
   NSPopUpButton *paper = [inspector valueForKey:@"pagePop"];
   NSPopUpButton *orientation = [inspector valueForKey:@"orientationPop"];
 
-  // Landscape turns the paper, and a size chosen then stays landscape.
   [orientation selectItemWithTitle:@"Landscape"];
   [inspector changed:orientation];
   if (page.pageWidth != 11 || page.pageHeight != 8.5)
@@ -1269,14 +1137,12 @@
   if (fabs(report.width - 12) > 1e-6)
     XCTFail(@"the body is %g wide, not the 12 the margins leave", report.width);
 
-  // A size typed in is Custom.
   type(@"paperWidthField", @"9");
   if (page.pageWidth != 9 || ![[paper titleOfSelectedItem] isEqualToString:@"Custom"])
     XCTFail(@"a typed width gives %g, shown as %@", page.pageWidth, [paper titleOfSelectedItem]);
   [orientation selectItemWithTitle:@"Portrait"];
   [inspector changed:orientation];
 
-  // Each margin on its own; the side ones carry the body's width.
   type(@"leftMarginField", @"0.5");
   type(@"topMarginField", @"0.25");
   if (page.leftMargin != 0.5 || page.rightMargin != 1 || page.topMargin != 0.25 || page.bottomMargin != 1)
@@ -1284,7 +1150,6 @@
   if (fabs(report.width - (8.5 - 1.5)) > 1e-6)
     XCTFail(@"the body is %g wide after the left margin", report.width);
 
-  // Two columns a quarter inch apart share what the margins leave.
   type(@"columnsField", @"2");
   type(@"columnSpacingField", @"0.25");
   if (page.columns != 2 || page.columnSpacing != 0.25 || fabs(report.width - 3.375) > 1e-6)
@@ -1297,7 +1162,6 @@
   if (page.columns != 1)
     XCTFail(@"%@", @"a page has at least one column");
 
-  // The page's background, the first page's name, and whitespace.
   type(@"pageBGField", @"#f0f0f0");
   if (![page.style.backgroundColor isEqualToString:@"#f0f0f0"])
     XCTFail(@"the page background is %@", page.style.backgroundColor);
@@ -1310,7 +1174,6 @@
   if (!report.consumeContainerWhitespace)
     XCTFail(@"%@", @"ticking the box should consume container whitespace");
 
-  // All of it kept through a save.
   RDLReport *back = [RDLParser reportFromXMLString:[RDLWriter XMLStringFromReport:report] error:NULL];
   if (back.page.leftMargin != 0.5 || back.page.topMargin != 0.25 || back.page.pageWidth != 8.5 ||
       ![back.page.style.backgroundColor isEqualToString:@"#f0f0f0"] || !back.consumeContainerWhitespace ||
@@ -1318,8 +1181,6 @@
     XCTFail(@"%@", @"the page setup should survive a save");
 }
 
-// The page header and footer: which pages they are on, and a background --
-// set in the band's section and kept through a save.
 - (void)testThePageHeaderSaysWhereItPrints {
   RDLReport *report = [RDLReport emptyReportNamed:@"Heads"];
   report.pageHeader.height = 0.5;
@@ -1358,9 +1219,6 @@
     XCTFail(@"%@", @"the header's settings should survive a save");
 }
 
-// A tablix's own settings, in a section of their own: its no-rows message,
-// which way its columns run, how many column groups come before the row
-// headers, and how its headers behave across pages and when scrolled.
 - (void)testTheTablixOptionsAreEdited {
   RDLReport *report = [RDLSamples atelierInvoice];
   RDLTablix *tablix = nil;
@@ -1410,9 +1268,6 @@
     XCTFail(@"%@", @"the options should survive a save");
 }
 
-// A chart's own settings, in a section of their own: how its series combine,
-// its palette, where its title and legend go, whether it has a legend, and
-// what it says with no data -- each named in words, and each saved.
 - (void)testTheChartOptionsAreEdited {
   RDLReport *report = [RDLReport emptyReportNamed:@"Charted"];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -1431,7 +1286,7 @@
   NSTextField *title = [inspector valueForKey:@"titleField"];
   [title setStringValue:@"Firings"];
   [inspector changed:title];
-  // What it plots: RDL keeps a chart's subtype on its series.
+  // RDL keeps a chart's subtype on its series.
   NSTextField *value = [inspector valueForKey:@"valField"];
   [value setStringValue:@"Pieces"];
   [inspector changed:value];
@@ -1485,9 +1340,6 @@
     XCTFail(@"%@", @"the options should survive a save");
 }
 
-// The axis panel: every axis the chart has, each one's title, range,
-// interval, format, margins, grid lines, tick marks and side, applied as one
-// step -- and a range that is no number refused, with the panel saying so.
 - (void)testTheAxisPanelSetsEachAxis {
   RDLReport *report = [RDLReport emptyReportNamed:@"Charted"];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -1523,7 +1375,6 @@
   if ([panel apply] || ![[[panel valueForKey:@"messageLabel"] stringValue] containsString:@"interval"] ||
       ![[RDLEditor XMLStringForItem:chart] isEqualToString:before])
     XCTFail(@"%@", @"an interval that is no number should be refused, and the chart left alone");
-  // Nor can the panel leave that axis for another until it is put right.
   [axisPop selectItemAtIndex:2];
   [panel selectAxis:axisPop];
   if (panel.shownAxis != panel.axes[1])
@@ -1561,14 +1412,13 @@
   if (![[RDLEditor XMLStringForItem:saved] isEqualToString:after])
     XCTFail(@"%@", @"the axes should survive a save");
 
-  // One step back, and forward again.
   [ctx.document.undoManager undo];
   if (![[RDLEditor XMLStringForItem:chart] isEqualToString:before])
     XCTFail(@"%@", @"one undo should put the axes back");
   [ctx.document.undoManager redo];
   if (![[RDLEditor XMLStringForItem:chart] isEqualToString:after])
     XCTFail(@"%@", @"redo should set them again");
-  // A panel changed in nothing records nothing: the next undo is still the one above.
+  // The next undo is still the one above.
   RDLChartAxisEditor *untouched = [RDLChartAxisEditor editorForChart:chart context:ctx];
   if (![untouched apply])
     XCTFail(@"%@", @"an untouched panel should apply");
@@ -1577,9 +1427,6 @@
     XCTFail(@"%@", @"an untouched panel should record nothing to undo");
 }
 
-// The series panel: series added, retyped, put on another axis, coloured,
-// marked and labelled, moved and removed, applied as one step -- and a marker
-// size that is no size, or two series of one name, refused.
 - (void)testTheSeriesPanelSetsEachSeries {
   RDLReport *report = [RDLReport emptyReportNamed:@"Charted"];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -1627,7 +1474,6 @@
   if ([panel showSeriesAtIndex:0] || panel.shownSeries != added)
     XCTFail(@"%@", @"the panel should stay on the series whose marker size is wrong");
   [(NSTextField *)[panel valueForKey:@"markerSizeField"] setStringValue:@"6pt"];
-  // A bubble plots an X and a size; the line keeps what it was set to.
   if (![panel showSeriesAtIndex:0])
     XCTFail(@"%@", @"the first series should show again");
   [typePop selectItemWithTitle:@"Bubble"];
@@ -1662,7 +1508,6 @@
   if (![[RDLEditor XMLStringForItem:chart] isEqualToString:after])
     XCTFail(@"%@", @"redo should set them again");
 
-  // Two series of one name are refused; moved and removed, they are kept.
   RDLChartSeriesEditor *again = [RDLChartSeriesEditor editorForChart:chart context:ctx];
   id<NSTableViewDataSource> rows = (id<NSTableViewDataSource>)again;
   NSTableView *table = [again valueForKey:@"table"];
@@ -1681,9 +1526,6 @@
     XCTFail(@"%@", @"the line, renamed and moved first, should be all that is left");
 }
 
-// A Custom palette's colours: the button is on only for that palette and says
-// how many there are, and the list panel adds, types, reorders and removes
-// them, leaving out a row left empty.
 - (void)testCustomPaletteColoursAreListed {
   RDLReport *report = [RDLReport emptyReportNamed:@"Charted"];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -1741,9 +1583,6 @@
     XCTFail(@"%@", @"undo should take the colours away");
 }
 
-// A text box grows and shrinks, and hides a value repeated from the row
-// before within a dataset or group it names -- which it is offered by name,
-// and not the data regions, which it cannot name.
 - (void)testATextBoxGrowsShrinksAndHidesDuplicates {
   RDLReport *report = [RDLSamples workshopByFinish];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -1799,16 +1638,12 @@
     XCTFail(@"%@", @"the popup should come back to showing every value");
 }
 
-// A picture of two red pixels, as PNG.
 static NSData *RDLTinyPNG(void) {
   static NSString *const base64 = @"iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9"
                                   @"i18U1AAAAABJRU5ErkJggg==";
   return [[NSData alloc] initWithBase64EncodedString:base64 options:NSDataBase64DecodingIgnoreUnknownCharacters];
 }
 
-// An image shows one of the report's own pictures, chosen by name or imported
-// from a file -- named after it, and not after one already there -- or a field's
-// bytes of a type it is told; and a picture renamed is still shown.
 - (void)testAnImageShowsAnEmbeddedOrADatabasePicture {
   RDLReport *report = [RDLReport emptyReportNamed:@"Pictured"];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -1849,7 +1684,6 @@ static NSData *RDLTinyPNG(void) {
   if ([inspector importImageFromURL:notes error:&error] || error == nil || [report.embeddedImages count] != 1)
     XCTFail(@"%@", @"a file that is no picture should be refused, saying why");
 
-  // Renamed, the picture is still the one shown.
   RDLEmbeddedImage *renamed = [[RDLEmbeddedImage alloc] init];
   renamed.name = @"Kiln";
   renamed.mimeType = first.mimeType;
@@ -1863,7 +1697,6 @@ static NSData *RDLTinyPNG(void) {
   [ctx.document.undoManager redo];
   [inspector reload];
 
-  // From a field: the bytes' type is asked for.
   [source selectItemWithTitle:@"Database"];
   [inspector changed:source];
   if (![mime isEnabled] || [embedded isEnabled])
@@ -1882,9 +1715,6 @@ static NSData *RDLTinyPNG(void) {
   [[NSFileManager defaultManager] removeItemAtPath:folder error:NULL];
 }
 
-// The report's pictures, in a panel: imported, renamed -- which the images
-// showing one follow -- and removed, as one step; a name a report cannot use,
-// or one two pictures share, refused.
 - (void)testTheEmbeddedImagesPanelKeepsTheReportsPictures {
   RDLReport *report = [RDLReport emptyReportNamed:@"Pictured"];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -1939,8 +1769,6 @@ static NSData *RDLTinyPNG(void) {
   [[NSFileManager defaultManager] removeItemAtPath:folder error:NULL];
 }
 
-// A subreport says what it shows with no rows, whether its border is left off
-// where it breaks, and whether it reads in this report's transaction.
 - (void)testASubreportsSettingsAreEdited {
   RDLReport *report = [RDLReport emptyReportNamed:@"Parent"];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -1968,9 +1796,6 @@ static NSData *RDLTinyPNG(void) {
     XCTFail(@"%@", @"undo should take the last setting back");
 }
 
-// The report's variables and code, each in a panel: variables named, valued and
-// made writable, a clash or a bad name refused; code read as it is written,
-// saying what cannot be read. Both saved.
 - (void)testTheReportsVariablesAndCodeAreEdited {
   RDLReport *report = [RDLReport emptyReportNamed:@"Coded"];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -2017,9 +1842,6 @@ static NSData *RDLTinyPNG(void) {
     XCTFail(@"%@", @"a group's variables should not offer a Writable column");
 }
 
-// The rest of an item's style, in a panel: text spacing, direction and
-// shadow, calendar and digits, gradient and background picture -- each left
-// unset or set, a length or an expression, applied as one step and saved.
 - (void)testTheStylePanelSetsTheRestOfAStyle {
   RDLReport *report = [RDLReport emptyReportNamed:@"Styled"];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -2028,8 +1850,6 @@ static NSData *RDLTinyPNG(void) {
   inspector.shows = RDLInspectorShowsStyle;
   [ctx addItemOfKind:RDLItemKindTextbox];
   RDLTextbox *box = (RDLTextbox *)[ctx selectedItem];
-  // The rest of a style is the Style tab's own section now, with the panel
-  // behind the Background Image… button for the one setting that is an object.
   if ([[inspector valueForKey:@"styleRestBox"] isHidden])
     XCTFail(@"%@", @"an item should offer the rest of its style");
   NSString *before = [RDLEditor XMLStringForItem:box];
@@ -2077,8 +1897,7 @@ static NSData *RDLTinyPNG(void) {
       style.backgroundImage.repeat != RDLBackgroundRepeatNoRepeat || style.unicodeBiDi != RDLUnicodeBiDiUnspecified)
     XCTFail(@"%@", @"the style should be set as the panel had it, what was not chosen left unset");
   RDLReport *back = [RDLParser reportFromXMLString:[RDLWriter XMLStringFromReport:report] error:NULL];
-  // Compared by value: a text box read back keeps its box's style apart from
-  // its runs', which one made in the designer writes as one.
+  // Compared by value: a text box read back keeps its box's and runs' styles apart.
   RDLStyle *saved = [back itemNamed:box.name inBand:NULL].style;
   for (NSString *key in @[ @"direction", @"writingMode", @"textEffect", @"shadowColor", @"calendar",
                            @"numeralLanguage", @"numeralVariant", @"backgroundGradientType",
@@ -2094,7 +1913,6 @@ static NSData *RDLTinyPNG(void) {
   if (![[RDLEditor XMLStringForItem:box] isEqualToString:before])
     XCTFail(@"%@", @"one undo should put the style back");
   [ctx.document.undoManager redo];
-  // Cleared again: "Not set", and the picture's name taken away.
   RDLStylePanel *again = [RDLStylePanel panelForItem:box context:ctx];
   [(NSPopUpButton *)[again valueForKey:@"directionPop"] selectItemAtIndex:0];
   [(NSTextField *)[again valueForKey:@"imageValueField"] setStringValue:@""];
@@ -2111,10 +1929,7 @@ static NSData *RDLTinyPNG(void) {
     XCTFail(@"%@", @"an untouched panel should record nothing, so undo takes back the edit before");
 }
 
-// A line's thickness, dash and ink, in the real inspector. All three belong to
-// its border, which is where every backend reads them from; the ink field used
-// to write style.color, so on a line whose file gave a border colour, typing a
-// colour changed nothing anyone could see.
+// All three belong to the border, which every backend reads; the ink once wrote style.color.
 - (void)testTheLineSectionEditsTheBorderItIsDrawnWith {
   RDLReport *report = [RDLReport emptyReportNamed:@"Ruled"];
   RDLLine *line = [[RDLLine alloc] init];
@@ -2142,21 +1957,17 @@ static NSData *RDLTinyPNG(void) {
   if ([[inspector valueForKey:@"lineBox"] isHidden])
     XCTFail(@"%@", @"a line should show the line section");
 
-  // Model -> fields, from the border rather than from the item's own colour.
   if (![[[inspector valueForKey:@"lineColorField"] stringValue] isEqualToString:@"#336699"])
     XCTFail(@"the ink shows %@", [[inspector valueForKey:@"lineColorField"] stringValue]);
   if (![[[inspector valueForKey:@"lineWidthField"] stringValue] isEqualToString:@"3pt"])
     XCTFail(@"the thickness shows %@", [[inspector valueForKey:@"lineWidthField"] stringValue]);
 
-  // Fields -> model, onto the border, leaving the item's own colour alone.
   NSTextField *ink = [inspector valueForKey:@"lineColorField"];
   [ink setStringValue:@"#b00020"];
   [inspector changed:ink];
   if (![line.style.border.color isEqualToString:@"#b00020"])
     XCTFail(@"the border's colour reads %@", line.style.border.color);
-  // The item's own Color is left where it was. Every style carries the
-  // #000000 MS-RDL gives it, so the check is that editing the ink did not
-  // reach for it, not that nothing is there.
+  // Every style carries MS-RDL's #000000: the check is that the ink edit did not touch it.
   if (![line.style.color isEqualToString:@"#000000"])
     XCTFail(@"editing the ink moved the item's own colour to %@", line.style.color);
 
@@ -2166,7 +1977,6 @@ static NSData *RDLTinyPNG(void) {
   if (![[line.style.border.width stringValue] isEqualToString:@"4pt"])
     XCTFail(@"the thickness reads %@", [line.style.border.width stringValue]);
 
-  // The dash list offers what a line can actually be drawn as, and no more.
   NSPopUpButton *dash = [inspector valueForKey:@"lineDashPop"];
   if ([dash numberOfItems] != RDLBorderStyleSolid - RDLBorderStyleNone + 1)
     XCTFail(@"the dash list holds %ld styles", (long)[dash numberOfItems]);
@@ -2176,10 +1986,7 @@ static NSData *RDLTinyPNG(void) {
     XCTFail(@"the dash reads %ld", (long)line.style.border.style);
 }
 
-// The same section on a line that states no border at all, which is what a
-// freshly drawn one is. Every field here writes through style.border, so if
-// nothing is there to write through, the section is a row of controls that
-// quietly do nothing -- the failure this whole section exists to remove.
+// A freshly drawn line has no border, which every field here writes through.
 - (void)testTheLineSectionWorksOnALineWithNoBorderYet {
   RDLReport *report = [RDLReport emptyReportNamed:@"Bare"];
   RDLLine *line = [[RDLLine alloc] init];
@@ -2212,8 +2019,7 @@ static NSData *RDLTinyPNG(void) {
     XCTFail(@"the ink reads %@", line.style.border.color);
 }
 
-// A property of two values is a box to tick: what off and on mean is the
-// binding's, so the model keeps its own vocabulary and the pane shows a state.
+// The binding knows what off and on mean; the model keeps its own vocabulary.
 - (void)testACheckboxBindsATwoValuedProperty {
   RDLDocument *doc = [[RDLDocument alloc] initWithReport:[RDLReport emptyReportNamed:@"Check"]];
   RDLEditor *editor = [[RDLEditor alloc] initWithDocument:doc];
@@ -2241,17 +2047,13 @@ static NSData *RDLTinyPNG(void) {
   if (item.style.fontStyle != RDLFontStyleItalic)
     XCTFail(@"%@", @"and undo should put it back");
 
-  // A value that is neither shows as off, rather than as the on value.
   item.style.fontStyle = RDLFontStyleUnspecified;
   [bindings fillFromItem:item band:doc.report.body report:doc.report];
   if ([italic state] != NSOffState)
     XCTFail(@"%@", @"a property that is neither should not show as ticked");
 }
 
-// Renaming says why it will not take a name, and an accepted rename undoes.
-// A name with a space in it is the commonest thing to type, and it used to be
-// handed back with nothing but a beep -- which on some platforms is nothing at
-// all -- so the field looked as though it had eaten the edit.
+// A refused name used to get only a beep, silent on some platforms.
 - (void)testRenamingSaysWhyItRefusesAndUndoes {
   RDLReport *report = [RDLReport emptyReportNamed:@"Named"];
   RDLTextbox *box = [[RDLTextbox alloc] init];
@@ -2283,7 +2085,6 @@ static NSData *RDLTinyPNG(void) {
   if ([[hint stringValue] length])
     XCTFail(@"nothing is wrong yet, but it says %@", [hint stringValue]);
 
-  // A space: refused, said out loud, and the field back on the name it has.
   [name setStringValue:@"Total price"];
   [inspector changed:name];
   if (![box.name isEqualToString:@"Title"] || ![[name stringValue] isEqualToString:@"Title"])
@@ -2292,7 +2093,6 @@ static NSData *RDLTinyPNG(void) {
   if ([[hint stringValue] rangeOfString:@"spaces"].location == NSNotFound)
     XCTFail(@"it should say a name has no spaces in it, it says '%@'", [hint stringValue]);
 
-  // A name something else already has: refused, and said by name.
   [name setStringValue:@"Subtitle"];
   [inspector changed:name];
   if (![box.name isEqualToString:@"Title"])
@@ -2300,7 +2100,6 @@ static NSData *RDLTinyPNG(void) {
   if ([[hint stringValue] rangeOfString:@"Subtitle"].location == NSNotFound)
     XCTFail(@"it should say what is already called that, it says '%@'", [hint stringValue]);
 
-  // A name that is a name: taken, nothing left to complain about, and undone.
   [name setStringValue:@"Heading"];
   [inspector changed:name];
   if (![box.name isEqualToString:@"Heading"])

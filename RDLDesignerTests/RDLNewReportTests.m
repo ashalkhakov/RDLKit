@@ -1,6 +1,5 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// Starting a report: the wizard's model and the panel it drives.
+// The new-report wizard's model and panel.
 #import "RDLDesignerTestSupport.h"
 
 
@@ -11,7 +10,6 @@
 
 - (void)testNewReport {
 
-  // Blank: always available, and it is a report rather than nothing.
   {
     RDLNewReportOutcome *outcome = [RDLNewReport blankReport];
     if (outcome.report == nil || outcome.error)
@@ -22,9 +20,7 @@
       XCTFail(@"%@", @"a blank report has nothing to report");
     if ([[outcome summary] length] == 0)
       XCTFail(@"%@", @"every outcome needs a summary line");
-    // A body and nothing else, which is what a blank report is in Report
-    // Builder: a head is something you add when you want one, and one nobody
-    // asked for is half an inch of blank paper on every page.
+    // A blank report is a body only, as in Report Builder.
     RDLReport *blank = outcome.report;
     if (blank.body.height <= 0)
       XCTFail(@"%@", @"a blank report has a body to put things in");
@@ -36,14 +32,11 @@
     if ([xml rangeOfString:@"<PageHeader>"].location != NSNotFound ||
         [xml rangeOfString:@"<PageFooter>"].location != NSNotFound)
       XCTFail(@"%@", @"and neither is written to the file");
-    // Adding one is giving it a height, which is what the Report tab does.
     blank.pageHeader.height = 0.5;
     if ([[RDLWriter XMLStringFromReport:blank] rangeOfString:@"<PageHeader>"].location == NSNotFound)
       XCTFail(@"%@", @"a head with a height is a head");
   }
 
-  // From a Word document: the report arrives named after the file, carrying
-  // the import's notes and the checker's verdict.
   {
     NSURL *url = [NSURL fileURLWithPath:RDLDesignerFixture(@"invoice-two-column.docx")];
     RDLNewReportOutcome *outcome = [RDLNewReport reportFromWordDocumentAtURL:url];
@@ -69,9 +62,7 @@
     }
   }
 
-  // A file that is not a Word document comes back as an outcome carrying the
-  // error, not as a raise and not as an empty report: the panel has to be able
-  // to say what went wrong and stay open.
+  // Not a raise: the panel has to say what went wrong and stay open.
   {
     NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:@"rdl-not-a-docx.docx"];
     [@"this is not a zip" writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:NULL];
@@ -87,7 +78,6 @@
     [[NSFileManager defaultManager] removeItemAtPath:path error:NULL];
   }
 
-  // A missing file, which is the other way the panel can be handed nothing.
   {
     RDLNewReportOutcome *outcome = [RDLNewReport
         reportFromWordDocumentAtURL:[NSURL fileURLWithPath:@"/nowhere/absent.docx"]];
@@ -97,11 +87,7 @@
 }
 
 - (void)testNewReportPanel {
-  // What is worth checking here is the XIB, not the modal machinery. It is
-  // hand-written, and ibtool drops markup it dislikes without saying so, so a
-  // missing outlet or an unwired button is a real and silent failure. Running a
-  // modal session to find that out only exercised AppKit's, which is not ours
-  // and behaves differently on GNUstep.
+  // The XIB is hand-written and ibtool silently drops markup it dislikes, so check outlets and actions.
   RDLNewReportPanel *panel = [[RDLNewReportPanel alloc] init];
   NSNib *nib = [[NSNib alloc]
       initWithNibNamed:@"RDLNewReportPanel"
@@ -111,8 +97,7 @@
     return;
   }
 
-  // Every outlet the panel drives. Read through KVC because they are declared
-  // in the class extension, which is right -- nothing outside needs them.
+  // Read through KVC: the outlets are declared in the class extension.
   for (NSString *outlet in @[ @"window", @"blankCard", @"documentCard", @"fileLabel",
                               @"chooseButton", @"summaryLabel", @"detailsView",
                               @"detailsScroll", @"createButton", @"cancelButton" ]) {
@@ -120,7 +105,6 @@
       XCTFail(@"%@", [NSString stringWithFormat:@"outlet %@ is not connected", outlet]);
   }
 
-  // And the buttons reach the panel, which is the other half ibtool can lose.
   NSMutableSet<NSString *> *actions = [NSMutableSet set];
   NSMutableArray<NSView *> *queue =
       [NSMutableArray arrayWithObject:[[panel valueForKey:@"window"] contentView]];

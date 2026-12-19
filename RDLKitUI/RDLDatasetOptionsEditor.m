@@ -17,7 +17,7 @@
 @property (nonatomic, strong) IBOutlet NSTextField *timeoutField, *collationField, *messageLabel;
 @end
 
-// The choices of the popups, in order: an unspecified value shows as the first.
+// An unspecified value shows as the first choice.
 static NSArray<NSNumber *> *RDLCommandTypes(void) {
   return @[ @(RDLCommandTypeText), @(RDLCommandTypeStoredProcedure), @(RDLCommandTypeTableDirect) ];
 }
@@ -33,8 +33,7 @@ static NSString *RDLTrimmed(NSString *text) {
   return [text ?: @"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
 }
 
-// A query parameter as the panel holds it: its own, so Cancel leaves the
-// dataset's alone.
+// A copy, so Cancel leaves the dataset's alone.
 static RDLQueryParameter *RDLCopyOfQueryParameter(RDLQueryParameter *parameter) {
   RDLQueryParameter *copy = [[RDLQueryParameter alloc] init];
   copy.name = parameter.name;
@@ -110,7 +109,7 @@ static void RDLSelectChoice(NSPopUpButton *pop, NSArray<NSNumber *> *choices, NS
 static NSInteger RDLChosen(NSPopUpButton *pop, NSArray<NSNumber *> *choices, NSInteger was) {
   NSInteger at = [pop indexOfSelectedItem];
   NSInteger value = at >= 0 && at < (NSInteger)[choices count] ? [choices[(NSUInteger)at] integerValue] : 0;
-  // The first choice is what an unset value means, so an unset value stays so.
+  // An unset value stays unset.
   return at == 0 && was == 0 ? 0 : value;
 }
 
@@ -167,8 +166,7 @@ static NSInteger RDLChosen(NSPopUpButton *pop, NSArray<NSNumber *> *choices, NSI
 - (void)addParameter:(id)sender {
   (void)sender;
   [_window makeFirstResponder:nil];
-  // Named after a report parameter not yet handed on, since that is what a
-  // query parameter most often passes.
+  // Named after a report parameter not yet passed on, the usual case.
   NSMutableSet<NSString *> *taken = [NSMutableSet set];
   for (RDLQueryParameter *parameter in _parameters)
     if (parameter.name)
@@ -293,7 +291,7 @@ static NSInteger RDLChosen(NSPopUpButton *pop, NSArray<NSNumber *> *choices, NSI
   NSString *which = [column identifier];
   if ([which isEqualToString:@"type"]) {
     RDLParameterDataType type = (RDLParameterDataType)(kRDLFirstParameterType + [value integerValue]);
-    // String is what an unset type means, so an unset type stays so.
+    // An unset type means String, so it stays unset.
     if (!(type == RDLParameterDataTypeString && parameter.dataType == RDLParameterDataTypeUnspecified))
       parameter.dataType = type;
   } else if ([which isEqualToString:@"value"]) {

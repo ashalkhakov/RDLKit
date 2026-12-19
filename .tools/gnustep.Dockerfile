@@ -1,24 +1,9 @@
-# A GNUstep box to reproduce the Linux build locally, so a portability bug can
-# be found in a minute here instead of a round trip through CI.
-#
-#   docker build -f .tools/gnustep.Dockerfile -t rdlkit-gnustep .
-#   .tools/gnustep.sh make check
-#
-# The stack is the one CI builds on: the gnustep-patches release
-# .github/pins.env names, an archive unpacked at /, on the Ubuntu it is built
-# for, with the packages it lists beside it.
-#
-# And the fonts the cross-platform comparison renders with (.tools/xp): the
-# Microsoft core fonts, which Ubuntu's installer fetches from Microsoft's own
-# archives as their licence asks, beside the stack's DejaVu and Liberation.
-# The installer fetches them over plain HTTP, which some networks mangle; when
-# it comes back with none, the same archives are fetched over HTTPS and
-# checked against the installer's own checksums.
+# The released GNUstep stack on Ubuntu, for building and testing locally (.tools/gnustep.sh).
+# The MS core fonts installer uses plain HTTP, which some networks mangle; on failure
+# the archives are fetched over HTTPS and checked against its checksums.
 FROM ubuntu:22.04
 ARG DEBIAN_FRONTEND=noninteractive
-# Through caching proxies that answer with stale indexes: no pipelining, no
-# proxy caches, retries; and over HTTPS once it can be, because some networks
-# rewrite plain HTTP from Ubuntu's mirrors ("File has unexpected size").
+# Stale caching proxies and networks that rewrite plain HTTP from Ubuntu's mirrors.
 RUN printf 'Acquire::http::No-Cache "true";\nAcquire::BrokenProxy "true";\nAcquire::http::Pipeline-Depth "0";\nAcquire::Retries "5";\n' \
       > /etc/apt/apt.conf.d/99-retries
 COPY .github/pins.env /tmp/pins.env

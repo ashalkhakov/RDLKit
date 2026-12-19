@@ -46,7 +46,7 @@
 
 @end
 
-// A value as text, as CStr writes it.
+// As CStr writes it.
 static NSString *RDLParameterText(id value) {
   return [RDLExpression formatValue:value format:nil language:nil];
 }
@@ -55,10 +55,7 @@ static BOOL RDLParameterIsText(RDLParameter *parameter) {
   return parameter.dataType == RDLParameterDataTypeString || parameter.dataType == RDLParameterDataTypeUnspecified;
 }
 
-// One value in a parameter's type, read as a value typed in is: a whole number
-// for an Integer, a number for a Float, True or False, a date. Anything else is
-// an RDLExprError, and `mismatched` says so. Nothing, and "" in any type but
-// String, are nil.
+// Read as typed-in text is. A mismatch is an RDLExprError and sets `mismatched`; Nothing, and "" in any type but String, are nil.
 static id RDLParameterTyped(RDLParameter *parameter, id raw, BOOL *mismatched) {
   *mismatched = NO;
   if (raw == nil || raw == [NSNull null])
@@ -123,8 +120,6 @@ static id RDLParameterTyped(RDLParameter *parameter, id raw, BOOL *mismatched) {
                                                                    parameter.name ?: @""]];
 }
 
-// Whether a value is one of a parameter's valid values: as dates, as numbers,
-// or as text compared exactly.
 static BOOL RDLParameterValuesMatch(id a, id b) {
   if (a == nil || b == nil)
     return a == b;
@@ -136,9 +131,7 @@ static BOOL RDLParameterValuesMatch(id a, id b) {
   return [RDLParameterText(a) isEqualToString:RDLParameterText(b)];
 }
 
-// The rows a DataSetReference reads: its dataset's, through the dataset's own
-// filters, which may read the parameters before this one. nil when the dataset
-// has never been given rows, and so says nothing.
+// nil when the dataset has never been given rows.
 @interface RDLParameterValues (RDLPreparing)
 - (void)prepareDataSet:(RDLDataSet *)dataSet scope:(RDLEvalScope *)scope;
 @end
@@ -152,7 +145,7 @@ static NSArray *RDLReferencedRows(RDLDataSetReference *reference, RDLEvalScope *
   return ds ? [RDLLayoutEngine rowsOfDataSet:ds filteredInScope:scope] : nil;
 }
 
-// One field's value in each row, NSNull where it is Nothing.
+// NSNull where it is Nothing.
 static NSArray *RDLFieldValues(NSString *field, NSArray *rows, RDLDataSet *dataSet, RDLEvalScope *scope) {
   if ([field length] == 0)
     return nil;
@@ -196,8 +189,7 @@ static NSArray *RDLFieldValues(NSString *field, NSArray *rows, RDLDataSet *dataS
   scope.userLanguage = environment.userLanguage;
   scope.userID = environment.userID;
   scope.renderFormat = environment.renderFormat;
-  // In the reader's culture: MS-RDL has a parameter's expressions use
-  // User!Language rather than the report's Language.
+  // MS-RDL: a parameter's expressions use User!Language rather than the report's Language.
   scope.language = environment.userLanguage;
   // Each parameter reads those worked out before it, and no other.
   scope.parameterValues = self;
@@ -252,7 +244,7 @@ static NSArray *RDLFieldValues(NSString *field, NSArray *rows, RDLDataSet *dataS
     if (rows == nil)
       return nil;
     NSArray *values = RDLFieldValues(reference.valueField, rows, ds, scope);
-    // A label that is missing or Nothing is the value's own, as MS-RDL says.
+    // MS-RDL: a missing or Nothing label is the value's own.
     NSArray *labels = RDLFieldValues(reference.labelField, rows, ds, scope);
     for (NSUInteger i = 0; i < [values count]; i++)
       add(values[i], i < [labels count] ? labels[i] : nil);
@@ -267,8 +259,7 @@ static NSArray *RDLFieldValues(NSString *field, NSArray *rows, RDLDataSet *dataS
   return choices;
 }
 
-// The default values, written or read from a dataset: all of them for a
-// MultiValue parameter, the first otherwise. nil when there are none.
+// All of them for a MultiValue parameter, the first otherwise; nil when there are none.
 - (NSArray *)defaultsOfParameter:(RDLParameter *)parameter scope:(RDLEvalScope *)scope {
   NSArray *raw = nil;
   RDLDataSetReference *reference = parameter.defaultValuesReference;
@@ -341,8 +332,7 @@ static NSArray *RDLFieldValues(NSString *field, NSArray *rows, RDLDataSet *dataS
     NSString *label = chosen ? chosen.label : (value != nil && !mismatched ? RDLParameterText(value) : nil);
     [labels addObject:label ?: [NSNull null]];
   }
-  // A default one of whose values is not valid is no default at all: the whole
-  // set is dropped, as MS-RDL says.
+  // MS-RDL: a default with any invalid value is dropped as a whole.
   if (out.defaulted && found != RDLParameterProblemUnspecified) {
     [values removeAllObjects];
     [labels removeAllObjects];

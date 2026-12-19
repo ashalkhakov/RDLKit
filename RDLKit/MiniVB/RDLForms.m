@@ -1,8 +1,4 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// The forms the compiler knows by name, and the strict ones: IIf, Switch and
-// Choose choosing among arguments already worked out, and those that read the
-// scope rather than their arguments.
 #import "RDLRuntimeLibrary.h"
 
 RDLForm RDLFormNamed(NSString *lowercaseName) {
@@ -33,10 +29,7 @@ id RDLArgumentAt(NSArray *vals, NSUInteger i) {
   return v == [NSNull null] ? nil : v;
 }
 
-// IIf, Switch and Choose are functions: every argument is worked out before one
-// is chosen, so an error in a branch not taken is still the result, as it is in
-// SSRS -- IIf(x <> 0, y / x, 0) is #Error when x is 0. The machine has already
-// given up at the first argument that failed.
+// Strict, as in SSRS: every argument is worked out first, so IIf(x <> 0, y / x, 0) is #Error when x is 0.
 static id RDLChoose(RDLForm form, NSArray *vals) {
   if (form == RDLFormIIf) {
     id condition = RDLBooleanOperand(RDLArgumentAt(vals, 0));
@@ -89,8 +82,6 @@ id RDLCallForm(RDLForm form, NSString *lowercaseName, NSArray *vals, RDLEvalScop
       [parts addObject:RDLStr(x)];
     return [parts componentsJoinedByString:delim];
   }
-  // Union(a, b): the sets together, in order, without repeats. A set here is
-  // what LookupSet returns, an array.
   case RDLFormUnion: {
     NSMutableArray *out = [NSMutableArray array];
     for (NSUInteger i = 0; i < [vals count]; i++) {
@@ -102,7 +93,6 @@ id RDLCallForm(RDLForm form, NSString *lowercaseName, NSArray *vals, RDLEvalScop
     }
     return out;
   }
-  // InScope("Name"): is that scope one of the ones we are inside?
   case RDLFormInScope: {
     NSString *want = [vals count] ? RDLStr(RDLArgumentAt(vals, 0)) : @"";
     for (NSString *name in scope.activeScopes)
@@ -110,10 +100,7 @@ id RDLCallForm(RDLForm form, NSString *lowercaseName, NSArray *vals, RDLEvalScop
         return RDLYes(YES);
     return RDLYes(NO);
   }
-  // Level(): how deep the innermost scope is, counting the dataset as 0.
-  // Level("Name"): how deep that scope is, -1 for one we are not in. Inside a
-  // recursive hierarchy it is the depth in the tree, which is what a report
-  // indents by.
+  // Dataset is level 0; a named scope we are not in is -1. In a recursive hierarchy it is the depth in the tree.
   case RDLFormLevel: {
     NSArray *scopes = scope.activeScopes ?: @[];
     if ([vals count] == 0)

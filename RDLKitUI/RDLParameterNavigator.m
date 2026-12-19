@@ -15,8 +15,7 @@
 
 @implementation RDLParameterNavigator {
   RDLEditingContext *_context;
-  // Set while this pane is putting the selection back after a reload; see the
-  // dataset navigator, which guards its reselection for the same reason.
+  // Guards reselection after a reload, as the dataset navigator does.
   BOOL _reselecting;
 }
 
@@ -79,9 +78,7 @@
   }
 }
 
-// Removing one leaves any expression that referred to it unresolved, which is
-// what the checker reports: an unknown parameter is a real defect, not
-// something to fix up silently behind the report.
+// References to it are left for the checker to report, not fixed up silently.
 - (void)removeParameter:(id)sender {
   (void)sender;
   RDLParameter *parameter = [self selectedParameter];
@@ -97,8 +94,7 @@
   NSInteger to = (NSInteger)[_context.report.parameters indexOfObjectIdenticalTo:parameter] + step;
   if (parameter == nil || to < 0 || ![_context.editor moveParameter:parameter toIndex:(NSUInteger)to])
     return;
-  // The row chosen is where the parameter was, which another now fills: the
-  // parameter moved stays chosen.
+  // The moved parameter stays chosen.
   [_table reloadData];
   [self selectRow:(NSUInteger)to];
   [self syncButtons];

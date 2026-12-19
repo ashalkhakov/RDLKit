@@ -5,11 +5,10 @@
 #import <objc/runtime.h>
 #import "RDLParserInternal.h"
 
-// The key an element is marked read under: an address, never a value.
+// Its address is the associated-object key.
 static const char kRDLReadMark = 0;
 
-// An element the reader has looked at, marked on the element itself, so that
-// what it never looked at can be kept and written back.
+// So what the reader never looked at can be kept and written back.
 static void RDLMarkRead(NSXMLNode *node) {
   objc_setAssociatedObject(node, &kRDLReadMark, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
@@ -30,14 +29,7 @@ static NSXMLElement *RDLChild(NSXMLElement *el, NSString *name) {
   return nil;
 }
 
-// The text of a leaf element, including text that is only whitespace.
-//
-// NSXML exposes such an element as empty: childCount 0 and an empty
-// -stringValue, even though -XMLString round-trips it. A TextRun holding a
-// single space -- which is exactly what sits between two differently styled
-// words -- therefore read back as nothing, and "Foo Baz" came back "FooBaz".
-// Recovering it from the element's own XML is safe because anything that is
-// not whitespace would have come back from -stringValue.
+// NSXML reports a whitespace-only element as empty, though -XMLString keeps it, so a lone-space TextRun would read as nothing.
 static NSString *RDLElementText(NSXMLElement *el) {
   if (el == nil)
     return @"";
@@ -61,8 +53,7 @@ static NSString *RDLText(NSXMLElement *el) {
              ?: @"";
 }
 
-// An element whose text is either a literal or an "=" expression. nil when the
-// element is absent or empty, which is what lets the writer leave it out again.
+// nil when absent or empty, so the writer leaves it out again.
 RDLValue *RDLValueFromElement(NSXMLElement *el) {
   return el ? [RDLValue valueWithSource:RDLText(el)] : nil;
 }
@@ -71,13 +62,7 @@ static RDLValue *RDLParseVisibility(NSXMLElement *el);
 static NSString *RDLParseToggleItem(NSXMLElement *el);
 static RDLValue *RDLParseHyperlink(NSXMLElement *el);
 
-// Read an enum-valued element. An empty element leaves `dest` at whatever
-// default it already holds, and so does a value outside the vocabulary -- but
-// that second case is a real fidelity loss, because the file will not round
-// trip, so it is reported instead of vanishing.
-// Style properties may be written as an `=` expression instead of a constant.
-// Split them at parse time so nothing downstream has to inspect a string for a
-// leading "=": `expr` takes the expression, `dest` keeps the constant.
+// An unknown value leaves `dest` at its default and is reported, since it will not round-trip. An `=` expression goes to `expr` instead.
 #define RDL_PARSE_ENUM_OR_EXPR(dest, expr, elementName, converter, text)          \
   do {                                                                             \
     NSString *_rdlRaw = (text);                                                    \
@@ -100,7 +85,7 @@ static RDLValue *RDLParseHyperlink(NSXMLElement *el);
     }                                                                               \
   } while (0)
 
-// A page measurement: absent leaves whatever default RDLPage set.
+// Absent leaves RDLPage's default.
 #define RDL_PAGE_INCHES(dest, parent, name)                                       \
   do {                                                                             \
     NSString *_rdlRaw = RDLText(RDLChild((parent), (name)));                     \
@@ -108,7 +93,6 @@ static RDLValue *RDLParseHyperlink(NSXMLElement *el);
       (dest) = RDLInchesFromString(_rdlRaw);                                      \
   } while (0)
 
-// A measurement element that may instead be an `=` expression.
 static RDLLength *RDLParseLength(NSXMLElement *parent, NSString *name, RDLExpr **outExpr) {
   NSString *raw = RDLText(RDLChild(parent, name));
   if ([RDLExpr isExpressionSource:raw]) {
@@ -119,15 +103,9 @@ static RDLLength *RDLParseLength(NSXMLElement *parent, NSString *name, RDLExpr *
   return [RDLLength lengthFromString:raw];
 }
 
-// Everything from here to the end of the implementation is one parse: the
-// helpers below are methods because they report into it -- a warning about a
-// value they did not recognise, or the unsupported element that stops it --
-// and plain C functions where they do not. Nothing is shared between parses,
-// which is why two of them may run at once.
+// Helpers are methods only where they report into the parse; nothing is shared between parses.
 @interface RDLParser ()
-// One parse's state. Recoverable notes -- an unrecognised enum value, say --
-// end up in report.warnings; `failure` is the first unsupported element, which
-// is not recoverable and unwinds the parse.
+// Recoverable notes go to report.warnings; `failure` is the first unsupported element and unwinds the parse.
 @property (nonatomic, strong) NSMutableArray<NSString *> *notes;
 @property (nonatomic, strong) NSError *failure;
 @end
@@ -137,11 +115,7 @@ static RDLLength *RDLParseLength(NSXMLElement *parent, NSString *name, RDLExpr *
 - (RDLBorder *)parseBorder:(NSXMLElement *)el {
   if (el == nil)
     return [RDLBorder none];
-  // Each of Style, Width and Color is left alone when the element does not
-  // state it, so -borderForEdge: can tell "not stated here" from "stated as
-  // None" and take the rest from Border. Filling them in with None and 1pt
-  // lost an edge that gave only a width: it drew the default's width, and was
-  // then dropped altogether on the way out.
+  // Unstated Style, Width and Color stay unset, so -borderForEdge: can tell "not stated" from "stated None".
   RDLBorder *b = [[RDLBorder alloc] init];
   RDLBorderExpressions *ex = [[RDLBorderExpressions alloc] init];
   RDL_PARSE_ENUM_OR_EXPR(b.style, ex.style, @"Style", RDLBorderStyleFromString,
@@ -165,8 +139,6 @@ static RDLStyleExpressions *RDLStyleExprs(RDLStyle *s) {
   return s.expressions;
 }
 
-// Assign a string property from an element, sending an `=` expression to the
-// style's expression holder instead.
 static void RDLSetStyleString(RDLStyle *s, NSString *raw, NSString *key) {
   if ([raw length] == 0)
     return;
@@ -176,7 +148,6 @@ static void RDLSetStyleString(RDLStyle *s, NSString *raw, NSString *key) {
     [s setValue:raw forKey:key];
 }
 
-// Style.NumeralVariant: an Integer from 1 to 7, or an expression.
 static void RDLParseNumeralVariant(RDLStyle *s, NSString *raw) {
   if ([raw length] == 0)
     return;
@@ -191,8 +162,7 @@ static void RDLParseNumeralVariant(RDLStyle *s, NSString *raw) {
   if (el == nil)
     return s;
   RDLSetStyleString(s, RDLText(RDLChild(el, @"FontFamily")), @"fontFamily");
-  // FontSize is a measurement, not a string, so it cannot go through
-  // RDLSetStyleString -- that would store an NSString in an RDLLength.
+  // FontSize is an RDLLength, so it cannot go through RDLSetStyleString.
   {
     NSString *rawSize = RDLText(RDLChild(el, @"FontSize"));
     if ([RDLExpr isExpressionSource:rawSize])
@@ -256,10 +226,7 @@ static void RDLParseNumeralVariant(RDLStyle *s, NSString *raw) {
   RDL_PARSE_ENUM_OR_EXPR(s.unicodeBiDi, RDLStyleExprs(s).unicodeBiDi, @"UnicodeBiDi",
                           RDLUnicodeBiDiFromString, RDLText(RDLChild(el, @"UnicodeBiDi")));
   {
-    // Padding that is not in the file keeps the default the style started
-    // with. Assigning the result of the parse unconditionally overwrote 2pt
-    // with nil, so an item that said nothing about its padding got none --
-    // invisible until the writer stopped writing the default out.
+    // Padding not in the file keeps the style's default.
     RDLExpr *pe = nil;
     RDLLength *len = RDLParseLength(el, @"PaddingLeft", &pe);
     if (len || pe) {
@@ -365,7 +332,6 @@ static void RDLBox(NSXMLElement *el, RDLItem *item) {
   return loc;
 }
 
-// Variables/Variable under the report or a group.
 static NSMutableArray<RDLVariable *> *RDLParseVariables(NSXMLElement *el) {
   NSMutableArray *out = [NSMutableArray array];
   for (NSXMLNode *n in [RDLChild(el, @"Variables") children]) {
@@ -390,9 +356,7 @@ static BOOL RDLParsePageBreakReset(NSXMLElement *el) {
   return [r caseInsensitiveCompare:@"true"] == NSOrderedSame;
 }
 
-// PageName is a child of the data region or of the Group -- never of
-// PageBreak, which is where this kit used to write it and the only place it
-// used to look. RDLUpgrader moves an old one up to its parent.
+// PageName belongs to the data region or Group, never PageBreak; RDLUpgrader moves an old one up.
 static RDLValue *RDLParsePageName(NSXMLElement *el) {
   return RDLValueFromElement(RDLChild(el, @"PageName"));
 }
@@ -401,15 +365,9 @@ static RDLValue *RDLParsePageName(NSXMLElement *el) {
 
 
 
-// An element outside the RDL subset this kit models is an error, not something
-// to skip: the report that came back would not be the report on disk. The first
-// one wins, and the parse unwinds by checking `failure` at the top of each
-// helper rather than threading an NSError through every signature.
+// An element outside the modelled subset is an error, not skipped: the first wins, and helpers check `failure` rather than threading NSError.
 
-// Where an element sits, named the way a person reads a report: /Report/Body/
-// ReportItems/Subreport. -XPath would do it on macOS but GNUstep answers with
-// positional wildcards -- /*/*[3]/*[3]/*[2] -- which tells nobody anything, and
-// the whole point of this message is to be actionable.
+// -XPath would do on macOS, but GNUstep answers with positional wildcards that tell nobody anything.
 static NSString *RDLElementPath(NSXMLElement *el) {
   NSMutableArray<NSString *> *parts = [NSMutableArray array];
   for (NSXMLNode *n = el; n != nil; n = [n parent]) {
@@ -466,7 +424,7 @@ static BOOL RDLTextSaysFalse(NSString *text) {
   return text && [text caseInsensitiveCompare:@"false"] == NSOrderedSame;
 }
 
-// A Value written xsi:nil="true": a null default or valid value.
+// xsi:nil="true": a null default or valid value.
 static BOOL RDLElementIsNil(NSXMLElement *el) {
   for (NSXMLNode *attr in [el attributes])
     if ([[attr localName] isEqualToString:@"nil"] && RDLTextSaysTrue([attr stringValue]))
@@ -484,11 +442,7 @@ static RDLDataSetReference *RDLParseDataSetReference(NSXMLElement *el) {
   return ref;
 }
 
-// MS-RDL names a chart by a family and a variant of it -- Shape and Pie,
-// Scatter and Bubble, Column and Stacked -- where the model names the kind of
-// chart that is drawn and how its series combine. These are the pairs where
-// the two differ; Column, Bar, Line, Area and Scatter are both a family and a
-// kind, with Plain, Stacked, PercentStacked or Smooth as their variant.
+// MS-RDL names a family and variant (Shape/Pie, Scatter/Bubble); these are the pairs where the model's kind differs.
 typedef struct {
   const char *type, *subtype;
   RDLChartType kind;
@@ -518,9 +472,7 @@ static BOOL RDLChartFamilyIsItsOwnKind(RDLChartType kind) {
          kind == RDLChartTypePolar;
 }
 
-// A series' Type and Subtype as the kind of chart drawn. NO when they name
-// something this kit does not draw -- a funnel, a range --
-// leaving what could not be read unspecified.
+// NO when they name something this kit does not draw, leaving it unspecified.
 static BOOL RDLChartKindFromRDL(NSString *type, NSString *subtype, RDLChartType *kind,
                                RDLChartSubtype *variant) {
   *kind = RDLChartTypeUnspecified;
@@ -536,7 +488,7 @@ static BOOL RDLChartKindFromRDL(NSString *type, NSString *subtype, RDLChartType 
       return YES;
     }
   }
-  // A shape that names no variant is a pie, which is what Shape draws by default.
+  // A shape with no variant is a pie, Shape's default.
   if ([type caseInsensitiveCompare:@"Shape"] == NSOrderedSame && [subtype length] == 0) {
     *kind = RDLChartTypePie;
     return YES;
@@ -550,8 +502,7 @@ static BOOL RDLChartKindFromRDL(NSString *type, NSString *subtype, RDLChartType 
   RDLChartSubtype v = RDLChartSubtypeFromString(subtype);
   if (v == RDLChartSubtypeUnspecified || v == RDLChartSubtypeExploded)
     return NO;
-  // A variant the family does not have is its default, as the spec says: only
-  // a line is stepped, and only a line, an area or a range smooth.
+  // Per the spec, a variant the family lacks is its default: only a line steps, only a line, area or range is smooth.
   if ((v == RDLChartSubtypeStepped && family != RDLChartTypeLine) ||
       (v == RDLChartSubtypeSmooth && family != RDLChartTypeLine && family != RDLChartTypeArea &&
        family != RDLChartTypeRange))
@@ -560,8 +511,7 @@ static BOOL RDLChartKindFromRDL(NSString *type, NSString *subtype, RDLChartType 
   return YES;
 }
 
-// The other way: what a series of this kind is written as. `subtype` is nil
-// when there is nothing to say beyond the family.
+// `subtype` nil when nothing beyond the family.
 void RDLChartKindToRDL(RDLChartType kind, RDLChartSubtype variant, NSString **type, NSString **subtype) {
   RDLChartSubtype wanted =
       variant == RDLChartSubtypeExploded ? RDLChartSubtypeExploded : RDLChartSubtypeUnspecified;
@@ -579,8 +529,6 @@ void RDLChartKindToRDL(RDLChartType kind, RDLChartSubtype variant, NSString **ty
                  : RDLStringFromChartSubtype(variant);
 }
 
-// One ChartMember: the grouping, the order of its instances, and the label to
-// write under it.
 - (RDLChartMember *)parseChartMember:(NSXMLElement *)el {
   RDLChartMember *m = [[RDLChartMember alloc] init];
   NSXMLElement *group = RDLChild(el, @"Group");
@@ -603,7 +551,7 @@ void RDLChartKindToRDL(RDLChartType kind, RDLChartSubtype variant, NSString **ty
   }
 }
 
-// An interval: a number or an expression; Auto, like nothing, leaves it to the axis.
+// Auto, like nothing, leaves it to the axis.
 static RDLValue *RDLChartIntervalValue(NSXMLElement *el) {
   NSString *text = RDLText(el);
   return ([text length] && [text caseInsensitiveCompare:@"Auto"] != NSOrderedSame) ? [RDLValue valueWithSource:text]
@@ -613,7 +561,7 @@ static RDLValue *RDLChartIntervalValue(NSXMLElement *el) {
 - (void)parseChartAxis:(NSXMLElement *)el into:(RDLChartAxis *)axis {
   if (el == nil)
     return;
-  // Visible is Auto, True or False: only False hides the axis.
+  // Only False hides the axis.
   axis.hidden = RDLTextSaysFalse(RDLText(RDLChild(el, @"Visible")));
   NSXMLElement *title = RDLChild(el, @"ChartAxisTitle");
   axis.title = RDLValueFromElement(RDLChild(title, @"Caption"));
@@ -634,7 +582,7 @@ static RDLValue *RDLChartIntervalValue(NSXMLElement *el) {
   axis.majorGridLinesStyle = [self parseSparseStyle:RDLChild(grid, @"Style")];
   axis.majorTickMarksInterval = RDLChartIntervalValue(RDLChild(ticks, @"Interval"));
   axis.majorTickMarksLength = RDLValueFromElement(RDLChild(ticks, @"Length"));
-  // Minor grid lines and tick marks show only when they say so: their Auto is off.
+  // Minor grid lines and tick marks are off when Auto.
   NSXMLElement *minorGrid = RDLChild(el, @"ChartMinorGridLines");
   axis.showMinorGridLines = RDLTextSaysTrue(RDLText(RDLChild(minorGrid, @"Enabled")));
   axis.minorGridLinesInterval = RDLChartIntervalValue(RDLChild(minorGrid, @"Interval"));
@@ -652,7 +600,7 @@ static RDLValue *RDLChartIntervalValue(NSXMLElement *el) {
   axis.labelInterval = RDLChartIntervalValue(RDLChild(el, @"LabelInterval"));
   axis.minimum = RDLValueFromElement(RDLChild(el, @"Minimum"));
   axis.maximum = RDLValueFromElement(RDLChild(el, @"Maximum"));
-  // A number, or Auto -- which is what leaving it out means too.
+  // A number, or Auto, which absent also means.
   NSString *interval = RDLText(RDLChild(el, @"Interval"));
   axis.majorInterval = ([interval length] && [interval caseInsensitiveCompare:@"Auto"] != NSOrderedSame)
                            ? [RDLValue valueWithSource:interval]
@@ -677,7 +625,7 @@ static RDLValue *RDLChartIntervalValue(NSXMLElement *el) {
   if (el == nil)
     return nil;
   RDLChartDataLabel *label = [[RDLChartDataLabel alloc] init];
-  // Hidden unless it says Visible; the value is the label only when it says so.
+  // Hidden unless it says Visible.
   label.visible = RDLTextSaysTrue(RDLText(RDLChild(el, @"Visible")));
   label.useValueAsLabel = RDLTextSaysTrue(RDLText(RDLChild(el, @"UseValueAsLabel")));
   label.label = RDLValueFromElement(RDLChild(el, @"Label"));
@@ -690,8 +638,7 @@ static RDLValue *RDLChartIntervalValue(NSXMLElement *el) {
   return label;
 }
 
-// MS-RDL 2008/2010 Chart. Older documents reach this having been rewritten
-// into the same shape by RDLUpgrader, so there is only one reader.
+// Older documents arrive rewritten by RDLUpgrader into this shape.
 - (void)parseChart:(NSXMLElement *)el into:(RDLChart *)chart {
   chart.dataSetName = RDLText(RDLChild(el, @"DataSetName"));
   RDL_PARSE_ENUM(chart.palette, @"Palette", RDLChartPaletteFromString,
@@ -742,8 +689,7 @@ static RDLValue *RDLChartIntervalValue(NSXMLElement *el) {
                                                        subtypeText ?: @""]];
     series.type = kind;
     series.subtype = variant;
-    // The first data point carries the expressions; the rest of the points are
-    // produced by the groupings, not written out.
+    // Only the first data point is written; the rest come from the groupings.
     NSXMLElement *point = nil;
     for (NSXMLNode *pn in [RDLChild(se, @"ChartDataPoints") children]) {
       if (pn.kind == NSXMLElementKind) {
@@ -782,7 +728,6 @@ static RDLValue *RDLChartIntervalValue(NSXMLElement *el) {
       [self parseChartAxis:(NSXMLElement *)n into:chart.categoryAxis];
       break;
     }
-  // The first value axis, and any after it that series may be plotted against.
   BOOL firstValueAxis = YES;
   for (NSXMLNode *n in [RDLChild(area, @"ChartValueAxes") children]) {
     if (n.kind != NSXMLElementKind)
@@ -796,9 +741,7 @@ static RDLValue *RDLChartIntervalValue(NSXMLElement *el) {
     firstValueAxis = NO;
   }
 
-  // Absent ChartLegends means the default legend, which is shown. Hiding it
-  // was this kit's own idea and left a Report Builder chart without the key to
-  // its own series.
+  // Absent ChartLegends means the default legend, which is shown.
   chart.legendHidden = NO;
   for (NSXMLNode *n in [RDLChild(el, @"ChartLegends") children]) {
     if (n.kind != NSXMLElementKind)
@@ -812,13 +755,11 @@ static RDLValue *RDLChartIntervalValue(NSXMLElement *el) {
     chart.legendStyle = [self parseSparseStyle:RDLChild(legend, @"Style")];
     break;
   }
-  // The chart's own type/subtype is whatever its first series says, which is
-  // where RDL 2008 moved it from the 2005 Chart/Type element.
+  // RDL 2008 moved the chart type to its series; the first series' is the chart's.
   RDLChartSeries *first = [chart.series firstObject];
   chart.chartType = first.type;
   chart.subtype = first.subtype;
-  // A series that says what the chart says follows it, so a change to the
-  // chart's type reaches it; one of its own -- a line over columns -- keeps it.
+  // A series matching the chart follows it on change; one of its own keeps it.
   for (RDLChartSeries *series in chart.series)
     if (series.type == chart.chartType && series.subtype == chart.subtype) {
       series.type = RDLChartTypeUnspecified;
@@ -837,8 +778,7 @@ static RDLValue *RDLChartIntervalValue(NSXMLElement *el) {
       if (n.kind == NSXMLElementKind)
         [m.groupExpressions addObject:[RDLValue valueWithSource:RDLText((NSXMLElement *)n)] ?: [RDLValue literal:@""]];
     }
-    // Group/Parent makes this a recursive hierarchy: the expression yields the
-    // row's parent key, matched against the group expression of another row.
+    // Group/Parent: the row's parent key, matched against another row's group expression.
     m.parentExpression = RDLValueFromElement(RDLChild(group, @"Parent"));
     m.variables = RDLParseVariables(group);
     RDLPageBreakLocation pb = [self parsePageBreak:RDLChild(group, @"PageBreak")];
@@ -914,13 +854,11 @@ static NSString *RDLTextboxValue(NSXMLElement *el) {
   return [paraTexts componentsJoinedByString:@"\n"];
 }
 
-// Sparse run/paragraph style: only fields present in the XML are set, so
-// renderers can inherit everything else from the textbox style.
+// Only fields present in the XML are set, so renderers inherit the rest from the textbox style.
 - (RDLStyle *)parseSparseStyle:(NSXMLElement *)el {
   if (el == nil)
     return nil;
-  // Any of these may be an `=` expression -- a run in red when its value is
-  // negative -- and goes to the style's expressions just as an item's does.
+  // Any may be an `=` expression, sent to the style's expressions.
   RDLStyle *s = [[RDLStyle alloc] init];
   RDLSetStyleString(s, RDLText(RDLChild(el, @"FontFamily")), @"fontFamily");
   RDLExpr *sizeExpr = nil, *lineExpr = nil;
@@ -947,7 +885,7 @@ static NSString *RDLTextboxValue(NSXMLElement *el) {
     RDLStyleExprs(s).fontSize = sizeExpr;
   if (lineExpr)
     RDLStyleExprs(s).lineHeight = lineExpr;
-  // Borders, where a sparse style has them: a chart legend's or title's box.
+  // A chart legend's or title's box.
   NSDictionary<NSString *, NSString *> *edges = @{
     @"Border" : @"border", @"TopBorder" : @"borderTop", @"BottomBorder" : @"borderBottom",
     @"LeftBorder" : @"borderLeft", @"RightBorder" : @"borderRight"
@@ -970,10 +908,7 @@ static BOOL RDLSparseStyleIsEmpty(RDLStyle *s) {
          s.borderTop == nil && s.borderBottom == nil && s.borderLeft == nil && s.borderRight == nil;
 }
 
-// Does this run's style say anything the textbox's own style does not? The
-// plain writer copies the whole textbox style onto its single run, so a run
-// that merely repeats it carries no formatting of its own and the paragraph
-// can be flattened back into `value`.
+// The plain writer copies the textbox style onto its single run, so a run that only repeats it can flatten back into `value`.
 static BOOL RDLSparseStyleAddsNothing(RDLStyle *run, RDLStyle *item) {
   if (run == nil)
     return YES;
@@ -997,9 +932,7 @@ static BOOL RDLSparseStyleAddsNothing(RDLStyle *run, RDLStyle *item) {
           (item.lineHeight != nil && fabs([run.lineHeight points] - [item.lineHeight points]) < 0.01));
 }
 
-// Rich text: keep the Paragraph/TextRun structure when any run or paragraph
-// carries its own style, or a paragraph holds more than one run. Otherwise the
-// flattened `value` string is a lossless representation and we return nil.
+// nil when the flattened `value` is lossless.
 - (NSMutableArray *)parseParagraphs:(NSXMLElement *)el itemStyle:(RDLStyle *)itemStyle {
   NSXMLElement *paragraphs = RDLChild(el, @"Paragraphs");
   if (paragraphs == nil)
@@ -1057,21 +990,13 @@ static BOOL RDLSparseStyleAddsNothing(RDLStyle *run, RDLStyle *item) {
           rich = YES;
     [paras addObject:para];
   }
-  // A single paragraph with a single run flattens losslessly into `value`
-  // *only when neither carries a style of its own* -- which is what the plain
-  // writer emits, duplicating the textbox's own style onto the run.
-  //
-  // Dropping it unconditionally lost formatting that covered the whole
-  // textbox: bolding every character produces exactly one paragraph with one
-  // styled run, so the bold went in, was written to the file correctly, and
-  // vanished on the way back.
+  // Flatten only when neither paragraph nor run has a style of its own: whole-box bold is one styled run.
   if ([paras count] == 1) {
     RDLParagraph *only = [paras firstObject];
     RDLTextRun *run = [only.runs firstObject];
     if ([only.runs count] == 0)
       return nil;
-    // Nor when the paragraph is laid out its own way, or the run has a label,
-    // tooltip or link: `value` has nowhere to keep any of those.
+    // `value` cannot keep a paragraph layout, label, tooltip or link.
     if ([only.runs count] == 1 && RDLSparseStyleAddsNothing(only.style, itemStyle) &&
         RDLSparseStyleAddsNothing(run.style, itemStyle) && ![only hasOwnLayout] &&
         ![run hasOwnProperties])
@@ -1085,9 +1010,7 @@ static RDLValue *RDLParseVisibility(NSXMLElement *el) {
   return vis ? RDLValueFromElement(RDLChild(vis, @"Hidden")) : nil;
 }
 
-// Visibility/ToggleItem: the textbox that shows and hides this one. Nothing
-// paginated can act on it, but a report that has it is a drill-down and would
-// stop being one if it were dropped on the next save.
+// Not acted on when paginated, but kept so a drill-down survives a save.
 static NSString *RDLParseToggleItem(NSXMLElement *el) {
   NSXMLElement *vis = RDLChild(el, @"Visibility");
   NSString *toggle = vis ? RDLText(RDLChild(vis, @"ToggleItem")) : nil;
@@ -1118,9 +1041,7 @@ static RDLValue *RDLParseHyperlink(NSXMLElement *el) {
   return h;
 }
 
-// A Rectangle that carries RDLDesigner.ChartType is this app's chart, not a
-// rectangle.
-// The class is fixed when the item is created, so this has to be known first.
+// A Rectangle with RDLDesigner.ChartType is this app's legacy chart; known before the class is chosen.
 static BOOL RDLRectangleIsChart(NSXMLElement *el) {
   for (NSXMLNode *n in [RDLChild(el, @"CustomProperties") children]) {
     if (n.kind != NSXMLElementKind)
@@ -1131,9 +1052,7 @@ static BOOL RDLRectangleIsChart(NSXMLElement *el) {
   return NO;
 }
 
-// The element name picks the class, and nothing else is accepted. The names
-// here are the current schema's: a 2005 List or Table has been rewritten into
-// a Tablix by RDLUpgrader before the reader sees it.
+// Current schema names only: RDLUpgrader has already rewritten 2005 List and Table into Tablix.
 static RDLItem *RDLItemForElementName(NSString *name) {
   static NSDictionary *classes = nil;
   static dispatch_once_t once;
@@ -1156,7 +1075,7 @@ static RDLItem *RDLItemForElementName(NSString *name) {
   return cls ? [[cls alloc] init] : nil;
 }
 
-// nil when the element is not one this kit models; the caller stops.
+// nil when not one this kit models; the caller stops.
 - (RDLItem *)parseItem:(NSXMLElement *)el {
   RDLItem *item = ([el.localName isEqualToString:@"Rectangle"] && RDLRectangleIsChart(el))
                       ? [[RDLChart alloc] init]
@@ -1190,7 +1109,7 @@ static RDLItem *RDLItemForElementName(NSString *name) {
   if ([item isKindOfClass:[RDLUnsupportedItem class]]) {
     RDLUnsupportedItem *u = (RDLUnsupportedItem *)item;
     u.kind = RDLUnsupportedItemKindFromString(el.localName);
-    // Kept whole, so writing the report back puts it back as it came.
+    // Kept whole, so it is written back as it came.
     u.sourceXML = [el XMLString];
     u.customType = RDLText(RDLChild(el, @"Type"));
     for (NSXMLNode *n in [RDLChild(el, @"AltReportItem") children]) {
@@ -1213,7 +1132,6 @@ static RDLItem *RDLItemForElementName(NSString *name) {
   } else if ([item isKindOfClass:[RDLTextbox class]] &&
              [el.localName isEqualToString:@"Textbox"]) {
     RDLTextbox *tb = (RDLTextbox *)item;
-    // Paragraphs when it needs them; otherwise the box is its one value.
     tb.paragraphs = [self parseParagraphs:el itemStyle:item.style];
     if (tb.paragraphs == nil)
       tb.value = [RDLValue valueWithSource:RDLTextboxValue(el)];
@@ -1318,14 +1236,9 @@ static RDLItem *RDLItemForElementName(NSString *name) {
       [synth.members addObject:dMem];
       tablix.rowHierarchy = synth;
     }
-    // A tablix read from a file is its body and hierarchies. What builds a new
-    // one -- columnSpecs, rowGroups, columnGroups, showGrandTotal -- is not
-    // guessed back from them: nothing rebuilds a tablix that has a body.
+    // Creation-only settings (columnSpecs, groups, grand total) are not guessed back: nothing rebuilds a tablix with a body.
   } else if ([item isKindOfClass:[RDLChart class]]) {
-    // A Rectangle this designer promoted to a chart: RDLRectangleIsChart
-    // spotted its RDLDesigner.* custom properties. Real <Chart> elements are handled
-    // above; this is only for files the designer wrote before charts were
-    // stored as MS-RDL.
+    // Only for files the designer wrote before charts were stored as MS-RDL.
     RDLChart *chart = (RDLChart *)item;
     for (NSXMLNode *n in [RDLChild(el, @"CustomProperties") children]) {
       if (n.kind != NSXMLElementKind)
@@ -1351,7 +1264,7 @@ static RDLItem *RDLItemForElementName(NSString *name) {
     NSString *mt = RDLText(RDLChild(el, @"MergeTransactions"));
     sub.mergeTransactions = [mt caseInsensitiveCompare:@"true"] == NSOrderedSame;
     NSString *ob = RDLText(RDLChild(el, @"OmitBorderOnPageBreak"));
-    // A missing element compares equal to anything, which read as true.
+    // A missing element would compare equal and read as true.
     sub.omitBorderOnPageBreak = ob != nil && [ob caseInsensitiveCompare:@"true"] == NSOrderedSame;
     for (NSXMLNode *n in [RDLChild(el, @"Parameters") children]) {
       if (n.kind != NSXMLElementKind)
@@ -1380,9 +1293,7 @@ static RDLItem *RDLItemForElementName(NSString *name) {
 
 - (RDLBand *)parseBand:(NSXMLElement *)el fallbackHeight:(CGFloat)fallback {
   RDLBand *b = [[RDLBand alloc] init];
-  // A band that is not in the file is not a band: an absent PageHeader used to
-  // become half an inch of blank paper on every page, which is half an inch
-  // SSRS does not print. The height stays zero and the layout skips it.
+  // An absent band has zero height and is skipped, as SSRS prints nothing for it.
   if (el == nil)
     return b;
   b.height = RDLInchesFromString(RDLText(RDLChild(el, @"Height")));
@@ -1406,9 +1317,6 @@ static RDLItem *RDLItemForElementName(NSString *name) {
   return b;
 }
 
-// The common case: one report out of one string. Each parse gets its own
-// parser, which is what makes two of them at once harmless -- this used to be
-// a lock around shared globals.
 + (RDLReport *)reportFromXMLString:(NSString *)xml error:(NSError **)error {
   return [[[self alloc] init] reportFromXMLString:xml error:error];
 }
@@ -1423,8 +1331,7 @@ static NSArray<NSXMLElement *> *RDLChildElements(NSXMLElement *el) {
   return out;
 }
 
-// An element's step among its siblings: its local name, its Name attribute when
-// it has one, and which of the siblings with both the same it is.
+// Local name, Name attribute when it has one, and ordinal among siblings alike in both.
 static NSString *RDLStepOf(NSXMLElement *element, NSArray<NSXMLElement *> *siblings) {
   NSString *name = [[element attributeForName:@"Name"] stringValue];
   NSUInteger ordinal = 0;
@@ -1439,7 +1346,7 @@ static NSString *RDLStepOf(NSXMLElement *element, NSArray<NSXMLElement *> *sibli
                                     name ? [NSString stringWithFormat:@"[%@]", name] : @"", (unsigned long)ordinal];
 }
 
-// Which of the elements alike -- same local name, any Name -- an element is.
+// Same local name, any Name.
 static NSUInteger RDLOrdinalAmongAlike(NSXMLElement *element, NSArray<NSXMLElement *> *siblings) {
   NSUInteger ordinal = 0;
   for (NSXMLElement *sibling in siblings) {
@@ -1451,23 +1358,13 @@ static NSUInteger RDLOrdinalAmongAlike(NSXMLElement *element, NSArray<NSXMLEleme
   return ordinal;
 }
 
-// The same element among what this kit wrote: the one with the same step, or --
-// where the Names do not line up -- the one in the same place among its kind.
-//
-// They fail to line up both ways round. This kit does not write every Name a
-// file carries (a ChartArea's), and it writes Names a file may leave off: an
-// unnamed ChartAxis comes back as Primary, because that is what it is. Either
-// way the nth ChartAxis of the file is the nth this kit wrote, and pairing
-// them is what keeps the rest of that element from being kept as unread --
-// which, being kept, was then written *beside* the one this kit wrote, so
-// every round trip through the file grew another axis.
+// Falls back to position among its kind where Names do not line up (this kit adds or omits some), or unread parts would be kept beside the written element and grow each round trip.
 static NSXMLElement *RDLCounterpart(NSXMLElement *original, NSArray<NSXMLElement *> *originals,
                                     NSArray<NSXMLElement *> *writtens, NSDictionary<NSString *, NSXMLElement *> *byStep) {
   NSXMLElement *exact = byStep[RDLStepOf(original, originals)];
   if (exact)
     return exact;
-  // Only where exactly one of the two carries a Name: two elements that both
-  // have one, and differ, are two different things.
+  // Two elements that both have Names and differ are different things.
   BOOL named = [original attributeForName:@"Name"] != nil;
   NSUInteger ordinal = RDLOrdinalAmongAlike(original, originals);
   for (NSXMLElement *written in writtens)
@@ -1478,7 +1375,7 @@ static NSXMLElement *RDLCounterpart(NSXMLElement *original, NSArray<NSXMLElement
   return nil;
 }
 
-// The namespaces a kept node's prefixes stand for, as the file declared them.
+// As the file declared them.
 static void RDLCollectPrefixes(NSXMLNode *node, NSXMLElement *context, NSMutableDictionary<NSString *, NSString *> *namespaces) {
   NSString *prefix = [node prefix];
   if ([prefix length] && ![prefix isEqualToString:@"xml"] && namespaces[prefix] == nil) {
@@ -1495,23 +1392,8 @@ static void RDLCollectPrefixes(NSXMLNode *node, NSXMLElement *context, NSMutable
     RDLCollectPrefixes(child, child, namespaces);
 }
 
-// What of `original` did not come out in `written`, the same element as this
-// kit writes it: each attribute and child element with no counterpart, kept
-// whole under `path` -- the steps to `written` -- and the counterparts compared
-// in turn. An element in RDL's own namespace is kept only if the reader never
-// looked at it: one it read and writes another way is the writer's, not a
-// leftover. And only when `keepingRDL`, since a file upgraded from an older
-// grammar has elements of that grammar the current one has no place for.
-// Attributes of the XML Schema instance namespace are the reader's, as xsi:nil
-// is, and namespace declarations go back on the root instead.
-// Forward: an independent, document-free snapshot of a node (defined below).
-// A preserved node must outlive the parse document it came from, and on
-// GNUstep -[NSXMLNode copy] yields a node that still shares memory with that
-// document -- freed when the document is, so its later dealloc is a
-// use-after-free (rdlgen --check crashed on teardown, every run). RDLPlainCopy
-// rebuilds the node from its name / value / children with the class factory
-// methods, owning nothing else; it is what the writer already emits, so the
-// stored form and the written form match.
+// Unwritten parts of `original` are kept under `path`. RDL-namespace elements only if never read and only when `keepingRDL`; xsi attributes are the reader's; namespace declarations go on the root.
+// GNUstep's -[NSXMLNode copy] still shares memory with its document (use-after-free on teardown), so kept nodes are rebuilt by RDLPlainCopy.
 static NSXMLNode *RDLPlainCopy(NSXMLNode *node);
 
 static void RDLCollectUnread(NSXMLElement *original, NSXMLElement *written, NSArray<NSString *> *path, BOOL keepingRDL,
@@ -1544,8 +1426,7 @@ static void RDLCollectUnread(NSXMLElement *original, NSXMLElement *written, NSAr
   }
 }
 
-// A kept node as the writer writes its own: by qualified name, with namespaces
-// declared in root attributes rather than on the node.
+// By qualified name, with namespaces declared on the root, as the writer writes its own.
 static NSXMLNode *RDLPlainCopy(NSXMLNode *node) {
   if (node.kind == NSXMLAttributeKind)
     return [NSXMLNode attributeWithName:node.name stringValue:node.stringValue ?: @""];
@@ -1568,11 +1449,7 @@ static NSXMLNode *RDLPlainCopy(NSXMLNode *node) {
   return copy;
 }
 
-// Write a kept piece under `parent`, building top-down: the element is attached
-// to `parent` before its children so a prefixed name (am:Name) resolves against
-// the namespace already in scope on the writer's tree, rather than GNUstep
-// minting a fresh prefix (am_1) with a redundant xmlns redeclaration on a
-// detached element.
+// Attached before its children, so a prefixed name resolves against the writer's namespace rather than GNUstep minting a fresh prefix.
 static void RDLAppendKeptPiece(NSXMLElement *parent, RDLPreservedNode *piece) {
   switch (piece.kind) {
   case NSXMLTextKind:
@@ -1623,11 +1500,7 @@ static NSString *RDLKeptKey(NSXMLNode *node) {
   return [NSString stringWithFormat:@"%@%@", node.name ?: @"", name ? [NSString stringWithFormat:@"[%@]", name] : @""];
 }
 
-// The kept pieces back under the elements they came from, in `root` as this
-// kit wrote it. One whose element is no longer written is gone with it; one
-// the writer now writes itself -- a setting changed since -- is the writer's.
-// Every piece's element is found before any goes back, so a Name put back on
-// one does not hide it from the pieces that follow.
+// Pieces whose element is no longer written are dropped; all elements are found before any piece goes back, so a restored Name does not hide one.
 void RDLPutBackPreserved(NSXMLElement *root, RDLReport *report) {
   for (NSString *prefix in [[report.preservedNamespaces allKeys] sortedArrayUsingSelector:@selector(compare:)]) {
     NSString *declaration = [@"xmlns:" stringByAppendingString:prefix];
@@ -1662,12 +1535,7 @@ void RDLPutBackPreserved(NSXMLElement *root, RDLReport *report) {
   }
 }
 
-// The report's layout section. 2010 and later put Body, Width and Page under
-// ReportSections/ReportSection, and that is the only shape read here: an older
-// file has already been rewritten into it by RDLUpgrader, which is where every
-// version difference lives. The schema allows several sections and SSRS writes
-// one; the rest are announced rather than rendered, because dropping half a
-// document in silence is the failure this kit had for the whole of it.
+// Only the 2010+ ReportSections shape is read; RDLUpgrader rewrites older files. Sections after the first are announced rather than rendered.
 - (NSXMLElement *)layoutSectionOf:(NSXMLElement *)root {
   NSXMLElement *sections = RDLChild(root, @"ReportSections");
   NSMutableArray<NSXMLElement *> *found = [NSMutableArray array];
@@ -1682,11 +1550,7 @@ void RDLPutBackPreserved(NSXMLElement *root, RDLReport *report) {
 }
 
 - (RDLReport *)reportFromXMLString:(NSString *)xml error:(NSError **)error {
-  // Nothing to read is an error to report, not an exception to raise:
-  // -initWithXMLString: raises on nil, and a caller that has just failed to
-  // read a file hands nil over without meaning to. What it got back was
-  // "NSInvalidArgumentException: nil argument", which says nothing about
-  // which file or why.
+  // -initWithXMLString: raises on nil with a message that names no file or reason.
   if ([xml length] == 0) {
     if (error)
       *error = [NSError errorWithDomain:@"RDLKit"
@@ -1698,15 +1562,12 @@ void RDLPutBackPreserved(NSXMLElement *root, RDLReport *report) {
                                }];
     return nil;
   }
-  // PreserveWhitespace, or a TextRun holding a single space arrives empty --
-  // see RDLElementText.
+  // See RDLElementText.
   NSXMLDocument *doc = [[NSXMLDocument alloc] initWithXMLString:xml
                                                        options:NSXMLNodePreserveWhitespace
                                                          error:error];
   if (doc == nil)
     return nil;
-  // Older schemas are rewritten into the current grammar first, so everything
-  // below only ever has to know one shape. See RDLUpgrader.
   RDLSchemaVersion wasVersion = [RDLUpgrader upgradeDocument:doc];
   NSXMLElement *root = doc.rootElement;
   if (![[root localName] isEqualToString:@"Report"]) {
@@ -1719,16 +1580,13 @@ void RDLPutBackPreserved(NSXMLElement *root, RDLReport *report) {
   RDLReport *r = [RDLReport emptyReportNamed:@"Report"];
   self.notes = [NSMutableArray array];
   self.failure = nil;
-  // rd:ReportName -- matched by local name, as every rd: element is. No schema
-  // has a Name child; RDLUpgrader renames the one this kit used to write.
+  // No schema has a Name child; rd: elements match by local name.
   NSString *nm = RDLText(RDLChild(root, @"ReportName"));
   if ([nm length])
     r.name = nm;
   r.author = RDLText(RDLChild(root, @"Author"));
   r.reportDescription = RDLText(RDLChild(root, @"Description"));
-  // Static code or expression, whichever was written: "en-US" and
-  // "=User!Language" are both Language, and RDLValue is the one shape that
-  // holds either.
+  // "en-US" or "=User!Language".
   r.language = [RDLValue valueWithSource:RDLText(RDLChild(root, @"Language"))];
   r.initialPageName = RDLValueFromElement(RDLChild(root, @"InitialPageName"));
   r.consumeContainerWhitespace = RDLTextSaysTrue(RDLText(RDLChild(root, @"ConsumeContainerWhitespace")));
@@ -1738,13 +1596,10 @@ void RDLPutBackPreserved(NSXMLElement *root, RDLReport *report) {
   r.code = [code length] ? code : nil;
   NSXMLElement *layout = [self layoutSectionOf:root];
   r.width = RDLInchesFromString(RDLText(RDLChild(layout, @"Width")));
-  // rd:ReportUnitType -- the unit the author works in. Not a measurement: it
-  // says how the ones in the file were written and how to show them.
+  // The unit the file's measurements were written in, not a measurement.
   r.unit = RDLReportUnitFromString(RDLText(RDLChild(root, @"ReportUnitType")));
   NSXMLElement *pageEl = RDLChild(layout, @"Page");
-  // An element that is not there must leave RDLPage's default alone -- RDL
-  // says an absent PageWidth means Letter, and reading it as zero produces a
-  // report that lays out onto nothing.
+  // RDL says an absent PageWidth means Letter; zero would lay out onto nothing.
   RDL_PAGE_INCHES(r.page.pageWidth, pageEl, @"PageWidth");
   RDL_PAGE_INCHES(r.page.pageHeight, pageEl, @"PageHeight");
   RDL_PAGE_INCHES(r.page.leftMargin, pageEl, @"LeftMargin");
@@ -1758,9 +1613,7 @@ void RDLPutBackPreserved(NSXMLElement *root, RDLReport *report) {
   NSXMLElement *pageStyle = RDLChild(pageEl, @"Style");
   if (pageStyle)
     r.page.style = [self parseStyle:pageStyle];
-  // The page sections get no invented height. The body keeps one, since its
-  // Height is required by the schema and a file without it is malformed
-  // rather than silent.
+  // Page sections get no invented height; the body's Height is required by the schema.
   r.pageHeader = [self parseBand:RDLChild(pageEl, @"PageHeader") fallbackHeight:0];
   r.pageFooter = [self parseBand:RDLChild(pageEl, @"PageFooter") fallbackHeight:0];
   r.body = [self parseBand:RDLChild(layout, @"Body") fallbackHeight:4.0];
@@ -1778,9 +1631,7 @@ void RDLPutBackPreserved(NSXMLElement *root, RDLReport *report) {
     src.connectString = RDLText(RDLChild(cp, @"ConnectString"));
     [r.dataSources addObject:src];
   }
-  // A report that declares no data source has none. One used to be invented
-  // here, which made every report look as though it had somewhere to read from
-  // and hid the datasets that had not.
+  // No data source is invented for a report that declares none.
 
   [r.dataSets removeAllObjects];
   NSXMLElement *sets = RDLChild(root, @"DataSets");
@@ -1791,10 +1642,7 @@ void RDLPutBackPreserved(NSXMLElement *root, RDLReport *report) {
     RDLDataSet *ds = [[RDLDataSet alloc] init];
     ds.name = [dsEl attributeForName:@"Name"].stringValue ?: @"DataSet";
     ds.dataSourceName = RDLText(RDLChild(RDLChild(dsEl, @"Query"), @"DataSourceName"));
-    // The query, as written. A JSON array here used to be read back as the
-    // dataset's rows; it is not any more. Data comes from the data source the
-    // dataset names, which is what MS-RDL says and what every other reader of
-    // these files expects.
+    // Rows come from the data source, as MS-RDL says, never from CommandText.
     ds.commandText = RDLText(RDLChild(RDLChild(dsEl, @"Query"), @"CommandText"));
     NSXMLElement *queryEl = RDLChild(dsEl, @"Query");
     RDL_PARSE_ENUM(ds.commandType, @"CommandType", RDLCommandTypeFromString, RDLText(RDLChild(queryEl, @"CommandType")));
@@ -1832,8 +1680,7 @@ void RDLPutBackPreserved(NSXMLElement *root, RDLReport *report) {
       RDLField *fld = [[RDLField alloc] init];
       fld.name = fn;
       fld.dataField = RDLText(RDLChild(fe, @"DataField"));
-      // nil unless the field really is calculated: -valueWithSource: answers
-      // nil for empty, which is what keeps a plain field plain.
+      // nil unless really calculated: -valueWithSource: answers nil for empty.
       fld.value = [RDLValue valueWithSource:RDLText(RDLChild(fe, @"Value"))];
       fld.dataType = RDLFieldDataTypeFromString(RDLText(RDLChild(fe, @"TypeName")));
       [fields addObject:fld];
@@ -1892,8 +1739,7 @@ void RDLPutBackPreserved(NSXMLElement *root, RDLReport *report) {
       RDLValue *value = RDLElementIsNil(valueElement) ? [RDLValue valueWithSource:@"=Nothing"]
                                                       : (RDLValueFromElement(valueElement) ?: [RDLValue literal:@""]);
       [rp.validValues addObject:value];
-      // What the value is called: what a prompt shows and what
-      // Parameters!P.Label reports.
+      // What a prompt shows and Parameters!P.Label reports.
       RDLValue *label = RDLValueFromElement(RDLChild((NSXMLElement *)vn, @"Label"));
       if (label && [[value source] length])
         rp.validValueLabels[[value source]] = label;
@@ -1907,8 +1753,6 @@ void RDLPutBackPreserved(NSXMLElement *root, RDLReport *report) {
         @"upgraded from RDL %@ to the 2010 grammar",
         wasVersion == RDLSchemaVersionUnknown ? @"(no namespace)"
                                               : @((long)wasVersion).stringValue] atIndex:0];
-  // Both lists are read by now, so the datasets can be pointed at the sources
-  // they name.
   [r resolveDataSources];
   [r.warnings setArray:self.notes];
   self.notes = nil;
@@ -1919,8 +1763,7 @@ void RDLPutBackPreserved(NSXMLElement *root, RDLReport *report) {
     return nil;
   }
   [r adoptItems];
-  // What the file holds that this kit does not read: found by writing the
-  // report back and seeing what did not come out, and kept to go back in.
+  // Found by writing the report back and seeing what did not come out.
   RDLWriter *writer = [[RDLWriter alloc] initWithUnit:r.unit];
   NSMutableArray<RDLPreservedNode *> *kept = [NSMutableArray array];
   NSMutableDictionary<NSString *, NSString *> *namespaces = [NSMutableDictionary dictionary];

@@ -3,9 +3,6 @@
 #import "RDLCode.h"
 #import "RDLReportInternal.h"
 
-// The tablix: its body, hierarchies and members, the column specs a new one
-// is built from, and the building.
-
 @implementation RDLTablixColumn
 @end
 
@@ -109,8 +106,7 @@
   return [RDLTablixMember leafMembersOf:self.members];
 }
 
-// Where `target` sits among `members`: its leaves' range, counting on from
-// `*start`, and the path down to it. NO when it is not among them.
+// Counting on from `*start`; NO when it is not among them.
 static BOOL RDLFindMember(NSArray<RDLTablixMember *> *members, RDLTablixMember *target, NSUInteger *start,
                           NSMutableArray<RDLTablixMember *> *path, NSRange *range) {
   for (RDLTablixMember *m in members) {
@@ -143,8 +139,6 @@ static BOOL RDLFindMember(NSArray<RDLTablixMember *> *members, RDLTablixMember *
   return RDLFindMember(self.members, member, &start, path, &range) ? path : nil;
 }
 
-// Down to the leaf `*remaining` leaves further on, counting it off as members
-// are passed.
 static BOOL RDLFindLeaf(NSArray<RDLTablixMember *> *members, NSUInteger *remaining,
                         NSMutableArray<RDLTablixMember *> *path) {
   for (RDLTablixMember *m in members) {
@@ -209,9 +203,7 @@ static void RDLCollectHeaderLevels(NSArray<RDLTablixMember *> *members, NSUInteg
 }
 @end
 
-// One column of the designer table, resolved once per build.
-// The width of one dynamic row-group header column. -rdlGroupMemberForField:
-// builds headers this wide, and the fit calculation has to agree with it.
+// -rdlGroupMemberForField: builds headers this wide; the fit calculation must agree.
 static const CGFloat kRDLGroupHeaderWidth = 1.2;
 
 @implementation RDLTablixColumnSpec
@@ -304,15 +296,11 @@ static const CGFloat kRDLGroupHeaderWidth = 1.2;
     _tablixBody.rows[1].height = h;
 }
 
-// One header column per row group: a crosstab nested three deep needs three,
-// and the region has to be wide enough for them all before the data starts.
 - (CGFloat)rdlRowHeaderWidthForGroupCount:(NSUInteger)count {
   return count * kRDLGroupHeaderWidth;
 }
 
-// The width this tablix has to live inside: its own, bounded by what is left
-// of the report body to its right. Zero when neither is known, which means
-// "unconstrained" and leaves the old grow-to-fit-content behaviour alone.
+// Bounded by what is left of the body to its right; zero means unconstrained.
 - (CGFloat)rdlAvailableWidth {
   CGFloat avail = self.width;
   RDLReport *report = self.report;
@@ -324,13 +312,8 @@ static const CGFloat kRDLGroupHeaderWidth = 1.2;
   return avail;
 }
 
-// Grouping prepends a row-header column that no column spec budgeted for, so a
-// tablix whose columns already filled its width would otherwise be pushed off
-// the page -- growing past the body on the canvas, and spilling its last
-// columns onto an extra horizontal page when rendered. Take the header's width
-// out of the columns instead, in proportion, so the tablix still ends where it
-// used to. Widths are written back to columnSpecs, which is what the next
-// rebuild reads: shrinking only the built columns would overflow again.
+// The row-header column grouping adds is taken proportionally out of the columns, so the tablix still ends where it did.
+// Written back to columnSpecs, which the next rebuild reads.
 - (NSArray<RDLTablixColumnSpec *> *)rdlSpecsFittingWidth:(NSArray<RDLTablixColumnSpec *> *)specs {
   NSArray *rowGroups = [self rdlEffectiveRowGroups];
   if ([rowGroups count] == 0 || [self.columnGroups count] || [specs count] == 0)
@@ -346,9 +329,7 @@ static const CGFloat kRDLGroupHeaderWidth = 1.2;
   if (total <= target + 1e-6)
     return specs; // already fits
   CGFloat scale = target / total;
-  // The columns are being made to fit `avail`, so the frame drawn around them
-  // has to be `avail` too -- otherwise a tablix that started wider than the
-  // page keeps its old frame and still hangs off the edge on the canvas.
+  // The frame must shrink too, or a tablix wider than the page still hangs off the canvas.
   self.width = avail;
   NSMutableArray *out = [NSMutableArray arrayWithCapacity:[specs count]];
   for (RDLTablixColumnSpec *c in specs) {
@@ -360,9 +341,7 @@ static const CGFloat kRDLGroupHeaderWidth = 1.2;
   return out;
 }
 
-// Group names and aggregate-row prefixes keep the names the two-group
-// scaffolding used -- "" and "2", "F" and "F2" -- so a report written before
-// there could be three round-trips unchanged.
+// The two-group scaffolding's names ("" and "2", "F" and "F2"), so older reports round-trip unchanged.
 static NSString *RDLGroupSuffix(NSUInteger index) {
   return index == 0 ? @"" : [NSString stringWithFormat:@"%lu", (unsigned long)(index + 1)];
 }
@@ -373,8 +352,7 @@ static NSString *RDLGroupPrefix(NSUInteger index) {
 
 #pragma mark - Groups
 
-// The row groups actually to build with: empty names would produce a group on
-// no field, which RDL has no meaning for.
+// An empty name would be a group on no field, which RDL has no meaning for.
 - (NSArray<NSString *> *)rdlEffectiveColumnGroups {
   NSMutableArray *out = [NSMutableArray array];
   for (NSString *field in _columnGroups)
@@ -407,7 +385,7 @@ static NSString *RDLGroupPrefix(NSUInteger index) {
              rowHeight:self.rowHeight];
 }
 
-// How many rows or columns a cell's span covers: a span of 0 or 1 is itself.
+// A span of 0 or 1 is itself.
 static NSUInteger RDLSpanOf(NSInteger span) {
   return span > 1 ? (NSUInteger)span : 1;
 }
@@ -471,8 +449,7 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
     [problems addObject:@"the body has no rows"];
   if (columns == 0)
     [problems addObject:@"the body has no columns"];
-  // A hierarchy with no members is one the writer and the layout make up, a
-  // static member per row or column, so it cannot disagree with the body.
+  // An empty hierarchy is made up of one static member per row or column, so it cannot disagree with the body.
   NSUInteger rowLeaves = [[self.rowHierarchy leafMembers] count];
   if ([self.rowHierarchy.members count] && rowLeaves != [rows count])
     [problems addObject:[NSString stringWithFormat:@"the row hierarchy has %lu leaf members for %lu body rows",
@@ -555,8 +532,7 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
   return row;
 }
 
-// Crosstab (matrix): row group × dynamic column group with one aggregated
-// measure cell, mapped onto TablixColumnHierarchy the way Report Builder does.
+// Mapped onto TablixColumnHierarchy the way Report Builder does.
 - (void)rdlBuildMatrix:(NSArray<RDLTablixColumnSpec *> *)cols headerHeight:(CGFloat)hh rowHeight:(CGFloat)rh {
   RDLTablixColumnSpec *m = cols.firstObject;
   CGFloat cw = m.width;
@@ -582,10 +558,7 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
   [data.cells addObject:dc];
   [body.rows addObject:data];
 
-  // Both axes nest as deep as they are given, outermost first, each group
-  // holding the next one in. The body stays one cell: in a matrix the leaves of
-  // the two hierarchies are what multiply, and the cell is the measure at
-  // whatever pair of groups a column and a row meet.
+  // The body stays one cell: in a matrix the leaves of the two hierarchies multiply.
   NSArray<NSString *> *columnGroups = [self rdlEffectiveColumnGroups];
   NSArray<NSString *> *rowGroups = [self rdlEffectiveRowGroups];
 
@@ -641,8 +614,6 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
     [rowH.members addObject:innerRow];
 
   if (self.showGrandTotal) {
-    // Column totals: a trailing static row whose cell aggregates each pivot
-    // column at dataset scope.
     RDLTablixRow *total = [[RDLTablixRow alloc] init];
     total.height = rh;
     RDLTextbox *tcell = [[RDLTextbox alloc] init];
@@ -676,7 +647,6 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
   corner.item = ct;
   self.cornerRows = [NSMutableArray arrayWithObject:[NSMutableArray arrayWithObject:corner]];
 
-  // A header column per row group, and room for at least two pivot columns.
   CGFloat headerW = 1.2 * (CGFloat)[rowGroups count];
   if (self.width < headerW + 2 * cw)
     self.width = headerW + 2 * cw;
@@ -691,10 +661,7 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
   _stashRowH = rh;
 }
 
-// Dynamic group member with a 1.2in bold row header showing the field value.
-// The filters already on the group for this field, if the hierarchy being
-// replaced had one. A rebuild redraws the scaffolding; it is not an
-// instruction to drop what the report says about which rows a group keeps.
+// A rebuild keeps the group's filters: it redraws scaffolding, not what the report says about rows.
 - (NSArray<RDLFilter *> *)rdlExistingFiltersForGroupField:(NSString *)field {
   NSString *wanted = [RDLValue sourceReadingField:field];
   NSMutableArray<RDLTablixMember *> *pending = [NSMutableArray array];
@@ -739,9 +706,7 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
     [self rdlBuildMatrix:cols headerHeight:hh rowHeight:rh];
     return;
   }
-  // What the current body holds that a spec cannot describe, by column, so it
-  // survives the rebuild. Only the details row: header and subtotal cells are
-  // scaffolding this builds, and a person editing those edits the spec.
+  // Only the details row: header and subtotal cells are scaffolding.
   NSMutableDictionary<NSNumber *, RDLItem *> *kepts = [NSMutableDictionary dictionary];
   RDLTablixRow *wasDetail =
       [_tablixBody.rows count] > 1 ? _tablixBody.rows[1] : _tablixBody.rows.firstObject;
@@ -780,16 +745,11 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
     [header.cells addObject:hc];
 
     RDLTablixCell *dc = [[RDLTablixCell alloc] init];
-    // A cell holding something a column spec has no words for -- a subreport, an
-    // image, a rectangle of items -- is not scaffolding: somebody put it there.
-    // Rebuilding the columns must carry it across rather than replace it with an
-    // empty text box, which is what this used to do.
+    // A cell holding what a spec cannot describe (subreport, image, rectangle) was put there by someone, and is carried across.
     RDLItem *kept = kepts[@(i)];
     if (kept != nil) {
       dc.item = kept;
     } else if (c.kind == RDLTablixColumnKindSubreport) {
-      // Asked for by the column rather than found in it: a column may be turned
-      // into a subreport column, and this is where that becomes a real cell.
       RDLSubreport *sub = [[RDLSubreport alloc] init];
       sub.name = [NSString stringWithFormat:@"%@S%ld", self.name ?: @"T", (long)i];
       sub.reportName = c.report ?: @"";
@@ -824,8 +784,7 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
   NSInteger extraRows = 0;
   NSArray<NSString *> *rowGroups = [self rdlEffectiveRowGroups];
   if ([rowGroups count]) {
-    // Body row order must match the hierarchy's leaf order, which depth-first
-    // is: the details row, then one subtotal per group from the innermost out.
+    // Body row order must match the hierarchy's depth-first leaf order: details, then subtotals innermost out.
     for (NSUInteger depth = [rowGroups count]; depth > 0; depth--) {
       [body.rows addObject:[self rdlAggregateRow:specs
                                             label:@"Subtotal"
@@ -835,8 +794,6 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
       extraRows += 1;
     }
 
-    // Built inside out: each group holds the next one in, then its own footer,
-    // and the innermost holds the details row.
     RDLTablixMember *dMem = [[RDLTablixMember alloc] init];
     dMem.groupName = [NSString stringWithFormat:@"%@_Details", self.name ?: @"Tablix"];
     RDLTablixMember *inner = dMem;
@@ -887,8 +844,7 @@ static BOOL RDLFindCellInRows(NSArray<NSArray<RDLTablixCell *> *> *rows, RDLTabl
     CGFloat bodyW = 0;
     for (RDLTablixColumn *tc in body.columns)
       bodyW += tc.width;
-    // -rdlSpecsFittingWidth: has already shrunk the columns if they had a
-    // width to fit inside, so this only grows a tablix that had none.
+    // -rdlSpecsFittingWidth: has already shrunk columns that had a width to fit; this only grows a tablix that had none.
     CGFloat headerW = [self rdlRowHeaderWidthForGroupCount:[rowGroups count]];
     if (self.width < bodyW + headerW)
       self.width = bodyW + headerW;

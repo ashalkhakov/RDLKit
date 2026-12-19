@@ -24,9 +24,7 @@ static CGFloat kDMTabBarItemGradientColor_Locations[] =     {0.0f, 0.5f, 1.0f};
 @end
 
 @interface DMTabBarItem() // Private properties & methods
-// We'll use a customized NSButton (+NSButtonCell) and apply it inside the bar for each item.
-// You should never access to this element, but only with the DMTabBarItem istance itself.
-// The properties "tag", "state" are overridden from NSCell to refer to "tabBarItem".
+// tag and state are overridden from NSCell to refer to tabBarItem.
 @property (nonatomic, strong, readwrite)  NSButton* tabBarItemButton;
 @end
 
@@ -42,14 +40,10 @@ static CGFloat kDMTabBarItemGradientColor_Locations[] =     {0.0f, 0.5f, 1.0f};
 - (id)initWithIcon:(NSImage *) iconImage tag:(NSUInteger) itemTag {
     self = [super init];
     if (self) {
-        // Create associated NSButton to place inside the bar (it's customized by DMTabBarButtonCell with a special gradient for selected state)
         self.tabBarItemButton = [[NSButton alloc] initWithFrame:NSZeroRect];
         self.tabBarItemButton.cell = [[DMTabBarButtonCell alloc] init];
         self.tabBarItemButton.image = iconImage;
-        // RDLKit change: a tab shows its icon and nothing else. A button that
-        // is never given a title has none on Cocoa, but on GNUstep an NSButton
-        // starts out titled "Button" -- so every tab in the designer read
-        // "Butt" beside its icon. Saying both of these says what was meant.
+        // RDLKit change: icon only. GNUstep's NSButton starts titled "Button", which showed "Butt" beside each icon.
         self.tabBarItemButton.title = @"";
         self.tabBarItemButton.imagePosition = NSImageOnly;
         self.tabBarItemButton.enabled = YES;
@@ -64,8 +58,6 @@ static CGFloat kDMTabBarItemGradientColor_Locations[] =     {0.0f, 0.5f, 1.0f};
 }
 
 #pragma mark - Properties redirects
-
-// We simply redirect properties to the the NSButton class
 
 - (void) setIcon:(NSImage *)newIcon { 
     self.tabBarItemButton.image = newIcon;
@@ -117,7 +109,6 @@ static CGFloat kDMTabBarItemGradientColor_Locations[] =     {0.0f, 0.5f, 1.0f};
 
 @end
 
-
 #pragma mark - DMTabBarButtonCell
 
 @implementation DMTabBarButtonCell
@@ -135,17 +126,13 @@ static CGFloat kDMTabBarItemGradientColor_Locations[] =     {0.0f, 0.5f, 1.0f};
 }
 
 - (void)drawBezelWithFrame:(NSRect)frame inView:(NSView *)controlView {
-    if (self.state == NSControlStateValueOn) { // Note: updated to modern constant style if applicable
-        // Save current context
+    if (self.state == NSControlStateValueOn) {
         [[NSGraphicsContext currentContext] saveGraphicsState];
         
-        // 1. Clip everything to the button's frame so nothing leaks outside
         [[NSBezierPath bezierPathWithRect:frame] addClip];
         
-        // Draw light vertical gradient background
         [kDMTabBarItemGradient drawInRect:frame angle:-90.0f];
         
-        // Setup shared shadow properties
         NSShadow *shadow = [[NSShadow alloc] init];
         shadow.shadowBlurRadius = 2.0f;
         shadow.shadowColor = [NSColor darkGrayColor];
@@ -153,7 +140,6 @@ static CGFloat kDMTabBarItemGradientColor_Locations[] =     {0.0f, 0.5f, 1.0f};
         [[NSColor blackColor] set];
         CGFloat radius = 50.0;
         
-        // --- Left Border Shadow/Arc ---
         {
             [[NSGraphicsContext currentContext] saveGraphicsState];
             shadow.shadowOffset = NSMakeSize(1.0f, 0.0f);
@@ -169,7 +155,6 @@ static CGFloat kDMTabBarItemGradientColor_Locations[] =     {0.0f, 0.5f, 1.0f};
             [[NSGraphicsContext currentContext] restoreGraphicsState];
         }
         
-        // --- Right Border Shadow/Arc ---
         {
             [[NSGraphicsContext currentContext] saveGraphicsState];
             shadow.shadowOffset = NSMakeSize(-1.0f, 0.0f);
@@ -185,7 +170,6 @@ static CGFloat kDMTabBarItemGradientColor_Locations[] =     {0.0f, 0.5f, 1.0f};
             [[NSGraphicsContext currentContext] restoreGraphicsState];
         }
         
-        // Restore original context (removes clipping and shadow state)
         [[NSGraphicsContext currentContext] restoreGraphicsState];
     }
 }

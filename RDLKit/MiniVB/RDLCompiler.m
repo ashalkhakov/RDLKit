@@ -1,22 +1,7 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// From a parsed expression, or a function of the report's code, to the
-// instructions that run it.
-//
-// Each form keeps the order its arguments are worked out in and where it gives
-// up on a failing one: a runtime-library function works out all of them and
-// then answers with the first failure; IIf, Switch, Choose and a member stop at
-// the first; AndAlso and OrElse look at their right side only when the left
-// does not settle it.
-//
-// In the report's code a name is resolved here, once: a local is a slot of the
-// call's frame, and whether the module has a variable or a function of that
-// name is known before anything runs. Only whether a local has been set yet
-// is left to the running code -- an unset local lets the name mean the
-// module's variable, as the language has it.
+// Compiles an expression or a Code function to bytecode; names in Code are resolved here, except whether a local is set yet.
 #import "RDLBytecode.h"
 
-// How many operand words follow each opcode, and what it is called.
 static const struct {
   const char *name;
   int operands;
@@ -66,7 +51,6 @@ static const struct {
 };
 static const NSUInteger kRDLOpcodeCount = sizeof(kRDLOpcodeInfo) / sizeof(kRDLOpcodeInfo[0]);
 
-// The opcodes whose first operand names a constant, for the disassembly.
 static BOOL RDLOpcodeNamesConstant(int32_t op) {
   switch (op) {
   case RDLOpcodePushConstant:
@@ -114,8 +98,7 @@ static BOOL RDLOpcodeNamesConstant(int32_t op) {
     _handlerData = [handlers copy];
     _maxStack = maxStack;
     _wordCount = [_code length] / sizeof(int32_t);
-    // A plain C array over the objects the chunk keeps, so the machine reads a
-    // constant without a message send. _constantObjects is what owns them.
+    // A plain C array so the machine reads a constant without a message send; _constantObjects owns them.
     NSUInteger count = [_constantObjects count];
     _constants = (__unsafe_unretained id *)calloc(count ? count : 1, sizeof(id));
     for (NSUInteger i = 0; i < count; i++)
@@ -159,7 +142,7 @@ static BOOL RDLOpcodeNamesConstant(int32_t op) {
 
 @end
 
-// Where an Exit leaves a loop for: the loop's end, patched once it is known.
+// Patched once the loop's end is known.
 @interface RDLLoopExit : NSObject
 @property (nonatomic, assign) BOOL isFor;  // For and For Each; otherwise While and Do
 @property (nonatomic, strong) NSMutableArray<NSNumber *> *jumps;
@@ -168,8 +151,7 @@ static BOOL RDLOpcodeNamesConstant(int32_t op) {
 @implementation RDLLoopExit
 @end
 
-// What a chunk is built up in. Tracks the stack's depth as instructions are
-// added, so the machine knows how much stack to set aside.
+// Tracks the stack's depth so the machine knows how much to set aside.
 @interface RDLChunkBuilder : NSObject
 @property (nonatomic, strong) RDLCodeContext *context;
 - (RDLChunk *)chunkEndingWith:(RDLOpcode)last;
@@ -208,8 +190,7 @@ static BOOL RDLOpcodeNamesConstant(int32_t op) {
   [_code appendBytes:&w length:sizeof w];
 }
 
-// An instruction and its effect on the stack's depth on the path that falls
-// through.
+// `effect` on the depth along the fall-through path.
 - (void)op:(RDLOpcode)op effect:(NSInteger)effect {
   [self word:op];
   _depth += effect;
@@ -227,7 +208,7 @@ static BOOL RDLOpcodeNamesConstant(int32_t op) {
   return (int32_t)([_handlers length] / sizeof handler - 1);
 }
 
-// A jump whose target is not known yet: the word to patch is returned.
+// Returns the word to patch.
 - (NSUInteger)placeholder {
   NSUInteger at = [self here];
   [self word:-1];
@@ -262,7 +243,7 @@ static BOOL RDLOpcodeNamesConstant(int32_t op) {
   [self word:[self constant:node]];
 }
 
-// The reference a name in the report's code compiles to, one per name per chunk.
+// One per name per chunk.
 - (int32_t)reference:(NSString *)name {
   NSString *key = [name lowercaseString] ?: @"";
   NSNumber *known = _references[key];
@@ -346,8 +327,6 @@ static BOOL RDLOpcodeNamesConstant(int32_t op) {
   [self compile:[args count] ? args[0] : nil];
   if (op == RDLExprOperatorAndAlso || op == RDLExprOperatorOrElse) {
     [self op:RDLOpcodeBooleanOperand effect:0];
-    // Settled: the answer stays where the left side was. Not: the left side
-    // goes, and the right side's operand takes its place.
     [self op:RDLOpcodeJumpIfSettled effect:-1];
     [self word:op == RDLExprOperatorOrElse];
     NSUInteger end = [self placeholder];
@@ -356,7 +335,7 @@ static BOOL RDLOpcodeNamesConstant(int32_t op) {
     [self patch:end];
     return;
   }
-  // A unary operator is given Nothing as its second operand, which it ignores.
+  // A unary operator gets Nothing as its ignored second operand.
   [self compileOrNothing:[args count] > 1 ? args[1] : nil];
   [self op:RDLOpcodeOperate effect:-1];
   [self word:op];
@@ -369,8 +348,7 @@ static BOOL RDLOpcodeNamesConstant(int32_t op) {
     [self compile:node];
 }
 
-// Each argument, and after each, a way out when it failed: the values under it
-// go, and the failure is the form's value.
+// After each argument, a way out when it failed: the failure is the form's value.
 - (void)compileArguments:(NSArray<RDLExprNode *> *)args bailingTo:(NSMutableArray<NSNumber *> *)exits {
   for (NSUInteger i = 0; i < [args count]; i++) {
     [self compile:args[i]];
@@ -394,8 +372,7 @@ static BOOL RDLOpcodeNamesConstant(int32_t op) {
   NSArray<RDLExprNode *> *args = node.args;
   NSUInteger argc = [args count];
 
-  // Inside the report's code its own functions come first: one may share a
-  // name with a function of the expression language.
+  // The module's own functions come first: one may share a name with the language's.
   if ([_context.moduleFunctions containsObject:n]) {
     [self compileArguments:args bailingTo:nil];
     [self call:RDLOpcodeCallCode operands:@[ @([self reference:name]), @(argc) ] argc:argc];
@@ -410,9 +387,7 @@ static BOOL RDLOpcodeNamesConstant(int32_t op) {
   case RDLFormRunningValue:
   case RDLFormLookup:
   case RDLFormPrevious:
-    // Worked out by the form, over other rows. Each argument is compiled now,
-    // where its names mean what they mean here, and kept on its node for the
-    // form to run.
+    // Compiled now, where the names mean what they mean here, and kept on the node for the form.
     for (RDLExprNode *arg in args)
       arg.compiledChunk = [self subchunkFor:arg];
     [self call:RDLOpcodeCallLazyForm operands:@[ @(form), @([self constant:node]) ] argc:0];
@@ -430,12 +405,11 @@ static BOOL RDLOpcodeNamesConstant(int32_t op) {
   case RDLFormNow:
   case RDLFormToday:
   case RDLFormClock:
-    // Their arguments, if anyone wrote any, are not looked at.
+    // Their arguments, if any, are not looked at.
     [self call:RDLOpcodeCallForm operands:@[ @(form), @(lowered), @0 ] argc:0];
     break;
   case RDLFormInScope:
   case RDLFormLevel: {
-    // Only the first argument matters to either.
     NSUInteger given = MIN(argc, (NSUInteger)1);
     if (given)
       [self compile:args[0]];
@@ -443,8 +417,6 @@ static BOOL RDLOpcodeNamesConstant(int32_t op) {
     break;
   }
   case RDLFormJoin: {
-    // Join(list, delimiter): the list, Nothing when there is none, and the
-    // delimiter only when it was given.
     [self compileOrNothing:argc ? args[0] : nil];
     NSUInteger given = 1;
     if (argc > 1) {
@@ -481,9 +453,7 @@ static BOOL RDLOpcodeNamesConstant(int32_t op) {
   NSString *name = node.name ?: @"";
   [self compileArguments:node.args bailingTo:exits];
   if (node.kind == RDLExprNodeKindMember) {
-    // Inside the report's code, word.Substring(0, 1) whose first part is a
-    // variable reads members of the variable's value; the parser cannot tell a
-    // variable from a class.
+    // The parser cannot tell a variable from a class in word.Substring(0, 1).
     NSArray<NSString *> *parts = [name componentsSeparatedByString:@"."];
     int32_t head = _context != nil && [parts count] > 1 ? [self reference:parts[0]] : -1;
     [self call:RDLOpcodeCallMember operands:@[ @([self constant:name]), @(argc), @(head) ] argc:argc];
@@ -496,7 +466,6 @@ static BOOL RDLOpcodeNamesConstant(int32_t op) {
 
 #pragma mark - Statements
 
-// A statement leaves the stack as it found it.
 - (void)compileStatements:(NSArray<RDLCodeStatement *> *)statements {
   for (RDLCodeStatement *s in statements)
     [self compileStatement:s];
@@ -553,7 +522,6 @@ static BOOL RDLOpcodeNamesConstant(int32_t op) {
   return (int32_t)_registers++;
 }
 
-// The condition of an If arm or a loop, as a Boolean or the function's end.
 - (void)compileCondition:(RDLExpr *)condition {
   [self compileExpr:condition];
   [self op:RDLOpcodeToBoolean effect:0];
@@ -619,8 +587,6 @@ static BOOL RDLOpcodeNamesConstant(int32_t op) {
     [self pop];
     return;
   case RDLCodeStatementKindSelect:
-    // The subject is worked out once and kept, as it is, in its own local; the
-    // Cases were read as conditions on that local.
     [self compileExpr:s.expression];
     [self returnIfError];
     [self op:RDLOpcodeStoreLocal effect:-1];
@@ -648,7 +614,7 @@ static BOOL RDLOpcodeNamesConstant(int32_t op) {
   [self word:(int32_t)type];
 }
 
-// The first arm whose condition holds; an arm with none always does.
+// An arm with no condition always holds.
 - (void)compileBranches:(NSArray<RDLCodeBranch *> *)branches {
   NSMutableArray<NSNumber *> *ends = [NSMutableArray array];
   for (RDLCodeBranch *branch in branches) {
@@ -674,8 +640,7 @@ static BOOL RDLOpcodeNamesConstant(int32_t op) {
     return;
   int32_t r = [self newRegister];
   int32_t variable = [self reference:s.name];
-  // Start, limit and step are worked out once, before the first time round,
-  // and a failure in any of them ends the function.
+  // Worked out once; a failure in any of them ends the function.
   [self compileExpr:s.expression];
   [self compileExpr:s.limit];
   if (s.step)
@@ -686,7 +651,6 @@ static BOOL RDLOpcodeNamesConstant(int32_t op) {
   [self word:3];
   [self op:RDLOpcodeForPrepare effect:-3];
   [self word:r];
-  // Declared As in the loop, or not yet a local: a local of that type.
   [self op:RDLOpcodePushLoopNumber effect:1];
   [self word:r];
   if (s.type != RDLCodeTypeUnspecified) {
@@ -730,7 +694,6 @@ static BOOL RDLOpcodeNamesConstant(int32_t op) {
   [self pop];
   RDLLoopExit *loop = [self enterLoopThatIsFor:YES];
   NSUInteger top = [self here];
-  // The next item on the way through; at the end, nothing is pushed.
   [self op:RDLOpcodeForEachNext effect:1];
   [self word:r];
   [loop.jumps addObject:@([self placeholder])];
@@ -743,8 +706,6 @@ static BOOL RDLOpcodeNamesConstant(int32_t op) {
   [self leaveLoop:loop];
 }
 
-// While and Until: round while the condition holds, or until it does; at the
-// top of each round, or at the bottom.
 - (void)compileLoop:(RDLCodeStatement *)s {
   int32_t r = [self newRegister];
   [self op:RDLOpcodeLoopStart effect:0];

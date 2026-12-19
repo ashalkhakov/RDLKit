@@ -1,12 +1,4 @@
-// RDLInPlaceEditor — the double-click-to-edit session on the canvas.
-//
-// Split out of RDLCanvasView, which had eight ivars and a dozen methods
-// devoted to it. Beyond the size, the reason to isolate it is that almost
-// every line here exists because of a specific Cocoa behaviour -- editing must
-// begin on mouseUp, -selectText: must not be used, end-editing fired during
-// setup must be ignored, and -complete: re-posts controlTextDidChange:. Those
-// workarounds are much easier to keep straight when they are not interleaved
-// with drag handling and drawing.
+// The canvas's double-click edit session, isolated for its Cocoa workarounds (begin on mouseUp, no -selectText:, etc.).
 #import <AppKit/AppKit.h>
 
 @class RDLEditingContext;
@@ -15,11 +7,8 @@
 @class RDLPageGeometry;
 
 @protocol RDLInPlaceEditorHost <NSObject>
-// The current geometry snapshot. Asked for fresh each time, because the report
-// may have changed between the click and the edit actually starting.
+// Asked fresh each time: the report may change between the click and the edit starting.
 - (RDLPageGeometry *)editorGeometry;
-// The session began or ended: the text under the editor must stop or resume
-// being drawn.
 - (void)editorSessionDidChange;
 @end
 
@@ -27,17 +16,12 @@
 - (instancetype)initWithContext:(RDLEditingContext *)context hostView:(NSView *)hostView;
 @property (nonatomic, weak) id<RDLInPlaceEditorHost> host;
 
-// What the renderer needs to know so it does not draw under the field.
 @property (nonatomic, readonly) BOOL isEditing;
 @property (nonatomic, readonly, strong) RDLItem *editingItem;
 
-// Start editing whatever `point` names within `item`: its value, or the value
-// of the textbox in the tablix cell under the point. Does nothing for kinds
-// with no editable text.
+// A tablix's cell textbox under `point`; does nothing for kinds with no editable text.
 - (void)beginEditingItem:(RDLItem *)item itemRect:(NSRect)itemRect point:(NSPoint)point;
-// Start editing an item's value without a specific point (the Return key).
 - (void)beginEditingItem:(RDLItem *)item;
 
-// Write the field back through the editor and tear the session down.
 - (void)commit;
 @end

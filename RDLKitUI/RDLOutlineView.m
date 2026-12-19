@@ -6,9 +6,7 @@ BOOL RDLIsDeleteKeyEvent(NSEvent *event) {
   if ([ch length] == 0)
     return NO;
   unichar c = [ch characterAtIndex:0];
-  // Backspace, the key most Mac keyboards mark "delete"; the delete character
-  // the same key sends on other keyboards; and the forward-delete key, which
-  // is the one a full keyboard marks "Delete" and which nothing here answered.
+  // Backspace (Mac "delete"), the delete character other keyboards send, and forward-delete.
   return c == NSBackspaceCharacter || c == NSDeleteCharacter || c == NSDeleteFunctionKey;
 }
 

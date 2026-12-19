@@ -37,15 +37,7 @@
 
 #pragma mark - Field bindings
 
-// Every field that is a plain read-and-write of one model value. The four that
-// are not -- value (which also clears rich-text runs), the margin field (four
-// edges plus the body width), the page popup (two dimensions plus the width),
-// and the band background (which may have to create the style) -- stay in
-// -changed: below, because each is a composite that must undo as one step.
-// The rest of a style: the settings that used to be reachable only through the
-// More Style panel. Each is bound the way every other field is, and the popups
-// are filled from the model's own vocabulary, so "not set" is a choice and the
-// spellings are RDL's.
+// Composite fields (value, margins, page popup, band background) stay in -changed: so each undoes as one step.
 static void RDLFillStyleChoices(NSPopUpButton *pop, NSInteger first, NSInteger last,
                                 NSString *(^name)(NSInteger)) {
   [pop removeAllItems];
@@ -83,7 +75,6 @@ static void RDLFillStyleChoices(NSPopUpButton *pop, NSInteger first, NSInteger l
                         return RDLWordsOfName(RDLStringFromGradientType((RDLGradientType)v));
                       });
 
-  // "Not set" is the first item, so the model values start at the second.
   NSArray<NSArray *> *choices = @[
     @[ self.styleWritingModePop, @"style.writingMode", @(RDLWritingModeHorizontal), @(RDLWritingModeRotate270) ],
     @[ self.styleDirectionPop, @"style.direction", @(RDLLayoutDirectionLTR), @(RDLLayoutDirectionRTL) ],
@@ -122,8 +113,6 @@ static void RDLFillStyleChoices(NSPopUpButton *pop, NSInteger first, NSInteger l
 
 - (void)declareBindings {
   self.bindings = [[RDLFieldBindings alloc] init];
-  // What every item has. Hidden and the break's Disabled are True, False or an
-  // expression; the rest of the pagination is a box to tick and a list.
   [self.bindings bind:self.hiddenField keyPath:@"hidden" scope:RDLFieldScopeItem
              kind:RDLFieldKindValue values:nil placeholder:@"False"];
   [self.bindings bind:self.hyperlinkField keyPath:@"hyperlink" scope:RDLFieldScopeItem
@@ -176,7 +165,6 @@ static void RDLFillStyleChoices(NSPopUpButton *pop, NSInteger first, NSInteger l
   [self.bindings bind:self.consumeWhitespaceCheck keyPath:@"consumeContainerWhitespace" scope:RDLFieldScopeReport
              kind:RDLFieldKindCheck values:@[ @NO, @YES ] placeholder:nil];
 
-  // Item geometry.
   [self.bindings bind:self.leftField keyPath:@"left" scope:RDLFieldScopeItem
              kind:RDLFieldKindNumber];
   [self.bindings bind:self.topField keyPath:@"top" scope:RDLFieldScopeItem
@@ -186,16 +174,11 @@ static void RDLFillStyleChoices(NSPopUpButton *pop, NSInteger first, NSInteger l
   [self.bindings bind:self.heightField keyPath:@"height" scope:RDLFieldScopeItem
              kind:RDLFieldKindNumber];
 
-  // Textbox.
   [self.bindings bind:self.fontField keyPath:@"style.fontFamily" scope:RDLFieldScopeItem
              kind:RDLFieldKindTextOrExpression values:nil placeholder:@"Georgia"];
   [self.bindings bind:self.sizeField keyPath:@"style.fontSize" scope:RDLFieldScopeItem
              kind:RDLFieldKindLengthOrExpression values:nil placeholder:@"10pt"];
-  // Vocabulary popups map menu index to the enum case, so the model value and
-  // the menu title no longer have to be the same word ("Roman" shows Normal).
-  // Each holds its whole vocabulary, filled from the enumeration: a popup that
-  // did not offer a value showed the first entry instead, and the next edit of
-  // anything in the section wrote that wrong value into the file.
+  // Popups hold the whole enum vocabulary: a missing value showed the first entry, which the next edit wrote back.
   [self.bindings bind:self.weightPop
           keyPath:@"style.fontWeight"
             scope:RDLFieldScopeItem
@@ -224,7 +207,6 @@ static void RDLFillStyleChoices(NSPopUpButton *pop, NSInteger first, NSInteger l
            values:RDLFillPopUp(self.decorationPop, RDLTextDecorationNone, RDLTextDecorationLineThrough,
                                ^(NSInteger v) { return RDLStringFromTextDecoration((RDLTextDecoration)v); })
       placeholder:nil];
-  // Italic is one of two, so it is a box to tick rather than a list of two.
   [self.bindings bind:self.italicCheck
           keyPath:@"style.fontStyle"
             scope:RDLFieldScopeItem
@@ -233,9 +215,7 @@ static void RDLFillStyleChoices(NSPopUpButton *pop, NSInteger first, NSInteger l
       placeholder:nil];
   [self.bindings bind:self.textBGField keyPath:@"style.backgroundColor" scope:RDLFieldScopeItem
              kind:RDLFieldKindTextOrExpression];
-  // Padding, which the engine has always drawn and the inspector never showed:
-  // a style that says nothing has none (RDL's default), so that is what the
-  // empty field means.
+  // Empty means no padding, RDL's default.
   [self.bindings bind:self.padLeftField keyPath:@"style.paddingLeft" scope:RDLFieldScopeItem
              kind:RDLFieldKindLengthOrExpression values:nil placeholder:@"0pt"];
   [self.bindings bind:self.padRightField keyPath:@"style.paddingRight" scope:RDLFieldScopeItem
@@ -250,25 +230,16 @@ static void RDLFillStyleChoices(NSPopUpButton *pop, NSInteger first, NSInteger l
              kind:RDLFieldKindColor];
   [self.bindings bind:self.formatField keyPath:@"style.format" scope:RDLFieldScopeItem
              kind:RDLFieldKindTextOrExpression];
-  // A text box may be written in its own culture: dates and numbers in it are
-  // then formatted that way whatever the report says. Empty means "the
-  // report's", which is what nearly every text box wants.
+  // Empty means the report's culture.
   [self.bindings bind:self.languageField keyPath:@"style.language" scope:RDLFieldScopeItem
              kind:RDLFieldKindTextOrExpression values:nil placeholder:nil];
 
-  // Line and Rectangle each expose one style property.
-  // A line is drawn in its border's colour, at its border's width, dashed as
-  // its border says -- which is what MS-RDL means by a Line's style, and what
-  // every backend reads. The ink field used to write style.color, where only a
-  // line with no border colour of its own would ever show it.
+  // MS-RDL draws a Line with its border's colour, width and style.
   [self.bindings bind:self.lineColorField keyPath:@"style.border.color" scope:RDLFieldScopeItem
              kind:RDLFieldKindText values:nil placeholder:@"#1a1916"];
   [self.bindings bind:self.lineWidthField keyPath:@"style.border.width" scope:RDLFieldScopeItem
              kind:RDLFieldKindLengthOrExpression values:nil placeholder:@"1pt"];
-  // None, Dotted, Dashed and Solid: the whole of what a line can be drawn as.
-  // The treatments past Solid -- Double, Groove and the rest -- shade an edge
-  // of a box, and a line stroked in any of them comes out solid, so offering
-  // them would be offering something that does not happen.
+  // Edge treatments past Solid draw a stroked line solid, so they aren't offered.
   [self.bindings bind:self.lineDashPop
           keyPath:@"style.border.style"
             scope:RDLFieldScopeItem
@@ -281,7 +252,6 @@ static void RDLFillStyleChoices(NSPopUpButton *pop, NSInteger first, NSInteger l
   [self.bindings bind:self.bgColorWell keyPath:@"style.backgroundColor" scope:RDLFieldScopeItem
              kind:RDLFieldKindColor];
 
-  // Image.
   [self.bindings bind:self.imageValueField keyPath:@"value" scope:RDLFieldScopeItem
              kind:RDLFieldKindValue];
   [self.bindings bind:self.imageSourcePop
@@ -303,8 +273,7 @@ static void RDLFillStyleChoices(NSPopUpButton *pop, NSInteger first, NSInteger l
   [self.bindings bind:self.imageMimePop keyPath:@"mimeType" scope:RDLFieldScopeItem
              kind:RDLFieldKindPopUpTitle];
 
-  // Subreport. The name is a file beside this report, written the way MS-RDL
-  // writes it: without the .rdl.
+  // A file beside this report, without .rdl, as MS-RDL writes it.
   [self.bindings bind:self.subreportNameField keyPath:@"reportName" scope:RDLFieldScopeItem
              kind:RDLFieldKindText];
   [self.bindings bind:self.subreportNoRowsField keyPath:@"noRowsMessage" scope:RDLFieldScopeItem
@@ -314,14 +283,11 @@ static void RDLFillStyleChoices(NSPopUpButton *pop, NSInteger first, NSInteger l
   [self.bindings bind:self.subreportMergeCheck keyPath:@"mergeTransactions" scope:RDLFieldScopeItem
              kind:RDLFieldKindCheck values:@[ @NO, @YES ] placeholder:nil];
 
-  // Chart.
   [self.bindings bind:self.chartDatasetPop keyPath:@"dataSetName" scope:RDLFieldScopeItem
              kind:RDLFieldKindPopUpTitle];
   [self.bindings bind:self.titleField keyPath:@"title" scope:RDLFieldScopeItem
              kind:RDLFieldKindText];
-  // Every type the kit models, from the enumeration rather than from a list
-  // typed into the XIB: a chart of a type the popup did not offer showed as
-  // Column, and the first edit of any chart field wrote that back.
+  // From the enum, not the XIB: an unlisted type showed as Column and was written back on the next edit.
   [self.chartKindPop removeAllItems];
   NSMutableArray<NSNumber *> *chartTypes = [NSMutableArray array];
   for (RDLChartType type = RDLChartTypeColumn; type <= RDLChartTypeRadar; type++) {
@@ -355,7 +321,7 @@ static void RDLFillStyleChoices(NSPopUpButton *pop, NSInteger first, NSInteger l
                                  return RDLWordsOfName(RDLStringFromChartTitlePosition((RDLChartTitlePosition)v));
                                })
       placeholder:nil];
-  // Shown is the box ticked, and hidden what the model stores.
+  // The model stores hidden; the box shows shown.
   [self.bindings bind:self.showLegendCheck keyPath:@"legendHidden" scope:RDLFieldScopeItem
              kind:RDLFieldKindCheck values:@[ @YES, @NO ] placeholder:nil];
   [self.bindings bind:self.legendPositionPop
@@ -383,21 +349,16 @@ static void RDLFillStyleChoices(NSPopUpButton *pop, NSInteger first, NSInteger l
   [self.bindings bind:self.valField keyPath:@"valueField" scope:RDLFieldScopeItem
              kind:RDLFieldKindText];
 
-  // Tablix.
   [self.bindings bind:self.tablixDatasetPop keyPath:@"dataSetName" scope:RDLFieldScopeItem
              kind:RDLFieldKindPopUpTitle];
 
-  // Band and report.
   [self.bindings bind:self.bandHField keyPath:@"height" scope:RDLFieldScopeBand
              kind:RDLFieldKindNumber];
   [self.bindings bind:self.docNameField keyPath:@"name" scope:RDLFieldScopeReport
              kind:RDLFieldKindText];
   [self.bindings bind:self.authorField keyPath:@"author" scope:RDLFieldScopeReport
              kind:RDLFieldKindText];
-  // The report's own culture: a code, or an expression -- "=User!Language" to
-  // follow whoever is reading, "=Parameters!Culture.Value" to let them choose.
-  // The unit is the report's, the way its page size is: every measurement box
-  // in the inspector is read and written in it.
+  // Every measurement box is read and written in the report's unit.
   [self.bindings bind:self.unitPop keyPath:@"unit" scope:RDLFieldScopeReport
              kind:RDLFieldKindPopUpIndex
            values:@[ @(RDLReportUnitInch), @(RDLReportUnitCentimeter) ]
@@ -414,8 +375,6 @@ static void RDLFillStyleChoices(NSPopUpButton *pop, NSInteger first, NSInteger l
              kind:RDLFieldKindNumber];
 }
 
-// A popup holding a whole vocabulary: every case from `first` to `last`, named
-// as the model names it, and the matching values for the binding to write.
 static NSArray<NSNumber *> *RDLFillPopUp(NSPopUpButton *pop, NSInteger first, NSInteger last,
                                          NSString *(^name)(NSInteger)) {
   [pop removeAllItems];

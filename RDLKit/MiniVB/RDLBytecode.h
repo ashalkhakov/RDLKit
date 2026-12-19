@@ -1,23 +1,11 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// The back end of the language: a stack machine and the bytecode it runs. An
-// expression compiles to a chunk that leaves its value on the stack; a
-// function of the Code element compiles to a chunk whose statements leave
-// nothing, and whose names were resolved when the module was read -- a local
-// is a slot of the running call's frame. Internal to the kit -- evaluating is
-// RDLExpr's and calling is RDLCodeModule's; RDLExec is the one way in from the
-// rest of the engine.
-//
-// The instructions are 32-bit words: an opcode, then its operands inline.
-// Everything an instruction needs beyond small integers -- a name, a node, a
-// literal -- is in the chunk's constants and named by its index.
+// The language's stack machine and bytecode. Instructions are 32-bit words: an opcode, then its operands inline; larger operands are constant indexes.
 #import <Foundation/Foundation.h>
 #import "RDLExpressionInternal.h"
 #import "RDLCodeInternal.h"
 #import "RDLCode.h"
 
-/* RDLKit's own: exported where it is built for Windows (its GNUmakefile),
-   imported everywhere else, as FOUNDATION_EXPORT. */
+// Exported where built for Windows, imported elsewhere.
 #ifndef RDLKIT_EXPORT
 #define RDLKIT_EXPORT FOUNDATION_EXPORT
 #endif
@@ -28,8 +16,7 @@ typedef NS_ENUM(int32_t, RDLOpcode) {
   RDLOpcodePushConstant,   // k: push constants[k]
   RDLOpcodePushNothing,    // push Nothing
   RDLOpcodePop,            // drop the top
-  // A reference to something outside the expression. k: the node, whose name
-  // and property say which.
+  // k: the node, whose name and property say which.
   RDLOpcodeLoadField,
   RDLOpcodeLoadParameter,
   RDLOpcodeLoadGlobal,
@@ -40,29 +27,22 @@ typedef NS_ENUM(int32_t, RDLOpcode) {
   RDLOpcodeOperate,          // op: the two operands on top, as VB does op
   RDLOpcodeBooleanOperand,   // the top as And's operand reads it
   RDLOpcodeToBoolean,        // the top as a condition reads it: CBool, or its error
-  // AndAlso and OrElse. orElse, target: the left side, already a Boolean
-  // operand, settles it when it is an error or equal to orElse -- then it is
-  // replaced by the answer and control goes to target; otherwise it is dropped.
+  // AndAlso and OrElse. orElse, target: an error or a left side equal to orElse becomes the answer and jumps; otherwise it is dropped.
   RDLOpcodeJumpIfSettled,
   // --- control
   RDLOpcodeJump,             // target
   RDLOpcodeJumpIfBoolean,    // value, target: take the top; go to target when it is value
-  // drop, target: when the top is an error, drop it and `drop` values beneath
-  // it, push it back, and go to target. How a form that gives up at its first
-  // failing argument says so.
+  // drop, target: on an error at the top, drop it and `drop` values beneath, push it back and jump.
   RDLOpcodeBailIfError,
   RDLOpcodeReturn,           // the top is the expression's value
   // --- calls. argc is how many values are on top, first argument deepest.
   RDLOpcodeCallCode,         // k, argc: the report's function named by reference k
-  // f, k, argc: runtime-library function f, by the name constants[k]. Nothing
-  // is called when an argument failed; the first failure is the value.
+  // f, k, argc: function f, named constants[k]. Nothing is called when an argument failed; the first failure is the value.
   RDLOpcodeCallFunction,
   RDLOpcodeCallLibrary,      // k, argc: any other name, as the library resolves it
   RDLOpcodeCallForm,         // form, k, argc: a form of the language, by name k
   RDLOpcodeCallLazyForm,     // form, k: its node, whose arguments it evaluates itself
-  // k, argc, h: a shared member by its dotted name; inside the report's code, h
-  // (or -1) is the reference to the name before the first dot, which may be a
-  // variable whose value's members are meant.
+  // k, argc, h: inside the report's code, h (or -1) names the head before the first dot, which may be a variable whose members are meant.
   RDLOpcodeCallMember,
   RDLOpcodeCallMethod,       // k, argc: a member of the value beneath the arguments
   // --- the report's code. k is a name reference; slot a frame slot; r a loop's
@@ -86,8 +66,7 @@ typedef NS_ENUM(int32_t, RDLOpcode) {
   RDLOpcodeLoopRound,            // r, target: go to target when the loop has run too long
 };
 
-// A form of the language: a call the runtime library does not answer, because
-// it needs the scope or chooses among its arguments.
+// Calls that need the scope or choose among their arguments.
 typedef NS_ENUM(int32_t, RDLForm) {
   RDLFormUnspecified = 0,
   RDLFormIIf,
@@ -107,30 +86,23 @@ typedef NS_ENUM(int32_t, RDLForm) {
   RDLFormPrevious,
 };
 
-// How many times one loop may go round, and how deep calls may nest, before a
-// render gives up on them rather than hang.
+// Beyond these a render gives up rather than hang.
 static const NSUInteger kRDLCodeLoopLimit = 1000000;
 static const NSUInteger kRDLCodeCallDepthLimit = 64;
 
-// A runtime-library function, as the table has it.
 typedef id (*RDLFunctionHandler)(NSString *name, NSArray *vals, RDLEvalScope *scope);
 
-// One compiled piece of code: the instructions, what they refer to, and how deep
-// the stack can get while they run.
 @interface RDLChunk : NSObject
 @property (nonatomic, readonly) const int32_t *words;
 @property (nonatomic, readonly) NSUInteger wordCount;
 @property (nonatomic, readonly) __unsafe_unretained id *constants;  // owned by the chunk
 @property (nonatomic, readonly) const RDLFunctionHandler *handlers;
 @property (nonatomic, readonly) NSUInteger maxStack;
-// The instructions as text, one per line, for tests and for reading.
+// For tests and for reading.
 - (NSString *)disassembly;
 @end
 
-// What a name in the report's code means, worked out when the module was read:
-// the local slot it is, the module variable, and whether the module has a
-// function of that name. The order they are tried in is the language's; which
-// of them there are is known up front.
+// Resolved when the module was read; the lookup order is the language's.
 @interface RDLNameReference : NSObject {
  @public
   NSInteger _slot;         // -1: not a local of the function
@@ -142,24 +114,18 @@ typedef id (*RDLFunctionHandler)(NSString *name, NSArray *vals, RDLEvalScope *sc
 @property (nonatomic, weak) RDLCodeModule *module;
 @end
 
-// What names mean where code is being compiled: the module's variables and
-// functions, and inside a function its locals.
 @interface RDLCodeContext : NSObject
 @property (nonatomic, weak) RDLCodeModule *module;
 @property (nonatomic, copy) NSDictionary<NSString *, NSNumber *> *moduleSlots;
 @property (nonatomic, copy) NSSet<NSString *> *moduleFunctions;
 // nil at the top of the module, where nothing is local.
 @property (nonatomic, copy) NSDictionary<NSString *, NSNumber *> *localSlots;
-// How many loop registers the function's chunk uses.
 @property (nonatomic, assign) NSUInteger registerCount;
 @end
 
-// A slot nobody has put anything in yet -- which is not Nothing: an unset local
-// lets its name mean the module's variable or function instead.
+// Not Nothing: an unset local lets its name mean the module's variable or function instead.
 RDLKIT_EXPORT id RDLUnsetSlot(void);
 
-// One call of one of the report's functions: its locals and their declared
-// types, its loops' state, and what it returns.
 @interface RDLCodeFrame : NSObject {
  @public
   __strong id *_slots;
@@ -177,15 +143,11 @@ RDLKIT_EXPORT id RDLUnsetSlot(void);
 
 // --- the compiler
 RDLKIT_EXPORT RDLChunk *RDLCompileExpression(RDLExprNode *node);
-// The node's chunk, compiled the first time it is asked for.
 RDLKIT_EXPORT RDLChunk *RDLChunkForNode(RDLExprNode *node);
-// An expression inside the report's code, its names meaning what the context says.
 RDLKIT_EXPORT RDLChunk *RDLCompileCodeExpression(RDLExprNode *node, RDLCodeContext *context);
-// A function's statements. The context's locals are the function's slots; its
-// register count is filled in.
+// The context's locals are the function's slots; its register count is filled in.
 RDLKIT_EXPORT RDLChunk *RDLCompileCodeBody(NSArray<RDLCodeStatement *> *body, RDLCodeContext *context);
-// The locals a function has, by lower-cased name: its parameters first, then its
-// own name for a Function, then everything its statements declare or assign.
+// By lower-cased name: parameters, then its own name for a Function, then what its statements declare or assign.
 RDLKIT_EXPORT NSDictionary<NSString *, NSNumber *> *RDLCodeLocalSlots(RDLCodeFunction *function);
 
 // --- the machine
@@ -199,17 +161,15 @@ RDLKIT_EXPORT id RDLCallLibrary(NSString *name, NSArray *vals, RDLEvalScope *sco
 RDLKIT_EXPORT id RDLCallForm(RDLForm form, NSString *lowercaseName, NSArray *vals, RDLEvalScope *scope);
 RDLKIT_EXPORT id RDLCallLazyForm(RDLForm form, NSString *lowercaseName, NSArray<RDLExprNode *> *args,
                                      RDLEvalScope *scope);
-// A shared member; `head`, when it is given and the name before the first dot
-// holds a value, makes it that value's member instead.
+// `head`, when given and found, makes it a member of that value instead.
 RDLKIT_EXPORT id RDLCallMember(NSString *dottedName, NSArray *vals, id head, BOOL headFound,
                                    RDLEvalScope *scope);
 RDLKIT_EXPORT id RDLCallMethod(NSString *name, NSArray *vals, RDLEvalScope *scope);
 
 // --- what the machine asks of the module
 @interface RDLCodeModule (RDLMachine)
-// The module's variable at `index`, once the module's variables have been set
-// up; NO while it has not been (its initialiser has not run yet).
+// NO while the module's variables are not yet set up.
 - (BOOL)loadVariableAt:(NSInteger)index value:(id *)value scope:(RDLEvalScope *)scope;
-// Assigned, converted to the variable's type; what was stored.
+// Converted to the variable's type; returns what was stored.
 - (id)storeVariableAt:(NSInteger)index value:(id)value scope:(RDLEvalScope *)scope;
 @end

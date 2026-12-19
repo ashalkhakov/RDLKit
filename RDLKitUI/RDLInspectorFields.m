@@ -19,9 +19,7 @@ NSString *RDLWordsOfName(NSString *name) {
 }
 
 void RDLShowColorInWell(NSColorWell *well, NSString *color) {
-  // A colour that is not one -- nothing stated, Transparent, or an expression
-  // worked out per row -- is not something a well can show, so it shows white
-  // and the field beside it says what is actually there.
+  // Nothing stated, Transparent or an expression: the well shows white and the field says what is there.
   BOOL showable = [color length] && ![RDLExpr isExpressionSource:color] && !RDLColorIsTransparent(color);
   [well setColor:showable ? RDLColorFromHex(color) : [NSColor whiteColor]];
 }
@@ -33,9 +31,7 @@ NSString *RDLColorChosenInWell(NSColorWell *well) {
 @implementation RDLFieldBinding
 @end
 
-// style.color -> style.expressions.color. The model keeps the two beside each
-// other under the owning style, so the expression's path is the literal's with
-// "expressions" put in front of the last component.
+// style.color -> style.expressions.color.
 static NSString *RDLExpressionKeyPath(NSString *keyPath) {
   NSRange dot = [keyPath rangeOfString:@"." options:NSBackwardsSearch];
   if (dot.location == NSNotFound)
@@ -98,16 +94,7 @@ static NSString *RDLExpressionKeyPath(NSString *keyPath) {
 
 #pragma mark - Model -> UI
 
-// Bindings are declared for every kind of item and the inspector shows only
-// the sections that apply, so filling has to tolerate a key path the selected
-// item does not have -- `source` belongs to an image, not to a textbox.
-//
-// It cannot simply ask for the value: -valueForKey: raises for an undefined
-// key, and because the inspector fills itself from a change notification, that
-// exception unwound all the way out through whatever had posted the change.
-// -[RDLEditor setAttributedString:ofItem:] writes the value and then the
-// paragraphs, so the throw landed between the two and the rich-text runs were
-// silently never stored.
+// -valueForKey: raises for an undefined key, and the exception unwound through whoever posted the change.
 static BOOL RDLCanReadKeyPath(id target, NSString *keyPath) {
   id probe = target;
   for (NSString *key in [keyPath componentsSeparatedByString:@"."]) {
@@ -120,21 +107,12 @@ static BOOL RDLCanReadKeyPath(id target, NSString *keyPath) {
   return YES;
 }
 
-// The same question asked of an item's kind rather than of what it happens to
-// hold: every step of the path is a property the object in front of it
-// declares, whether or not anything has been put there yet. A line that states
-// no border still has a style that can hold one, so "style.border.width" is a
-// property of that line -- there is simply nothing at the end of it yet.
-//
-// Worth keeping the two apart. RDLCanReadKeyPath answers "can this be read
-// now", which is what filling a control needs; this answers "does this item
-// have such a property at all", which is what deciding to write one needs. A
-// control from a section that does not apply still fails both.
+// Unlike RDLCanReadKeyPath, asks whether the item's kind declares each step, whether or not it holds a value yet.
 static BOOL RDLKeyPathIsDeclared(id target, NSString *keyPath) {
   id probe = target;
   for (NSString *key in [keyPath componentsSeparatedByString:@"."]) {
     if (probe == nil)
-      return YES;  // declared, but nothing there yet: the steps so far all hold
+      return YES;
     if (![probe respondsToSelector:NSSelectorFromString(key)])
       return NO;
     probe = [probe valueForKey:key];
@@ -142,12 +120,7 @@ static BOOL RDLKeyPathIsDeclared(id target, NSString *keyPath) {
   return YES;
 }
 
-// What a path needs in place before it can be written through. Only the line
-// section reaches two steps down today, and this is deliberately a list rather
-// than a walk that makes an object of whatever class a property declares:
-// creating things on the way to a mistyped path would turn a typo into a model
-// change. Undo leaves the made object behind, which costs nothing -- a border
-// stating no style, width or colour is not written to the file at all.
+// A fixed list rather than a generic walk, so a mistyped path can't create model objects.
 static void RDLEnsureKeyPathIsWritable(RDLItem *item, NSString *keyPath) {
   if ([keyPath hasPrefix:@"style.border."] && item.style.border == nil)
     item.style.border = [[RDLBorder alloc] init];
@@ -158,10 +131,7 @@ static void RDLEnsureKeyPathIsWritable(RDLItem *item, NSString *keyPath) {
     [self fill:b fromItem:item band:band report:report];
 }
 
-// One control, from the model. Also used after a write, to bring the controls
-// that show the same property along with the one that was typed into: a
-// colour is a well beside a field, and a colour typed in has to reach the well
-// as surely as one picked reaches the field.
+// Also used after a write, to bring along the controls showing the same property.
 - (void)fill:(RDLFieldBinding *)b fromItem:(RDLItem *)item band:(RDLBand *)band report:(RDLReport *)report {
   {
     id target = [self targetForBinding:b item:item band:band report:report];
@@ -177,8 +147,7 @@ static void RDLEnsureKeyPathIsWritable(RDLItem *item, NSString *keyPath) {
         break;
       }
       case RDLFieldKindNumber:
-        // Geometry is inches inside; what a person reads is the unit the
-        // report is authored in, which for a metric document is centimetres.
+        // Stored in inches, shown in the report's unit.
         [(NSTextField *)b.control
             setStringValue:[NSString stringWithFormat:@"%.3f",
                                      RDLUnitsFromInches([value doubleValue], report.unit)]];
@@ -206,7 +175,7 @@ static void RDLEnsureKeyPathIsWritable(RDLItem *item, NSString *keyPath) {
         @try {
           expr = [target valueForKeyPath:RDLExpressionKeyPath(b.keyPath)];
         } @catch (NSException *e) {
-          expr = nil;  // a target whose style has no expressions object yet
+          expr = nil;
         }
         if (expr != nil)
           [(NSTextField *)b.control setStringValue:[expr source] ?: @""];
@@ -247,8 +216,6 @@ static void RDLEnsureKeyPathIsWritable(RDLItem *item, NSString *keyPath) {
       case RDLFieldKindPopUpIndex: {
         NSPopUpButton *pop = (NSPopUpButton *)b.control;
         NSUInteger index = [b.values indexOfObject:(value ?: [NSNull null])];
-        // An unrecognised value shows as the first entry, which is the
-        // convention the old code used for every one of these popups.
         [pop selectItemAtIndex:index == NSNotFound ? 0 : (NSInteger)index];
         break;
       }
@@ -258,9 +225,6 @@ static void RDLEnsureKeyPathIsWritable(RDLItem *item, NSString *keyPath) {
 
 #pragma mark - UI -> model
 
-// The other controls that show the property just written -- a colour well
-// beside the field that was typed into -- filled from the model, so the pair
-// agrees without waiting for a reload that a live edit deliberately skips.
 - (void)bringAlongControlsSharing:(RDLFieldBinding *)applied
                              item:(RDLItem *)item
                              band:(RDLBand *)band
@@ -282,11 +246,7 @@ static void RDLEnsureKeyPathIsWritable(RDLItem *item, NSString *keyPath) {
   for (RDLFieldBinding *b in _bindings) {
     if (b.control != control)
       continue;
-    // A control belonging to a section that does not apply must not write into
-    // an item without that property. Asked of the item's kind, not of what it
-    // holds: a line that states no border yet still has somewhere to put one,
-    // and the old question -- can this be read right now -- answered no, so
-    // the thickness and dash fields wrote nowhere and said nothing about it.
+    // Asked of the item's kind: a line with no border yet still has somewhere to put one.
     if (b.scope == RDLFieldScopeItem && item != nil && !RDLKeyPathIsDeclared(item, b.keyPath))
       continue;
     if (b.scope == RDLFieldScopeItem && item != nil)
@@ -300,8 +260,6 @@ static void RDLEnsureKeyPathIsWritable(RDLItem *item, NSString *keyPath) {
         break;
       }
       case RDLFieldKindNumber:
-        // ... and back again, so what was typed in centimetres is stored as
-        // the inches everything downstream measures in.
         value = @(RDLInchesFromUnits([[(NSTextField *)b.control stringValue] doubleValue],
                                      editor.document.report.unit));
         break;
@@ -319,17 +277,11 @@ static void RDLEnsureKeyPathIsWritable(RDLItem *item, NSString *keyPath) {
         NSString *text = [(NSTextField *)b.control stringValue];
         NSString *exprPath = RDLExpressionKeyPath(b.keyPath);
         BOOL isExpression = [RDLExpr isExpressionSource:text];
-        // Both are written, one of them to nil: leaving the old literal behind
-        // an expression would resurrect it the moment the expression was
-        // cleared, and the writer would have two answers to choose between.
+        // Both written, one to nil, or the old literal would resurrect when the expression is cleared.
         id expr = isExpression ? [RDLExpr expressionWithSource:text] : nil;
-        // The expression and the literal are written as one undo step: as
-        // two, the first Undo put the literal back and left the expression
-        // -- which is what shows -- where it was.
+        // One undo step for the expression and the literal.
         [editor beginGroup:nil];
-        // The expression and the literal are written as one undo step: as
-        // two, the first Undo put the literal back and left the expression
-        // -- which is what shows -- where it was.
+        // One undo step for the expression and the literal.
         [editor beginGroup:nil];
         switch (b.scope) {
           case RDLFieldScopeItem:
@@ -364,8 +316,7 @@ static void RDLEnsureKeyPathIsWritable(RDLItem *item, NSString *keyPath) {
         NSString *exprPath = RDLExpressionKeyPath(b.keyPath);
         BOOL isExpression = [RDLExpr isExpressionSource:text];
         id expr = isExpression ? [RDLExpr expressionWithSource:text] : nil;
-        // Clearing the field removes the measurement rather than storing zero,
-        // as the plain length kind does.
+        // Clearing the field removes the measurement rather than storing zero.
         id length = isExpression ? nil : [RDLLength lengthFromString:text];
         switch (b.scope) {
           case RDLFieldScopeItem:
@@ -389,8 +340,7 @@ static void RDLEnsureKeyPathIsWritable(RDLItem *item, NSString *keyPath) {
         return YES;
       }
       case RDLFieldKindValue: {
-        // Clearing the box removes the property: a report with no Language is
-        // a different thing from one whose Language is the empty string.
+        // No Language differs from an empty Language.
         value = [RDLValue valueWithSource:[(NSTextField *)b.control stringValue]];
         break;
       }
@@ -400,7 +350,7 @@ static void RDLEnsureKeyPathIsWritable(RDLItem *item, NSString *keyPath) {
       case RDLFieldKindCheck: {
         NSUInteger i = [(NSButton *)b.control state] == NSOnState ? 1 : 0;
         if (i >= [b.values count])
-          return YES; // bound, but nothing sensible to write
+          return YES;
         value = b.values[i];
         if (value == [NSNull null])
           value = nil;
@@ -409,7 +359,7 @@ static void RDLEnsureKeyPathIsWritable(RDLItem *item, NSString *keyPath) {
       case RDLFieldKindPopUpIndex: {
         NSInteger i = [(NSPopUpButton *)b.control indexOfSelectedItem];
         if (i < 0 || i >= (NSInteger)[b.values count])
-          return YES; // bound, but nothing sensible to write
+          return YES;
         value = b.values[(NSUInteger)i];
         if (value == [NSNull null])
           value = nil;

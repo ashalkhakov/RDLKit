@@ -20,12 +20,12 @@ BOOL RDLValueListsEqual(NSArray<RDLValue *> *a, NSArray<RDLValue *> *b) {
 @property (nonatomic, strong) IBOutlet NSTextField *headingLabel;
 @end
 
-// The label column's identifier; a list of values alone has none.
+// A list of values alone has no label column.
 static NSString *const kRDLLabelColumn = @"label";
 
 @implementation RDLValueListEditor {
   NSMutableArray<NSString *> *_rows;
-  // In step with the rows, or nil for a list without labels.
+  // nil for a list without labels.
   NSMutableArray<NSString *> *_labelRows;
   RDLExpressionContext _context;
   RDLReport *_report;
@@ -103,7 +103,7 @@ static NSString *const kRDLLabelColumn = @"label";
     return NO;
   [ed.window center];
   NSInteger code = [NSApp runModalForWindow:ed.window];
-  [ed.window makeFirstResponder:nil];  // commit whatever row was being typed in
+  [ed.window makeFirstResponder:nil];
   [ed.window orderOut:nil];
   if (code != NSModalResponseOK)
     return NO;
@@ -124,7 +124,7 @@ static NSString *const kRDLLabelColumn = @"label";
   [column setDataCell:cell];
   if (_labelRows == nil)
     return;
-  // A label is text to show, not a value to work out, so its column is plain.
+  // Labels are text, not expressions.
   NSTableColumn *labels = [[NSTableColumn alloc] initWithIdentifier:kRDLLabelColumn];
   [[labels headerCell] setStringValue:@"Label"];
   [labels setWidth:140];
@@ -172,7 +172,6 @@ static NSString *RDLTrimmedRow(NSString *row) {
 }
 
 - (void)setText:(NSString *)text atRow:(NSUInteger)row {
-  // What is typed here replaces a row being edited, not the other way round.
   [_table abortEditing];
   if (row < [_rows count])
     _rows[row] = text ?: @"";
@@ -186,7 +185,6 @@ static NSString *RDLTrimmedRow(NSString *row) {
 
 #pragma mark - Actions
 
-// A row being typed into keeps what was typed before the rows change.
 - (void)commitEditing {
   [[_table window] makeFirstResponder:nil];
 }
@@ -199,7 +197,6 @@ static NSString *RDLTrimmedRow(NSString *row) {
   [_rows insertObject:@"" atIndex:at];
   [_labelRows insertObject:@"" atIndex:at];
   [self selectRow:(NSInteger)at];
-  // Straight into the new row: an empty row is there to be typed into.
   if ([_table window] != nil)
     [_table editColumn:0 row:(NSInteger)at withEvent:nil select:YES];
 }
@@ -276,8 +273,7 @@ static NSString *RDLTrimmedRow(NSString *row) {
     forTableColumn:(NSTableColumn *)column
                row:(NSInteger)row {
   (void)tableView;
-  // The row being committed: written straight in, since -setText:atRow:
-  // would end the very edit that is committing.
+  // Written directly: -setText:atRow: would end the edit that is committing.
   NSMutableArray<NSString *> *rows = [[column identifier] isEqualToString:kRDLLabelColumn] ? _labelRows : _rows;
   if (row >= 0 && row < (NSInteger)[rows count])
     rows[(NSUInteger)row] = [value description] ?: @"";

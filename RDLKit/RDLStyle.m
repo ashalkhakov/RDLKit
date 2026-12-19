@@ -3,9 +3,6 @@
 #import "RDLCode.h"
 #import "RDLReportInternal.h"
 
-// Lengths, styles, borders, background images, and the paragraphs and runs
-// of rich text.
-
 @implementation RDLLength
 
 + (instancetype)lengthWithValue:(double)value unit:(RDLLengthUnit)unit {
@@ -57,7 +54,7 @@ static const char *RDLLengthUnitSuffix(RDLLengthUnit unit) {
 }
 
 - (NSString *)stringValue {
-  // %g so a whole number reads as "10pt" rather than "10.000000pt".
+  // %g so a whole number reads as "10pt".
   return [NSString stringWithFormat:@"%g%s", _value, RDLLengthUnitSuffix(_unit)];
 }
 
@@ -139,21 +136,14 @@ static const char *RDLLengthUnitSuffix(RDLLengthUnit unit) {
 
 @implementation RDLStyle
 
-// Created on demand rather than left nil. Every reader already pairs its nil
-// check with -isEmpty -- an empty holder and no holder mean the same thing --
-// and an editor setting style.expressions.color through a key path cannot
-// create the intermediate object itself: the write would go nowhere, silently,
-// which is exactly what it did.
+// Created on demand so key-path writes such as style.expressions.color are not silently lost.
 - (RDLStyleExpressions *)expressions {
   if (_expressions == nil)
     _expressions = [[RDLStyleExpressions alloc] init];
   return _expressions;
 }
 
-// The defaults MS-RDL gives every style property. A report that omits a
-// property must render the way SSRS renders it, which is what this is for --
-// and nothing may write these back into a file, or a document that said
-// nothing acquires an opinion it never had.
+// MS-RDL's defaults, so an omitted property renders as in SSRS; never written back into a file.
 + (instancetype)defaultStyle {
   RDLStyle *s = [[RDLStyle alloc] init];
   s.fontFamily = @"Arial";
@@ -162,28 +152,20 @@ static const char *RDLLengthUnitSuffix(RDLLengthUnit unit) {
   s.fontStyle = RDLFontStyleNormal;
   s.color = @"#000000";
   s.backgroundColor = @"Transparent";
-  // General is not Left: numbers go right and everything else goes left, which
-  // the layout decides once it knows what the text is.
+  // General: numbers go right and everything else left, decided by the layout.
   s.textAlign = RDLTextAlignGeneral;
   s.verticalAlign = RDLVerticalAlignTop;
   s.textDecoration = RDLTextDecorationNone;
-  // MS-RDL 2.293.25-28 give padding no default; the RDL reference gives 0pt
-  // (PaddingLeft Element (RDL), SQL Server 2005), and SSRS reads an absent one
-  // as none. The 2pt in most reports is Report Builder's, written into each
-  // text box it makes.
+  // MS-RDL gives padding no default; the RDL reference and SSRS read none as 0pt. The usual 2pt is Report Builder's.
   s.paddingLeft = [RDLLength points:0];
   s.paddingRight = [RDLLength points:0];
   s.paddingTop = [RDLLength points:0];
   s.paddingBottom = [RDLLength points:0];
-  // No borders, said by saying nothing about them: an unstated border draws
-  // exactly as a None one does. Stating None here gave every item that never
-  // mentioned a border five of them, each carrying a width and a colour, and
-  // a save then wrote all of that into a file that had never said any of it.
+  // No borders stated: an unstated border draws as None, and stating them would be written into files on save.
   return s;
 }
 
-// A border with something to draw: one that is unspecified, or says None, is
-// not drawn and does not hide the default underneath it.
+// Unspecified or None is not drawn and does not hide the default underneath.
 - (RDLBorder *)borderForEdge:(RDLBoxEdge)edge {
   RDLBorder *own = nil;
   switch (edge) {
@@ -202,10 +184,7 @@ static const char *RDLLengthUnitSuffix(RDLLengthUnit unit) {
   case RDLBoxEdgeUnspecified:
     break;
   }
-  // TopBorder and its siblings inherit from Border one property at a time, so
-  // an edge that gives only a width keeps the default's style and colour. An
-  // edge that says None draws nothing: that is a border of style None, not an
-  // edge with nothing to say, and the default does not show through it.
+  // Edges inherit from Border one property at a time; an edge saying None draws nothing.
   RDLBorderStyle style = own.style != RDLBorderStyleUnspecified ? own.style : _border.style;
   if (style == RDLBorderStyleUnspecified || style == RDLBorderStyleNone)
     return nil;

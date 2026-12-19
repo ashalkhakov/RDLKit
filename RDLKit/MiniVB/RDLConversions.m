@@ -1,13 +1,7 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// VB's conversions -- CInt, CDate and the rest, as a function or as an As
-// type converts -- and the arithmetic the math functions share: rounding as
-// .NET rounds, whole parts, signs.
+// VB's conversions and the arithmetic the math functions share: rounding as .NET rounds, whole parts, signs.
 #import "RDLRuntimeLibrary.h"
 
-// The conversion a function asks for, by its lower-case name -- CInt and the
-// other Visual Basic functions, or Convert.ToInt32 and the rest -- and the
-// rules it follows.
 RDLConversionTarget RDLConversionTargetNamed(NSString *name, RDLConversionStyle *style) {
   static NSDictionary<NSString *, NSNumber *> *visualBasic = nil, *dotNet = nil;
   static dispatch_once_t once;
@@ -38,7 +32,6 @@ RDLConversionTarget RDLConversionTargetNamed(NSString *name, RDLConversionStyle 
   return found ? (RDLConversionTarget)[found integerValue] : RDLConversionTargetUnspecified;
 }
 
-// A conversion target's name in a message.
 static NSString *RDLConversionTargetName(RDLConversionTarget target) {
   switch (target) {
   case RDLConversionTargetByte:
@@ -66,8 +59,7 @@ static NSString *RDLConversionTargetName(RDLConversionTarget target) {
   }
 }
 
-// The whole types with no negative values, into which VB takes True as the
-// largest value rather than -1.
+// VB takes True as the largest value of these rather than -1.
 static BOOL RDLIsUnsignedTarget(RDLConversionTarget target) {
   return target == RDLConversionTargetByte || target == RDLConversionTargetUShort ||
          target == RDLConversionTargetUInteger || target == RDLConversionTargetULong;
@@ -83,9 +75,7 @@ static RDLExprError *RDLInvalidConversion(id v, NSString *typeName) {
       errorWithMessage:[NSString stringWithFormat:@"Conversion from '%@' to type '%@' is not valid.", RDLStr(v), typeName]];
 }
 
-// A conversion's operand as a number, read by the style's rules, or the error
-// VB or .NET throws for a value that is not one: a date, or text that writes
-// no number.
+// Or the error VB or .NET throws for a date or text that writes no number.
 static id RDLConversionOperand(id v, RDLConversionTarget target, RDLConversionStyle style, NSString *typeName) {
   if (RDLIsError(v))
     return v;
@@ -127,7 +117,7 @@ static id RDLConversionOperand(id v, RDLConversionTarget target, RDLConversionSt
   return RDLDouble(RDLNum(text));
 }
 
-// CBool, and Convert.ToBoolean, which reads only "True" and "False" from text.
+// Convert.ToBoolean reads only "True" and "False" from text.
 id RDLConvertToBoolean(id value, RDLConversionStyle style) {
   if (style == RDLConversionStyleDotNet && [value isKindOfClass:[NSString class]] && !RDLIsNothing(value)) {
     NSString *text = [(NSString *)value stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
@@ -145,8 +135,7 @@ BOOL RDLTextMatchesLikePattern(NSString *text, NSString *pattern, BOOL ignoringC
   return RDLLike(text, pattern, ignoringCase, NULL);
 }
 
-// Into a whole-number type rounded to even, or a Single, a Double or a
-// Decimal, as RDLNumber converts; the error VB throws where it does not fit.
+// Whole types round to even; the error VB throws where it does not fit.
 id RDLConvert(id value, RDLConversionTarget target, RDLConversionStyle style) {
   id n = RDLConversionOperand(value, target, style, RDLConversionTargetName(target));
   if (RDLIsError(n))
@@ -161,14 +150,7 @@ id RDLValueConvertedTo(id value, RDLConversionTarget target) {
 
 static NSDate *RDLReadDateFromText(NSString *text);
 
-// Text as a date: the forms RDLAsDate reads, a date literal's, and the long
-// forms en-US writes ("January 5, 2020", "Sunday, January 5, 2020"); nil
-// when it is none of them.
-//
-// Each text is read once per thread and default time zone, and the date kept:
-// a date column's text was read again for every cell, sort key and filter that
-// asked, and reading tries several of ICU's patterns in turn. Up to
-// kRDLKeptPerThread texts are kept, the least used let go past that.
+// nil when not a date. Cached per thread and time zone (up to kRDLKeptPerThread): reading tries several ICU patterns in turn.
 NSDate *RDLDateFromText(NSString *text) {
   if (text == nil)
     return nil;
@@ -191,15 +173,12 @@ NSDate *RDLDateFromText(NSString *text) {
 }
 
 static NSDate *RDLReadDateFromText(NSString *text) {
-  // RDLDateLiteral first: it reads M/d/yyyy with a time, which RDLAsDate's
-  // date-only patterns would swallow on GNUstep (dropping the time), and it
-  // returns nil for the forms only RDLAsDate knows, so nothing is lost.
+  // RDLDateLiteral first: on GNUstep RDLAsDate's date-only patterns would swallow M/d/yyyy with a time and drop the time.
   NSDate *d = RDLDateLiteral(text) ?: RDLAsDate(text, nil);
   if (d)
     return d;
   NSString *trimmed = [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-  // Formats that carry a time first: GNUstep's NSDateFormatter would let a
-  // date-only pattern swallow a string that also has a time and drop it.
+  // Formats with a time first: GNUstep's NSDateFormatter lets a date-only pattern swallow a string with a time.
   for (NSString *format in @[
          @"MMMM d, yyyy h:mm a", @"yyyy-MM-dd'T'HH:mm:ssZZZZZ", @"yyyy-MM-dd'T'HH:mm:ss.SSS",
          @"yyyy-MM-dd'T'HH:mm:ss.SSSZZZZZ", @"MMMM d, yyyy", @"d MMMM yyyy", @"EEEE, MMMM d, yyyy"
@@ -210,9 +189,7 @@ static NSDate *RDLReadDateFromText(NSString *text) {
   return nil;
 }
 
-// CDate and Convert.ToDateTime: a date as it is; Nothing as VB's first day,
-// 1 January 0001 at midnight; text that writes a date; a number as this kit's
-// milliseconds since 1970. Anything else is the error VB throws.
+// Nothing is 1 January 0001; a number is this kit's milliseconds since 1970; anything else is VB's error.
 id RDLConvertToDate(id v) {
   if (RDLIsError(v) || [v isKindOfClass:[NSDate class]])
     return v;
@@ -229,15 +206,13 @@ id RDLConvertToDate(id v) {
   return d ?: RDLInvalidConversion(v, @"Date");
 }
 
-// Int and Fix: the whole part of a number in the number's own type, Int going
-// down and Fix toward zero; text reads as a Double.
+// In the number's own type; Int goes down, Fix toward zero; text reads as a Double.
 id RDLWholePart(id v, BOOL towardZero) {
   id n = RDLNumericOperand(v);
   return RDLIsError(n) ? n : [(RDLNumber *)n wholePartTowardZero:towardZero];
 }
 
-// Abs, keeping the type; the smallest whole number of a type has no absolute
-// value in it.
+// The smallest whole number of a type has no absolute value in it.
 id RDLAbsolute(id v) {
   id n = RDLNumericOperand(v);
   if (RDLIsError(n))
@@ -246,14 +221,12 @@ id RDLAbsolute(id v) {
   return [(RDLNumber *)n absoluteValueWithFailure:&failure] ?: RDLNumberError(failure);
 }
 
-// An argument of a maths function that takes a Double, or the error VB throws
-// for one that is not a number.
 id RDLDoubleOperand(id v) {
   id n = RDLNumericOperand(v);
   return RDLIsError(n) ? n : RDLDouble([(RDLNumber *)n doubleValue]);
 }
 
-// Math.Log(a, newBase), with .NET's answers where the logarithm has none.
+// With .NET's answers where the logarithm has none.
 double RDLLogarithm(double a, double base) {
   if (isnan(a))
     return a;
@@ -277,10 +250,7 @@ double RDLLogarithm(double a, double base) {
 
 @end
 
-// Math.Round, which VB's Round is: a whole number or a Decimal rounds as a
-// Decimal and anything else as a Double, as .NET's overloads have it; halves
-// go to even unless MidpointRounding.AwayFromZero says otherwise; digits .NET
-// refuses are #Error.
+// As .NET's overloads: whole numbers and Decimals round as Decimal, others as Double; halves to even unless AwayFromZero; refused digits are #Error.
 id RDLRound(id value, id second, id third) {
   id n = RDLNumericOperand(value);
   if (RDLIsError(n))
@@ -304,14 +274,13 @@ id RDLRound(id value, id second, id third) {
   return [(RDLNumber *)n numberRoundedToDigits:digits midpoint:mode failure:&failure] ?: RDLNumberError(failure);
 }
 
-// Math.Floor, Ceiling and Truncate: a whole number or a Decimal gives a
-// Decimal and anything else a Double, as .NET's overloads have it.
+// A whole number or a Decimal gives a Decimal, anything else a Double, as .NET's overloads have it.
 id RDLMathWhole(id value, RDLWholeRounding rounding) {
   id n = RDLNumericOperand(value);
   return RDLIsError(n) ? n : [(RDLNumber *)n numberByRounding:rounding];
 }
 
-// Math.Sign: an Integer, for a number of any type; .NET refuses NaN.
+// .NET refuses NaN.
 id RDLSign(id value) {
   id n = RDLNumericOperand(value);
   if (RDLIsError(n))
@@ -320,8 +289,7 @@ id RDLSign(id value) {
   return [(RDLNumber *)n signWithFailure:&failure] ?: RDLNumberError(failure);
 }
 
-// Math.Max and Math.Min: in the wider of the two types, as .NET's overloads
-// have it -- exactly, for whole numbers and Decimals -- and NaN if either is.
+// In the wider of the two types, exactly for whole numbers and Decimals, as .NET's overloads have it; NaN if either is.
 id RDLExtreme(id left, id right, BOOL largest) {
   id a = RDLNumericOperand(left), b = RDLNumericOperand(right);
   if (RDLIsError(a))
@@ -331,8 +299,6 @@ id RDLExtreme(id left, id right, BOOL largest) {
   return [RDLNumber extremeOf:a and:b largest:largest];
 }
 
-// A maths function of two Doubles, or the error VB throws for an argument that
-// is not a number.
 id RDLOfTwoDoubles(id left, id right, double (*function)(double, double)) {
   id x = RDLDoubleOperand(left), y = RDLDoubleOperand(right);
   if (RDLIsError(x))
@@ -342,8 +308,7 @@ id RDLOfTwoDoubles(id left, id right, double (*function)(double, double)) {
   return RDLDouble(function([(RDLNumber *)x doubleValue], [(RDLNumber *)y doubleValue]));
 }
 
-// The conversion reading a field of a declared type makes of its values, and
-// the type they are carried in; none for a field not declared a number.
+// None for a field not declared a number.
 RDLConversionTarget RDLConversionTargetOfFieldType(RDLFieldDataType type, RDLNumericType *carried) {
   switch (type) {
   case RDLFieldDataTypeShort:

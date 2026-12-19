@@ -1,13 +1,9 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// The stack machine. It knows the instructions and nothing of what they mean:
-// every operator, reference, form and function is a function of the runtime
-// library, and this is the loop that finds which one and hands it its values.
+// The stack machine: every operator and function is the runtime library's; this only dispatches.
 #import "RDLBytecode.h"
 #import "RDLReport.h"
 
-// Most expressions need a handful of slots; only a call with many arguments
-// needs more, and gets them from the heap.
+// Larger calls take their stack from the heap.
 enum { kRDLSmallStack = 16 };
 
 @interface RDLUnsetSlotMarker : NSObject
@@ -61,8 +57,7 @@ id RDLUnsetSlot(void) {
 
 @end
 
-// The top `argc` values, first argument first, Nothing as NSNull -- the shape
-// the library takes arguments in -- and taken off the stack.
+// First argument first, Nothing as NSNull, as the library takes them.
 static NSArray *RDLTakeArguments(__strong id *stack, NSUInteger *sp, NSUInteger argc) {
   NSUInteger base = *sp - argc;
   NSMutableArray *vals = [NSMutableArray arrayWithCapacity:argc];
@@ -83,7 +78,6 @@ static id RDLFirstError(NSArray *vals) {
 
 #pragma mark - Names in the report's code
 
-// A local that has been set.
 static BOOL RDLLocalIsSet(RDLNameReference *ref, RDLCodeFrame *frame, id *value) {
   if (ref->_slot < 0 || frame == nil || (NSUInteger)ref->_slot >= frame->_slotCount)
     return NO;
@@ -94,15 +88,13 @@ static BOOL RDLLocalIsSet(RDLNameReference *ref, RDLCodeFrame *frame, id *value)
   return YES;
 }
 
-// The local, or failing that the module's variable: what a name holds.
 static BOOL RDLVariableValue(RDLNameReference *ref, RDLCodeFrame *frame, RDLEvalScope *scope, id *value) {
   if (RDLLocalIsSet(ref, frame, value))
     return YES;
   return ref->_moduleIndex >= 0 && [ref.module loadVariableAt:ref->_moduleIndex value:value scope:scope];
 }
 
-// A bare name: a variable, else one of the module's functions called without
-// brackets, else the name itself.
+// A variable, else a module function called without brackets, else the name itself.
 static id RDLLoadNamed(RDLNameReference *ref, RDLCodeFrame *frame, RDLEvalScope *scope) {
   id value = nil;
   if (RDLVariableValue(ref, frame, scope, &value))
@@ -112,8 +104,7 @@ static id RDLLoadNamed(RDLNameReference *ref, RDLCodeFrame *frame, RDLEvalScope 
   return ref.name;
 }
 
-// Into the local, unless it has not been set and the module has a variable of
-// that name -- converted to the type of whichever it goes into.
+// Into the local unless it is unset and the module has a variable of that name.
 static id RDLStoreNamed(RDLNameReference *ref, id value, RDLCodeFrame *frame, RDLEvalScope *scope) {
   id ignored = nil;
   BOOL localSet = RDLLocalIsSet(ref, frame, &ignored);
@@ -133,8 +124,6 @@ static id RDLDeclare(RDLCodeFrame *frame, NSInteger slot, RDLCodeType type, id v
   return converted;
 }
 
-// What For Each goes through: a list's items, a text's characters, or the one
-// value it was given.
 static NSArray *RDLItemsOf(id collection) {
   if ([collection isKindOfClass:[NSArray class]])
     return collection;
@@ -250,7 +239,6 @@ id RDLRunChunk(RDLChunk *chunk, RDLEvalScope *scope) {
       RDLFunctionHandler handler = handlers[w[pc++]];
       NSString *name = k[w[pc++]];
       NSArray *vals = RDLTakeArguments(s, &sp, (NSUInteger)w[pc++]);
-      // Whatever it answers is the call's value, nil included.
       id error = RDLFirstError(vals);
       s[sp++] = error ?: handler(name, vals, scope);
       break;
@@ -316,8 +304,7 @@ id RDLRunChunk(RDLChunk *chunk, RDLEvalScope *scope) {
       s[sp] = nil;
       break;
     case RDLOpcodeReturnIfError:
-      // Where VB would throw, the function stops there and its result is the
-      // error: the expression that called it sees what the exception gave.
+      // Where VB would throw, the result is the error.
       if (RDLIsError(s[sp - 1])) {
         frame.returnValue = s[sp - 1];
         frame.returned = YES;
@@ -415,13 +402,11 @@ id RDLRunChunk(RDLChunk *chunk, RDLEvalScope *scope) {
     }
     case RDLOpcodeUnspecified:
     default:
-      // A chunk this compiler did not write. Nothing sensible can follow.
       result = @"";
       goto done;
     }
   }
 done:
-  // Whatever an early return left on the stack goes with it.
   while (sp > 0)
     s[--sp] = nil;
   if (heap != NULL) {

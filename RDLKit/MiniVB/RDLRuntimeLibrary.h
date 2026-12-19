@@ -1,9 +1,5 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// What the files of the runtime library share: the vocabularies its functions
-// are called with, the few classes a value is carried in, and the functions one
-// part of the library asks another for. Internal to the kit; the machine sees
-// the library through RDLBytecode.h.
+// What the files of the runtime library share; the machine sees it through RDLBytecode.h.
 #import <Foundation/Foundation.h>
 #import <math.h>
 #import "RDLExpressionInternal.h"
@@ -16,25 +12,20 @@
 #import "RDLLayoutEngine.h"
 #import "RDLParameterValues.h"
 
-/* RDLKit's own: exported where it is built for Windows (its GNUmakefile),
-   imported everywhere else, as FOUNDATION_EXPORT. */
+// Exported where built for Windows, imported elsewhere.
 #ifndef RDLKIT_EXPORT
 #define RDLKIT_EXPORT FOUNDATION_EXPORT
 #endif
 
 #pragma mark - Vocabularies
 
-// Whose rules a conversion follows. Visual Basic's conversion functions take
-// True as -1 (the largest value, into an unsigned type) and read any number
-// from text; .NET's Convert takes True as 1 and, into a whole-number type,
-// reads only a whole number from text.
+// VB's conversion functions take True as -1 and read any number from text; .NET's Convert takes True as 1 and reads only whole numbers into whole types.
 typedef NS_ENUM(NSInteger, RDLConversionStyle) {
   RDLConversionStyleUnspecified = 0,
   RDLConversionStyleVisualBasic,
   RDLConversionStyleDotNet,
 };
 
-// DateFormat, as FormatDateTime takes it.
 typedef NS_ENUM(NSInteger, RDLDateFormatName) {
   RDLDateFormatNameGeneralDate = 0,
   RDLDateFormatNameLongDate = 1,
@@ -43,16 +34,14 @@ typedef NS_ENUM(NSInteger, RDLDateFormatName) {
   RDLDateFormatNameShortTime = 4,
 };
 
-// VB's CompareMethod: Binary, ordinal and case-sensitive, which Option Compare
-// Binary makes the default for everything; Text, which ignores case.
+// Binary is ordinal and case-sensitive (the Option Compare Binary default); Text ignores case.
 typedef NS_ENUM(NSInteger, RDLCompareMethod) {
   RDLCompareMethodUnspecified = 0,
   RDLCompareMethodBinary,
   RDLCompareMethodText,
 };
 
-// VB's VbStrConv, by its values: the conversions StrConv makes. The rest of VB's,
-// for East Asian scripts, are not made here.
+// VB's VbStrConv values; the East Asian conversions are not made.
 typedef NS_ENUM(NSInteger, RDLStrConvName) {
   RDLStrConvNone = 0,
   RDLStrConvUppercase = 1,
@@ -60,7 +49,6 @@ typedef NS_ENUM(NSInteger, RDLStrConvName) {
   RDLStrConvProperCase = 3,
 };
 
-// VB's DateInterval, by its values, and the letters its date functions take.
 typedef NS_ENUM(NSInteger, RDLDateIntervalName) {
   RDLDateIntervalNameYear = 0,
   RDLDateIntervalNameQuarter = 1,
@@ -74,7 +62,6 @@ typedef NS_ENUM(NSInteger, RDLDateIntervalName) {
   RDLDateIntervalNameSecond = 9,
 };
 
-// VB's FirstDayOfWeek, by its values: the culture's own, or Sunday to Saturday.
 typedef NS_ENUM(NSInteger, RDLFirstDayOfWeekName) {
   RDLFirstDayOfWeekNameSystem = 0,
   RDLFirstDayOfWeekNameSunday = 1,
@@ -86,8 +73,6 @@ typedef NS_ENUM(NSInteger, RDLFirstDayOfWeekName) {
   RDLFirstDayOfWeekNameSaturday = 7,
 };
 
-// VB's FirstWeekOfYear, by its values: the culture's own rule, the week holding
-// 1 January, the first week with four days in the year, or the first whole one.
 typedef NS_ENUM(NSInteger, RDLFirstWeekOfYearName) {
   RDLFirstWeekOfYearNameSystem = 0,
   RDLFirstWeekOfYearNameJan1 = 1,
@@ -98,36 +83,29 @@ typedef NS_ENUM(NSInteger, RDLFirstWeekOfYearName) {
 static const NSInteger kRDLSecondsPerMinute = 60;
 static const NSInteger kRDLMinutesPerHour = 60;
 static const NSInteger kRDLCentury = 100;
-// What VB's constants for a TriState -- True, False, UseDefault -- are worth.
 static const int kRDLTriStateTrueValue = -1;
 static const int kRDLTriStateFalseValue = 0;
 static const int kRDLTriStateUseDefaultValue = -2;
-// What VB's constants for it are worth.
 static const int kRDLBinaryCompareValue = 0;
 static const int kRDLTextCompareValue = 1;
-// The last year two digits stand for, as .NET's calendar reads them: 0 to 29 are
-// 2000 to 2029, and 30 to 99 are 1930 to 1999.
+// As .NET's calendar reads two digits: 0 to 29 are 2000 to 2029, 30 to 99 are 1930 to 1999.
 static const NSInteger kRDLTwoDigitYearMax = 2029;
 
 #pragma mark - Values
 
-// A MidpointRounding value: an object of its own rather than the number the
-// enumeration is underneath, so Round(2.5, 1) is still a count of digits.
+// An object rather than its number, so Round(2.5, 1) is still a count of digits.
 @interface RDLMidpointRoundingValue : NSObject
 + (instancetype)valueWithMode:(RDLMidpointRounding)mode;
 @property (nonatomic, readonly) RDLMidpointRounding mode;
 @end
 
-// Globals!RenderFormat: the renderer's name as SSRS gives it, and whether it is
-// interactive -- a PDF is not; an HTML page and the preview, which SSRS's
-// viewer renders as RPL, are.
+// As SSRS names it; a PDF is not interactive, an HTML page and the preview (SSRS renders it as RPL) are.
 @interface RDLRenderFormatValue : NSObject
 @property (nonatomic, copy) NSString *name;
 @property (nonatomic) BOOL interactive;
 @end
 
-// What a culture writes dates with, as .NET's DateTimeFormatInfo would say: the
-// platform's patterns for the culture, in .NET's letters, and its names.
+// The platform's patterns for the culture, in .NET's letters.
 @interface RDLDateCulture : NSObject <NSCopying>
 + (instancetype)cultureForLocale:(NSLocale *)locale;
 + (instancetype)invariantCulture;
@@ -135,8 +113,7 @@ static const NSInteger kRDLTwoDigitYearMax = 2029;
 @property (nonatomic, copy) NSString *shortDate, *longDate, *shortTime, *longTime, *monthDay, *yearMonth;
 @property (nonatomic, copy) NSString *dateSeparator, *timeSeparator, *am, *pm;
 @property (nonatomic, copy) NSArray<NSString *> *months, *standaloneMonths, *shortMonths, *days, *shortDays, *eras;
-// The calendar dates are counted in, nil for this machine's, and what is added to
-// its year.
+// nil for this machine's.
 @property (nonatomic, strong) NSCalendar *calendar;
 @property (nonatomic, assign) NSInteger yearOffset;
 @end

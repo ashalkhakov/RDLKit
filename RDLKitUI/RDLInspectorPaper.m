@@ -30,7 +30,6 @@
 #import "RDLTextAttributes.h"
 #import "RDLInspectorViewParts.h"
 
-// The delegate methods the class says it answers are answered here.
 #pragma clang diagnostic ignored "-Wobjc-protocol-method-implementation"
 
 @implementation RDLInspectorView (RDLPaper)
@@ -57,8 +56,7 @@
   return RDLInchesFromUnits([[field stringValue] doubleValue], self.context.report.unit);
 }
 
-// The paper's controls, each through the editor, which keeps the body's width
-// in step with the page. A size keeps the page the way up it is.
+// Through the editor, which keeps the body's width in step with the page.
 - (BOOL)applyPaperControl:(id)sender {
   RDLEditor *editor = self.context.editor;
   RDLPage *page = self.context.report.page;
@@ -94,13 +92,12 @@
   } else {
     return NO;
   }
-  // A value the editor refused, or put right, shows as it is.
+  // A value the editor refused or corrected shows as it is.
   [self fillPaper:page];
   return YES;
 }
 
-// What each expression-capable field has to produce. Set once: it is a
-// property of the attribute, not of what is selected.
+// Set once: it belongs to the attribute, not the selection.
 - (void)applyExpressionContexts {
   self.valueField.expressionContext = RDLExpressionContextText;
   self.fontField.expressionContext = RDLExpressionContextText;
@@ -121,9 +118,6 @@
   self.subreportNoRowsField.expressionContext = RDLExpressionContextText;
 }
 
-// Which field each f(x) button belongs to. One action for all of them: the
-// button says which attribute is being edited, and the field is where the
-// answer goes back.
 - (RDLExpressionField *)expressionFieldForButton:(id)sender {
   if (sender == self.valueExprButton) return self.valueField;
   if (sender == self.fontExprButton) return self.fontField;
@@ -151,9 +145,6 @@
   return nil;
 }
 
-// The borders of the selected item: the default and the four edges, in a panel
-// of their own because there are fifteen values behind them and the section
-// has room for a button.
 - (void)editBorders:(id)sender {
   (void)sender;
   RDLItem *item = [self.context selectedItem];
@@ -163,15 +154,10 @@
     [self reload];
 }
 
-// The cell section's Borders… button, shown only where the cell's contents
-// have no section of their own that offers it, and the section sized to match
-// so a hidden button leaves no gap.
+// Shown only where the contents' own section doesn't offer it; the box resized so no gap is left.
 - (void)showCellBorders:(BOOL)shown {
   [self.cellBordersButton setHidden:!shown];
-  // The box grows and shrinks over the button, which is the topmost thing in
-  // it; everything else stays where the XIB put it. Left to autoresizing, a
-  // shrink moved the width field out of the box, and the next height worked
-  // out from the moved frames came out short.
+  // Autoresizing moved the width field out of the box on shrink, so the next height came out short.
   [self.cellBox setAutoresizesSubviews:NO];
   NSRect button = [self.cellBordersButton frame];
   CGFloat gap = NSMinY(button) - NSMaxY([self.cellWidthField frame]);
@@ -180,8 +166,7 @@
   [self.cellBox setFrame:box];
 }
 
-// The dataset an item's expressions read: its own, for a data region, or that
-// of the table it sits in. nil leaves it to the report's only dataset.
+// nil leaves it to the report's only dataset.
 - (NSString *)dataSetNameReadBy:(RDLItem *)item {
   if ([item isKindOfClass:[RDLDataRegion class]])
     return [(RDLDataRegion *)item dataSetName];
@@ -197,20 +182,15 @@
                                                 report:self.context.report
                                            dataSetName:[self dataSetNameReadBy:[self.context selectedItem]]];
   if (edited == nil)
-    return;  // cancelled: the field keeps what it had
+    return;
   [field setStringValue:edited];
-  // Through the same path as typing, so it is one edit and it undoes.
+  // Through the same path as typing, so it is one undoable edit.
   [self changed:field];
 }
 
 #pragma mark - Font and rich text panels
 
-// The font panel is the standard way to choose a family, a size and a weight,
-// and it is one panel rather than three controls that have to agree. The
-// inspector keeps its own font and size fields: a report often specifies a
-// face by name that is not installed here, and typing it has to stay possible.
-// The font panel's action arrives through the responder chain, so this view
-// has to be able to hold first responder.
+// The font panel's action arrives through the responder chain, so this view must take first responder.
 - (BOOL)acceptsFirstResponder {
   return YES;
 }
@@ -227,18 +207,12 @@
   if (font)
     [manager setSelectedFont:font isMultiple:NO];
   [manager setAction:@selector(changeFont:)];
-  // Not -setTarget:. That is a macOS convenience; the documented behaviour, and
-  // GNUstep's, is that the font manager sends its action to nil -- down the
-  // responder chain. So the inspector has to be IN that chain rather than name
-  // itself as a target, which also ends any field edit in progress, committing
-  // it before the font changes underneath it.
+  // Not -setTarget: (a macOS convenience): GNUstep's font manager sends to nil, down the responder chain.
   [[self window] makeFirstResponder:self];
   [[manager fontPanel:YES] orderFront:sender];
 }
 
-// Family, size, weight and slant arrive together and are written together, as
-// one undo step: undoing a font choice one property at a time would leave the
-// style in a state the user never chose.
+// One undo step for the whole font.
 - (void)changeFont:(id)sender {
   RDLItem *item = [self.context selectedItem];
   if (item == nil)
@@ -269,8 +243,6 @@
   [self reload];
 }
 
-// The value field holds one line; a textbox that carries paragraphs and runs
-// needs the rich-text editor, which is a panel rather than a field.
 - (void)editRichText:(id)sender {
   RDL_UNUSED(sender);
   RDLItem *item = [self.context selectedItem];

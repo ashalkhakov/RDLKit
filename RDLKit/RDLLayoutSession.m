@@ -11,8 +11,7 @@
 #import "RDLDataProvider.h"
 #import "RDLLayoutInternal.h"
 
-// A body is never laid out shorter than this, in inches, however little room
-// the page's margins, header and footer leave it.
+// In inches, however little room margins, header and footer leave.
 static const CGFloat kRDLLeastBodyHeight = 0.5;
 
 @implementation RDLLayoutSession {
@@ -35,7 +34,6 @@ static const CGFloat kRDLLeastBodyHeight = 0.5;
   _report = report;
   _params = params ?: @{};
   _environment = environment ?: [[RDLRenderEnvironment alloc] init];
-  // The parameters are worked out once, before anything reads them.
   _parameters = [[RDLParameterValues alloc] initWithReport:report supplied:params environment:_environment];
   _bodyTop = report.page.topMargin + report.pageHeader.height;
   _bodyBottom = report.page.pageHeight - report.page.bottomMargin - report.pageFooter.height;
@@ -45,9 +43,7 @@ static const CGFloat kRDLLeastBodyHeight = 0.5;
   return self;
 }
 
-// What every scope of this render starts with: the report, its parameters as
-// given and as worked out, who asked and in what language, and the report's
-// first dataset as the one read unless something names another.
+// The report's first dataset is the one read unless something names another.
 - (RDLEvalScope *)renderScope {
   RDLEvalScope *scope = [[RDLEvalScope alloc] init];
   scope.report = _report;
@@ -64,16 +60,7 @@ static const CGFloat kRDLLeastBodyHeight = 0.5;
   return scope;
 }
 
-// Each body tablix's rows, laid out once where the plan puts it, for the
-// column chunks, the page marks and every page it is placed on. Placing
-// expanded it again on each page -- every row evaluated and measured once
-// a page, so a long table took time in its rows times its pages. Its rows,
-// their heights and their breaks are what the pages were cut from already,
-// and what a page changes its cells are evaluated with when they are placed.
-// But a tablix whose rows read a page's own globals while they were laid
-// out -- a Hidden, a filter, a sort or a grown cell on Globals!PageNumber --
-// came out as the measuring pass's page 0, not as the page it is placed on:
-// that one is laid out again on each page, as it always was.
+// Laid out once, not once per page; except a tablix whose rows read a page's globals (Globals!PageNumber in Hidden, filters, sorts, grown cells), which is laid out again on each page.
 - (NSArray *)expansionOfTablix:(RDLTablix *)tablix {
   NSArray *insts = [_expansions objectForKey:tablix];
   if (insts == nil) {
@@ -89,8 +76,7 @@ static const CGFloat kRDLLeastBodyHeight = 0.5;
   return insts;
 }
 
-// The rows to place `tablix` with on a page: laid out once, unless they depend
-// on the page; nil has placeTablix lay them out with the page's scope.
+// nil has placeTablix lay them out with the page's scope.
 - (NSArray *)placedExpansionOfTablix:(RDLTablix *)tablix inScope:(RDLEvalScope *)pageScope {
   if (RDLIsHiddenExpr(tablix.hidden, pageScope))
     return nil;
@@ -98,9 +84,7 @@ static const CGFloat kRDLLeastBodyHeight = 0.5;
   return [_readsPageGlobals containsObject:tablix] ? nil : insts;
 }
 
-// Style/BackgroundImage for one instance, resolved the way an Image item is:
-// an embedded image's bytes, or an external image's path or URL, with an `=`
-// value evaluated first. A Database image has no bytes to give here.
+// Resolved as an Image item is; a Database image has no bytes to give here.
 static void RDLResolveBackgroundImage(RDLLaidOutItem *li, RDLBackgroundImage *image,
                                       RDLEvalScope *scope) {
   if (image.value == nil)
@@ -116,11 +100,7 @@ static void RDLResolveBackgroundImage(RDLLaidOutItem *li, RDLBackgroundImage *im
   li.backgroundPosition = image.position;
 }
 
-// HideDuplicates: a text box showing what the one above it in the same scope
-// showed is left blank -- the idiom for writing a group's value once, at the
-// top of its rows. The scope is named: a group, or the dataset. A new instance
-// of that scope shows the value again, and so does a new page, since the
-// memo is started afresh each time a tablix is placed on one.
+// Blank when the text box above in the same named scope showed the same; a new scope instance or a new page shows it again.
 static void RDLHideDuplicate(RDLTextbox *item, RDLLaidOutTextbox *laid, RDLEvalScope *scope) {
   NSString *key = [item.name length] ? item.name : [NSString stringWithFormat:@"%p", item];
   id instance = scope.groupRowsByName[item.hideDuplicates] ?: [NSNull null];
@@ -143,8 +123,7 @@ static void RDLHideDuplicate(RDLTextbox *item, RDLLaidOutTextbox *laid, RDLEvalS
   if (RDLIsHiddenExpr(item.hidden, scope))
     return;
   if ([item isKindOfClass:[RDLTablix class]]) {
-    // A tablix inside a rectangle or a cell: placed on the band being filled,
-    // measured from its top, as a subreport's own tablix is.
+    // Measured from the top of the band being filled, as a subreport's own tablix is.
     [self placeTablix:item
               originX:ox
             tablixTop:(oy + item.top - clipTop)
@@ -170,16 +149,14 @@ static void RDLHideDuplicate(RDLTextbox *item, RDLLaidOutTextbox *laid, RDLEvalS
     w = box.width;
     h = box.height;
   } else if ([item isKindOfClass:[RDLSubreport class]])
-    // Culled by what it shows, not by its design box: a subreport that runs
-    // on past the page it starts on is still there on the next one.
+    // Culled by what it shows, not its design box: a subreport running past its first page is still on the next.
     h = MAX(h, RDLSubreportContentHeight((RDLSubreport *)item, scope, clipBottom - clipTop));
   else if ([item isKindOfClass:[RDLRectangle class]])
     h = RDLRectangleContentHeight((RDLRectangle *)item, y - clipTop, scope, clipBottom - clipTop,
                                   &offsets);
   if (y + h < clipTop || y > clipBottom)
     return;
-  // The laid-out class mirrors the item's; Tablix never reaches here because it
-  // has already been expanded into the elements below.
+  // Tablix never reaches here: it has already been expanded.
   RDLLaidOutItem *li = nil;
   if ([item isKindOfClass:[RDLTextbox class]])
     li = [[RDLLaidOutTextbox alloc] init];
@@ -199,10 +176,7 @@ static void RDLHideDuplicate(RDLTextbox *item, RDLLaidOutTextbox *laid, RDLEvalS
   li.zIndex = item.zIndex;
   li.style = RDLResolveStyle(item.style, scope);
   RDLResolveBackgroundImage(li, li.style.backgroundImage, scope);
-  // An item's own Language is in force for it and for everything it contains,
-  // which is what makes a Language on a rectangle or a tablix cell mean
-  // anything. The rest of this call works in a scope of its own, so there is
-  // nothing to put back on the way out -- and there were four ways out.
+  // An item's own Language applies to it and everything it contains; this call works in a scope of its own.
   if ([li.style.language length])
     scope = [scope scopeBy:^(RDLEvalScope *inner) { inner.language = li.style.language; }];
   if (item.hyperlink != nil) {
@@ -213,15 +187,12 @@ static void RDLHideDuplicate(RDLTextbox *item, RDLLaidOutTextbox *laid, RDLEvalS
   if ([item isKindOfClass:[RDLTextbox class]]) {
     RDLTextbox *tb0 = (RDLTextbox *)item;
     RDLLaidOutTextbox *lt = (RDLLaidOutTextbox *)li;
-    // A box of paragraphs is worth what they say, joined; a plain one its value.
     NSString *joined = nil;
     NSArray<RDLLaidOutParagraph *> *spans =
         [tb0.paragraphs count] ? RDLEvaluatedParagraphs(tb0, li.style ?: item.style, scope, &joined) : nil;
     id value = spans ? joined : [tb0.value evaluateInScope:scope];
     lt.text = [RDLExpression formatValue:value formatting:RDLFormattingOf(li.style ?: item.style, scope.language)];
-    // TextAlign General -- the spec's default -- is settled here, where the
-    // evaluated value still has a type. Everything downstream sees Left or
-    // Right and needs to know nothing about it.
+    // TextAlign General is settled here, while the evaluated value still has a type.
     li.style = RDLStyleResolvingGeneralAlign(li.style, value);
     if ([item.name length])
       scope.reportItemValues[item.name] = value ?: [NSNull null];
@@ -234,8 +205,7 @@ static void RDLHideDuplicate(RDLTextbox *item, RDLLaidOutTextbox *laid, RDLEvalS
   } else if ([item isKindOfClass:[RDLImage class]]) {
     RDLImage *img0 = (RDLImage *)item;
     RDLLaidOutImage *lm = (RDLLaidOutImage *)li;
-    // MS-RDL's default is AutoSize: an image that says nothing is drawn at
-    // its own size, and its box is that size.
+    // MS-RDL's default is AutoSize: drawn at its own size.
     lm.sizing =
         img0.sizing != RDLImageSizingUnspecified ? img0.sizing : RDLImageSizingAutoSize;
     NSString *type = nil, *named = nil;
@@ -248,8 +218,7 @@ static void RDLHideDuplicate(RDLTextbox *item, RDLLaidOutTextbox *laid, RDLEvalS
   } else if ([item isKindOfClass:[RDLChart class]]) {
     RDLLayOutChart((RDLChart *)item, (RDLLaidOutChart *)li, scope);
   } else if ([item isKindOfClass:[RDLSubreport class]]) {
-    // The box itself is drawn -- a subreport may have a border and a
-    // background like any other item -- and its report is rendered inside it.
+    // A subreport may have a border and background like any other item.
     [page.items addObject:li];
     [self placeSubreport:(RDLSubreport *)item
                  originX:x
@@ -283,13 +252,7 @@ static void RDLHideDuplicate(RDLTextbox *item, RDLLaidOutTextbox *laid, RDLEvalS
   [page.items addObject:li];
 }
 
-// A line of text where the subreport would have been: the spec's error text
-// when the definition could not be processed, and the report's own
-// NoRowsMessage when it could but has nothing to say.
-// A gauge, a map or a custom item this kit does not draw. A custom item's
-// AltReportItem is what SSRS shows when the custom type is not installed, so
-// that is drawn, filling the item's box. Anything else becomes a bordered box
-// saying what should have been there, rather than a gap nobody can explain.
+// A custom item's AltReportItem is drawn, as SSRS does when the type is not installed; anything else is a labelled box rather than an unexplained gap.
 - (void)placeUnsupported:(RDLUnsupportedItem *)u
                        x:(CGFloat)x
                        y:(CGFloat)y
@@ -363,10 +326,7 @@ static void RDLHideDuplicate(RDLTextbox *item, RDLLaidOutTextbox *laid, RDLEvalS
   [page.items addObject:lt];
 }
 
-// Whether a subreport has any data at all, which is what NoRowsMessage asks.
-// A definition with no datasets is not empty -- a cover page made of text
-// boxes has nothing to have rows -- so only one that has datasets and no rows
-// in any of them counts.
+// A definition with no datasets is not empty: only datasets with no rows at all count.
 static BOOL RDLSubreportHasNoRows(RDLReport *definition) {
   if ([definition.dataSets count] == 0)
     return NO;
@@ -376,15 +336,8 @@ static BOOL RDLSubreportHasNoRows(RDLReport *definition) {
   return YES;
 }
 
-// A report rendered inside another one. MS-RDL: the definition's Body is what
-// renders -- its page header, page footer and page size do not apply -- and
-// the parameters the Subreport element names are evaluated out here, in the
-// scope the item sits in, and handed over as that report's parameter values.
-//
-// Pagination stays the parent's: contents are placed at the subreport's own
-// origin and clipped to the band being filled, so a subreport that runs past
-// the bottom of the page continues on the next one, where the parent places it
-// again with the origin moved up by a page.
+// MS-RDL: only the definition's Body renders, with parameters evaluated in the item's scope.
+// Pagination stays the parent's: contents are clipped to the band and continue on the next page with the origin moved up.
 - (void)placeSubreport:(RDLSubreport *)sub
                originX:(CGFloat)x
                originY:(CGFloat)y
@@ -393,8 +346,7 @@ static BOOL RDLSubreportHasNoRows(RDLReport *definition) {
                clipTop:(CGFloat)clipTop
             clipBottom:(CGFloat)clipBottom {
   if (sub.definition == nil) {
-    // The spec's own wording, so a report that fails here reads the same as it
-    // would in the viewer people are coming from.
+    // The spec's own wording, as in SSRS.
     [self placeMessage:@"Error: Subreport could not be shown"
                forItem:sub
                      x:x
@@ -413,9 +365,7 @@ static BOOL RDLSubreportHasNoRows(RDLReport *definition) {
   }
   for (RDLItem *it in sub.definition.body.items) {
     if ([it isKindOfClass:[RDLTablix class]]) {
-      // Placed on the page the parent is filling: the tablix's own top is
-      // measured from the top of that band, which is what makes its rows land
-      // where the subreport is and its page rules answer for this page.
+      // Measured from the top of the parent's band, so its rows land where the subreport is and its page rules answer for this page.
       [self placeTablix:it
                 originX:x
               tablixTop:(y + it.top - clipTop)
@@ -453,17 +403,13 @@ static BOOL RDLSubreportHasNoRows(RDLReport *definition) {
                   hLead:(CGFloat)hLead {
   if (y + inst.height < clipTop || y > clipBottom)
     return;
-  // The instance's own scope for the whole of this call: a tablix nested in a
-  // cell used to set these and put them back, because the cells after it in the
-  // outer row read them.
   RDLDataSet *outerSet = scope.dataSet;
   scope = [scope scopeBy:^(RDLEvalScope *in) {
     if (inst.variableValues)
       in.variableValues = inst.variableValues;
     if (inst.row)
       in.row = inst.row;
-    // Set whether or not there is a row: a group header has no row of its own
-    // but is still inside the scopes that RowNumber, InScope and Level report.
+    // Set even with no row: a group header is still inside the scopes RowNumber, InScope and Level report.
     in.rowNumber = inst.rowNumber;
     in.regionRowNumber = inst.regionRowNumber;
     in.activeScopes = inst.activeScopes;
@@ -483,8 +429,7 @@ static BOOL RDLSubreportHasNoRows(RDLReport *definition) {
     CGFloat cellW = cell.width;
     if (chunkX1 > 0) {
       if (cell.rowHeader) {
-        // Row headers/corner: shown on the first chunk, and repeated on later
-        // chunks only when RepeatRowHeaders reserved room for them.
+        // Repeated on later chunks only when RepeatRowHeaders reserved room.
         if (chunkX0 > 1e-6 && hLead <= 0)
           continue;
       } else {
@@ -530,10 +475,7 @@ static BOOL RDLSubreportHasNoRows(RDLReport *definition) {
   }
 }
 
-// Horizontal pagination: compute column chunks for a tablix wider than the
-// available page width. Returns nil when the tablix fits. Each chunk is
-// {x0, x1} in tablix-relative units; chunks after the first reserve room for
-// repeated row headers (width headerW) when RepeatRowHeaders is set.
+// nil when the tablix fits. Each chunk is {x0, x1} in tablix units; later chunks reserve headerW when RepeatRowHeaders is set.
 static NSArray<NSDictionary *> *RDLHChunks(NSArray<RDLTablixInst *> *insts, CGFloat headerW,
                                             BOOL repeatRowHeaders, CGFloat availW) {
   if (availW <= 0.01)
@@ -587,16 +529,12 @@ static NSArray<NSDictionary *> *RDLHChunks(NSArray<RDLTablixInst *> *insts, CGFl
   return [chunks count] > 1 ? chunks : nil;
 }
 
-// The border one edge is drawn with: its own when it has one, else the style's
-// shared Border.
 static RDLBorder *RDLEffectiveEdge(RDLBorder *edge, RDLBorder *all) {
   if (edge && edge.style != RDLBorderStyleUnspecified && edge.style != RDLBorderStyleNone)
     return edge;
   return all ?: [RDLBorder none];
 }
 
-// Whether a style draws anything of its own: a background, or a border on any
-// edge.
 static BOOL RDLStylePaints(RDLStyle *style) {
   // Transparent is the default background, and paints nothing.
   if ([style.backgroundColor length] &&
@@ -617,13 +555,7 @@ static BOOL RDLStylePaints(RDLStyle *style) {
   return NO;
 }
 
-// Whether a row, an item or a whole tablix falls outside the page slice
-// [sliceTop, sliceBot). One with no height -- empty text boxes that shrank --
-// starting at the top of the slice is on it: taken to end above the slice, it
-// was culled from every page, and a report of such rows laid out onto nothing.
-// What paints a band's Style behind it, or nil when the style has nothing to
-// paint. One above the lowest ZIndex, so the page's Style, at the lowest, stays
-// under it.
+// One above the lowest ZIndex, so the page's Style stays under it; nil when the style paints nothing.
 static RDLItem *RDLBandBackground(RDLBand *band, NSString *name, CGFloat width, CGFloat height) {
   RDLStyle *style = band.style;
   if (style == nil || height <= 0 ||
@@ -670,8 +602,7 @@ static BOOL RDLRowOutsideSlice(CGFloat absY, CGFloat height, CGFloat sliceTop, C
            expanded:nil];
 }
 
-// `expanded` is the tablix's rows as RDLExpandTablix laid them out for this
-// spot, when the caller has them already; nil expands it here.
+// nil `expanded` expands it here.
 - (void)placeTablix:(RDLItem *)item
             originX:(CGFloat)ox
           tablixTop:(CGFloat)tablixTop
@@ -684,16 +615,14 @@ static BOOL RDLRowOutsideSlice(CGFloat absY, CGFloat height, CGFloat sliceTop, C
            chunkX1:(CGFloat)chunkX1
              hLead:(CGFloat)hLead
           expanded:(NSArray *)expanded {
-  // Hidden is on the tablix like on any item, and placeItem -- which checks
-  // it for everything else -- never sees a tablix.
+  // placeItem, which checks Hidden for everything else, never sees a tablix.
   if (RDLIsHiddenExpr(item.hidden, scope))
     return;
   CGFloat bodyAvail = bodyBottom - bodyTop;
   NSArray *insts = expanded ?: RDLExpandTablix((RDLTablix *)item, scope.report, scope, bodyAvail, tablixTop);
   CGFloat x0 = ox + item.left;
   CGFloat sliceBot = sliceTop + bodyAvail;
-  // On a page the tablix continues onto, its header rows are drawn again at
-  // the top; RDLApplyPageRules has left room for them.
+  // RDLApplyPageRules has left room for repeated header rows.
   BOOL firstPage = RDLSliceIndex(tablixTop, bodyAvail) >= RDLSliceIndex(sliceTop, bodyAvail);
   NSUInteger repeatCount = firstPage ? 0 : RDLRepeatedHeaderCount(insts);
   BOOL any = NO;
@@ -707,8 +636,6 @@ static BOOL RDLRowOutsideSlice(CGFloat absY, CGFloat height, CGFloat sliceTop, C
   if (!any)
     return;
 
-  // The tablix's own Style -- its background and border -- drawn under its
-  // cells, around the part of it on this page. It used to be ignored.
   RDLStyle *own = RDLResolveStyle(item.style, scope);
   if (RDLStylePaints(own)) {
     CGFloat pageTop = CGFLOAT_MAX, pageBottom = -CGFLOAT_MAX, right = 0, end = tablixTop;
@@ -729,9 +656,7 @@ static BOOL RDLRowOutsideSlice(CGFloat absY, CGFloat height, CGFloat sliceTop, C
       pageTop = bodyTop; // where the repeated header rows start
     RDLStyle *boxStyle = own;
     if (((RDLTablix *)item).omitBorderOnPageBreak && (continuesFromBefore || continuesAfter)) {
-      // An edge that says None falls back to the shared Border -- None is also
-      // what an edge nobody set says -- so an open edge is made by giving every
-      // edge its own border and the shared one none.
+      // None also means unset and falls back to the shared Border, so an open edge needs every edge its own border and the shared one none.
       boxStyle = [RDLStyle styleByMerging:[[RDLStyle alloc] init] over:own];
       RDLBorder *all = own.border;
       boxStyle.border = [RDLBorder none];
@@ -751,9 +676,7 @@ static BOOL RDLRowOutsideSlice(CGFloat absY, CGFloat height, CGFloat sliceTop, C
     [page.items addObject:box];
   }
 
-  // Which duplicates have been shown is a fact about this page, so the walk
-  // below works in a scope of its own with an empty store: what it marks as
-  // shown does not follow the caller onto the next page.
+  // Which duplicates were shown is per page, so this walk has its own empty store.
   RDLEvalScope *pageScope = [scope scopeBy:^(RDLEvalScope *in) {
     in.shownDuplicates = [NSMutableDictionary dictionary];
   }];
@@ -786,8 +709,7 @@ static BOOL RDLRowOutsideSlice(CGFloat absY, CGFloat height, CGFloat sliceTop, C
       [self placeTablixInst:r tab:(RDLTablix *)item x0:x0 y:pageY scope:pageScope onPage:page clipTop:bodyTop clipBottom:bodyBottom
                      chunkX0:chunkX0 chunkX1:chunkX1 hLead:hLead];
     } else {
-      // A split row: the piece that falls on this page, drawn so that the
-      // content it shows starts where the piece does, and cut to the piece.
+      // Drawn so the content it shows starts where the piece does, and cut to the piece.
       for (RDLRowPiece *piece in r.pieces) {
         CGFloat pieceTop = absY + piece.layoutTop;
         CGFloat pieceHeight = piece.contentBottom - piece.contentTop;
@@ -810,9 +732,7 @@ static BOOL RDLRowOutsideSlice(CGFloat absY, CGFloat height, CGFloat sliceTop, C
   }
 }
 
-// Page-break shift for a body item positioned at y0 with height h. A break at
-// its start moves the item to the next slice boundary; `KeepTogether` avoids
-// straddling a boundary when the item fits in one slice.
+// A break at its start moves the item to the next slice; KeepTogether avoids straddling when it fits in one slice.
 static CGFloat RDLBodyItemShift(RDLPageBreakLocation brk, BOOL keepTogether, CGFloat y0, CGFloat h,
                                 CGFloat bodyAvail) {
   CGFloat into = RDLIntoSlice(y0, bodyAvail);
@@ -825,10 +745,7 @@ static CGFloat RDLBodyItemShift(RDLPageBreakLocation brk, BOOL keepTogether, CGF
   return 0;
 }
 
-// Lays out the body top to bottom. Doing it once, in order, is what makes page
-// breaks cumulative: two items that both break at their start land on
-// successive pages, because the second is pushed by the first's move before
-// its own break is worked out.
+// Top to bottom, once, so page breaks are cumulative.
 static NSMapTable<RDLItem *, RDLBodySpot *> *RDLPlanBody(RDLReport *report, RDLEvalScope *scope,
                                                         CGFloat bodyAvail) {
   NSArray<RDLItem *> *ordered = RDLItemsByTop(report.body.items);
@@ -857,7 +774,7 @@ static NSMapTable<RDLItem *, RDLBodySpot *> *RDLPlanBody(RDLReport *report, RDLE
       spot.height = 0;
       grown = 0;
     } else if ([it isKindOfClass:[RDLTablix class]]) {
-      // Expanded where it lands, so its own page rules answer for that page.
+      // Expanded where it lands, so its page rules answer for that page.
       RDLTablix *tb = (RDLTablix *)it;
       y0 += RDLBodyItemShift(spot.pageBreak, NO, y0, 0, bodyAvail);
       spot.height = RDLTablixHeight(tb, report, scope, bodyAvail, y0);
@@ -886,7 +803,6 @@ static NSMapTable<RDLItem *, RDLBodySpot *> *RDLPlanBody(RDLReport *report, RDLE
   return spots;
 }
 
-// Records which part of the page the items placed since `from` belong to.
 static void RDLMarkRegion(RDLLaidOutPage *page, NSUInteger from, RDLLaidOutRegion region) {
   for (NSUInteger i = from; i < [page.items count]; i++)
     page.items[i].region = region;
@@ -900,18 +816,13 @@ static void RDLMarkRegion(RDLLaidOutPage *page, NSUInteger from, RDLLaidOutRegio
   CGFloat footerH = report.pageFooter.height;
   CGFloat bodyTop = _bodyTop, bodyBottom = _bodyBottom, bodyAvail = _bodyAvail;
 
-  // The measuring scope: for dataset filters, the tablixes' rows and how far
-  // everything grows.
   _measure = [self renderScope];
   RDLEvalScope *measure = _measure;
-  // The report's code starts afresh for each render, as SSRS makes a new
-  // instance of it each time.
+  // As SSRS makes a new instance of the code each render.
   [report.codeModule reset];
 
-  // Dataset-level filters apply to every consumer (details and aggregates).
-  // Filter into locals; the report model's rows are restored before returning.
+  // The report model's rows are restored before returning.
   NSMapTable *savedRows = RDLApplyDataSetFilters(report, measure);
-  // Report Variables are worked out once, for the whole report.
   measure.variableValues = RDLEvaluateVariables(report.variables, nil, measure);
 
   NSMutableArray *tablixes = [NSMutableArray array];
@@ -930,16 +841,12 @@ static void RDLMarkRegion(RDLLaidOutPage *page, NSUInteger from, RDLLaidOutRegio
       designHeight = [(RDLTablix *)it headerHeight] + [(RDLTablix *)it rowHeight];
     designBottom = MAX(designBottom, it.top + designHeight);
   }
-  // The body is as tall as it was drawn plus what its items grew by, keeping
-  // the space below them -- unless the report consumes that space, when the
-  // growth takes it first.
+  // Unless ConsumeContainerWhitespace, the space below the items is kept.
   CGFloat bodyNeeded = report.consumeContainerWhitespace
                            ? MAX(report.body.height, expanded)
                            : MAX(expanded, report.body.height + MAX(expanded - designBottom, 0));
   NSInteger vTotal = (NSInteger)MAX(1, (NSInteger)ceil(bodyNeeded / bodyAvail));
 
-  // Horizontal pagination: tablixes wider than the page split into column
-  // chunks; extra pages are emitted to the right of each vertical slice.
   NSMapTable *chunkMap = [NSMapTable strongToStrongObjectsMapTable];
   NSInteger maxChunks = 1;
   for (RDLTablix *t in tablixes) {
@@ -954,17 +861,12 @@ static void RDLMarkRegion(RDLLaidOutPage *page, NSUInteger from, RDLLaidOutRegio
       maxChunks = MAX(maxChunks, (NSInteger)[chunks count]);
     }
   }
-  // Columns: a physical page holds this many slices of the body side by side,
-  // each as wide as the report and ColumnSpacing apart. Only a page renderer
-  // lays them out -- PDF, as SSRS keeps columns to its page renderers -- and
-  // only a body that does not also run across pages.
+  // Only for PDF, as SSRS keeps columns to its page renderers, and only when the body does not also run across pages.
   NSInteger columns = _environment.renderFormat == RDLRenderFormatPDF && maxChunks == 1 ? MAX(report.page.columns, 1) : 1;
   CGFloat columnWidth = report.width > 0 ? report.width : report.page.pageWidth - mx - report.page.rightMargin;
   NSInteger physical = (vTotal + columns - 1) / columns;
   NSInteger total = physical * maxChunks;
 
-  // ResetPageNumber/PageName: collect slice indices where a section starts or
-  // a page name changes (from body items and tablix group breaks).
   NSMutableArray<NSDictionary *> *marks = [NSMutableArray array];
   for (RDLItem *it in report.body.items) {
     RDLBodySpot *spot = [plan objectForKey:it];
@@ -982,11 +884,9 @@ static void RDLMarkRegion(RDLLaidOutPage *page, NSUInteger from, RDLLaidOutRegio
         }];
       }
     } else if (it.resetPageNumber || it.pageName != nil) {
-      // Evaluated here, the way the tablix path does it. Stored raw, the
-      // RDLValue reached -[NSString length] further down and threw.
+      // Evaluated: a raw RDLValue here would reach -[NSString length].
       NSString *named = it.pageName ? RDLAsStr(RDLEvalRow(it.pageName, nil, measure)) : @"";
-      // The numbering restarts where the break is: on the page the item
-      // starts, or for a break only at its end, on the page after it.
+      // On the page the item starts, or for a break only at its end, the page after.
       BOOL onlyAtEnd = spot.pageBreak == RDLPageBreakLocationEnd;
       [marks addObject:@{
         @"slice" : @(RDLSliceIndex(spot.top, bodyAvail)),
@@ -1005,9 +905,7 @@ static void RDLMarkRegion(RDLLaidOutPage *page, NSUInteger from, RDLLaidOutRegio
     return [a[@"slice"] compare:b[@"slice"]];
   }];
 
-  // A band's Style painted behind the band: the body's behind every column of
-  // it, and the page header's and footer's behind them, across the page between
-  // the margins. Above the page's own Style, which is under everything.
+  // Above the page's own Style, which is under everything.
   CGFloat acrossMargins = report.page.pageWidth - mx - report.page.rightMargin;
   RDLItem *bodyBG = RDLBandBackground(report.body, @"__BodyBackground",
                                       report.width > 0 ? report.width : acrossMargins, bodyAvail);
@@ -1026,8 +924,7 @@ static void RDLMarkRegion(RDLLaidOutPage *page, NSUInteger from, RDLLaidOutRegio
 
   NSMutableArray *pages = [NSMutableArray array];
   for (NSInteger p = 1; p <= total; p++) {
-    // Which physical page of the body this is: with columns, one holds several
-    // slices of it, and page numbers and names count physical pages.
+    // With columns a physical page holds several slices; page numbers and names count physical pages.
     NSInteger slot = (p - 1) / maxChunks;
     NSInteger chunkIdx = (p - 1) % maxChunks;
     NSInteger sectStart = 0;
@@ -1044,8 +941,6 @@ static void RDLMarkRegion(RDLLaidOutPage *page, NSUInteger from, RDLLaidOutRegio
         pname = mk[@"name"];
     }
     if ([pname length] == 0 && report.initialPageName != nil) {
-      // What the report calls its pages before a region or a group says
-      // otherwise.
       pname = RDLAsStr(RDLEvalRow(report.initialPageName, nil, measure));
     }
 
@@ -1133,15 +1028,11 @@ static void RDLMarkRegion(RDLLaidOutPage *page, NSUInteger from, RDLLaidOutRegio
       }
     }
     RDLMarkRegion(page, 0, RDLLaidOutRegionBody);
-    // Page/Style: inside the margins, behind the page header, body and footer --
-    // behind them because its ZIndex is the lowest, which the page's ordering
-    // below puts first. It belongs to no region, so nothing clips it.
+    // Lowest ZIndex, belonging to no region, so nothing clips it.
     if (pageBG)
       [self placeItem:pageBG originX:mx originY:my scope:scope onPage:page clipTop:0 clipBottom:report.page.pageHeight];
 
-    // After the body: a page header or footer that says ReportItems!InvoiceNo
-    // reads the value the body placed on this page, which is the most common
-    // thing a running head does and the reason SSRS allows ReportItems there.
+    // After the body, so a header or footer's ReportItems! reads what the body placed on this page.
     if (showHeader) {
       NSUInteger from = [page.items count];
       if (headerBG)

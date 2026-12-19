@@ -20,7 +20,6 @@ BOOL RDLValuesEqual(id a, id b) {
   return [a isEqual:b];
 }
 
-// Depth-first search for the mutable array holding `target`.
 NSMutableArray *RDLContainerIn(NSMutableArray *items, RDLItem *target) {
   for (RDLItem *it in items) {
     if (it == target)
@@ -38,9 +37,7 @@ NSMutableArray *RDLContainerIn(NSMutableArray *items, RDLItem *target) {
 - (void)replaceValueAtSite:(RDLReferenceSite *)site with:(id)value;
 @end
 
-// The class's methods are in four files: this one has the undo plumbing,
-// property edits, rich text and the whole report, and RDLEditorData.m,
-// RDLEditorArrange.m and RDLEditorStructure.m the rest, as categories.
+// Also split into RDLEditorData.m, RDLEditorArrange.m and RDLEditorStructure.m.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wincomplete-implementation"
 @implementation RDLEditor
@@ -69,8 +66,7 @@ NSMutableArray *RDLContainerIn(NSMutableArray *items, RDLItem *target) {
   return _document.undoManager;
 }
 
-// -prepareWithInvocationTarget: is typed id, which makes selectors that other
-// classes also declare (-removeItem:) ambiguous. Type the proxy.
+// -prepareWithInvocationTarget: returns id, making shared selectors (-removeItem:) ambiguous.
 - (RDLEditor *)undoProxy {
   if (_groupDepth > 0 && !_groupOpened) {
     _groupOpened = YES;
@@ -108,15 +104,13 @@ NSMutableArray *RDLContainerIn(NSMutableArray *items, RDLItem *target) {
   }
 }
 
-// Whether an open group has already recorded an inverse for this token, without
-// claiming it: what a caller checks before paying for an inverse it may not need.
+// Doesn't claim the token.
 - (BOOL)hasRegisteredInverseFor:(id)object token:(NSString *)token {
   return _groupDepth > 0 &&
          [_groupRegistered containsObject:[NSString stringWithFormat:@"%p|%@", object, token]];
 }
 
-// NO when an open group has already recorded an inverse for this token, in
-// which case the caller must skip registration (but still apply the change).
+// NO when an open group already recorded one: skip registering, but still apply the change.
 - (BOOL)shouldRegisterInverseFor:(id)object token:(NSString *)token {
   if (_groupDepth == 0)
     return YES;
@@ -129,8 +123,7 @@ NSMutableArray *RDLContainerIn(NSMutableArray *items, RDLItem *target) {
 
 - (void)noteChange:(RDLChange *)change {
   if (_coalescingDepth > 0) {
-    // The last one stands: a burst of nudges is one item moving, and what a
-    // pane wants to know is where it ended up.
+    // The last one stands: a burst of nudges is one item moving.
     _heldChange = change;
     return;
   }
@@ -155,9 +148,7 @@ NSMutableArray *RDLContainerIn(NSMutableArray *items, RDLItem *target) {
 
 #pragma mark - Property edits
 
-// Each public mutation opens its own group, so one call is one undo step even
-// with no run loop spinning. A caller-opened group (a drag, a composite edit)
-// simply nests inside, collapsing the whole gesture into one step.
+// Each public mutation opens its own group, so one call is one undo step even with no run loop; a caller's group nests.
 
 - (void)setValue:(id)value forKeyPath:(NSString *)keyPath ofItem:(RDLItem *)item {
   if (item == nil || [keyPath length] == 0)
@@ -251,8 +242,7 @@ void RDLRenameDataSetInItems(NSArray *items, NSString *from, NSString *to) {
   // Unchanged text is not an edit, so the runs stay.
   if ([typed isEqualToString:current])
     return;
-  // Changed text changes the runs it falls in and no others; only when it
-  // cannot be carried into them does the text box become plain.
+  // Only the runs the change falls in; plain only when it can't be carried into them.
   NSMutableArray<RDLParagraph *> *edited =
       [box.paragraphs count] ? RDLParagraphsEditedAsText(box.paragraphs, current, typed) : nil;
   [self beginGroup:@"Edit Text"];
@@ -278,9 +268,7 @@ void RDLRenameDataSetInItems(NSArray *items, NSString *from, NSString *to) {
   RDLReport *parsed = [RDLParser reportFromXMLString:source ?: @"" error:error];
   if (parsed == nil)
     return NO;
-  // Written back out to compare, because the text is one of many ways to write
-  // the same report -- reformatting it, or typing an attribute in another
-  // order, is not an edit and should not land on the undo stack.
+  // Compared re-serialised, so reformatting alone is not an edit.
   NSString *before = [_document XMLString];
   if ([[RDLWriter XMLStringFromReport:parsed] isEqualToString:before ?: @""])
     return YES;
@@ -288,9 +276,7 @@ void RDLRenameDataSetInItems(NSArray *items, NSString *from, NSString *to) {
   return YES;
 }
 
-// Undo of a replaced report is another replacement, from the text the report
-// was written as before it. A report is a graph rather than a value, so there
-// is nothing smaller to record here: the whole of it changed.
+// A report is a graph, not a value: undo replaces it whole from the earlier text.
 - (void)restoreReportFromSource:(NSString *)source {
   RDLReport *parsed = [RDLParser reportFromXMLString:source ?: @"" error:NULL];
   if (parsed == nil)

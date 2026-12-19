@@ -48,7 +48,6 @@
 
 - (void)beginEditingHit:(RDLItem *)hit rect:(NSRect)itemRect point:(NSPoint)p {
   if ([hit isKindOfClass:[RDLTablix class]]) {
-    // A cell of the grid: what is edited is the textbox in it, as itself.
     RDLTablix *tablixHit = (RDLTablix *)hit;
     NSUInteger row = 0, column = 0;
     if ([RDLTablixGeometry tablix:tablixHit itemRect:itemRect point:p row:&row column:&column]) {
@@ -64,19 +63,15 @@
     return;
   }
   if ([hit isKindOfClass:[RDLSubreport class]]) {
-    // A subreport's contents belong to another file: double-clicking opens
-    // that file's own window rather than editing anything in this one.
+    // A subreport's contents belong to another file, opened in its own window.
     [NSApp sendAction:@selector(editSubreport:) to:nil from:nil];
     return;
   }
-  // Nothing here has text to edit. An unsupported item in particular must not
-  // reach the text field below, which asks the item for a textbox's value.
+  // The text field below would ask an unsupported item for a textbox's value.
   if ([hit isKindOfClass:[RDLLine class]] || [hit isKindOfClass:[RDLChart class]] ||
       [hit isKindOfClass:[RDLUnsupportedItem class]])
     return;
   NSRect r = NSInsetRect(itemRect, -1, -1);
-  // The editor mirrors the attributed preview: same font (family, size,
-  // weight, italic — all zoom-scaled), alignment and text color.
   [self startFieldForItem:hit
                     rect:r
                  initial:[(RDLTextbox *)hit textAsWritten]
@@ -85,11 +80,7 @@
                    color:RDLColorFromHex(hit.style.color)];
 }
 
-// `rect` arrives in model space, like everything else the canvas works out.
-// The editor is not drawn by the canvas, though: it is a real NSTextField added
-// as a subview, and a subview's frame is in the view's own points. So this is
-// the one place that puts the zoom back, and the smallest usable height is
-// applied afterwards -- 19 points on screen, not 19 that grow with the zoom.
+// `rect` is in model space but the field is a real subview, so zoom is applied here; minimum height is in screen points.
 - (void)startFieldForItem:(RDLItem *)it
                     rect:(NSRect)modelRect
                  initial:(NSString *)text
@@ -114,11 +105,7 @@
   [f setBezeled:YES];
   [_hostView addSubview:f];
   _editorField = f;
-  // Do NOT use -selectText: here: on Cocoa it *ends* the editing session that
-  // makeFirstResponder: just began, which synchronously posts
-  // NSControlTextDidEndEditingNotification and tore the fresh editor down
-  // before it ever painted (the "double-click does nothing on Mac" bug).
-  // Select through the live field editor instead.
+  // Not -selectText:: on Cocoa it ends the session makeFirstResponder: just began, tearing the editor down unseen.
   if ([[_hostView window] makeFirstResponder:f]) {
     NSText *fe = [f currentEditor];
     [fe setSelectedRange:NSMakeRange(0, [[fe string] length])];
@@ -145,20 +132,14 @@
   [self tearDownEditor];
   if (cancelled || it == nil)
     return;
-  // The same edit as the inspector's value field: the runs the text changed in
-  // change, and the rest of a rich text box stays as it was.
   [_ctx.editor setPlainValue:text ofItem:it];
 }
 
-// The textbox after `item` among the cells of the tablix it is in -- the
-// corner's, then the body's, row by row -- or the one before it, coming round
-// at the ends; nil when `item` is not in a cell, or is the only textbox there.
 - (RDLTextbox *)textboxBeside:(RDLItem *)item forward:(BOOL)forward {
   RDLTablix *tablix = nil;
   if ([_ctx.report cellContainingItem:item tablix:&tablix] == nil)
     return nil;
   NSMutableArray<RDLItem *> *boxes = [NSMutableArray array];
-  // The corner first: it is the grid's top left.
   for (NSArray<RDLTablixCell *> *row in tablix.cornerRows)
     for (RDLTablixCell *cell in row)
       if ([cell.item isKindOfClass:[RDLTextbox class]])
@@ -172,8 +153,6 @@
     return nil;
   return (RDLTextbox *)boxes[forward ? (here + 1) % count : (here + count - 1) % count];
 }
-
-// --- Editor field delegate ---------------------------------------------------
 
 - (void)controlTextDidChange:(NSNotification *)n {
   if (_completing)
@@ -205,10 +184,7 @@
            textView:(NSTextView *)textView
     doCommandBySelector:(SEL)commandSelector {
   RDL_UNUSED(textView);
-  // Escape gives the edit up: cancelOperation: on macOS, complete: from
-  // GNUstep's key bindings (on macOS complete: is Option-Esc, the
-  // completions). By name: the key bindings' selectors are not always ==
-  // @selector() on GNUstep.
+  // Escape is cancelOperation: on macOS, complete: in GNUstep's key bindings. Compared by name, not ==.
   BOOL escape = sel_isEqual(commandSelector, @selector(cancelOperation:));
 #ifdef GNUSTEP
   escape = escape || sel_isEqual(commandSelector, @selector(complete:));
@@ -225,16 +201,12 @@
 - (void)controlTextDidEndEditing:(NSNotification *)n {
   if ([n object] != _editorField)
     return;
-  // Cocoa can end-and-restart the editing session while it is being set up
-  // (e.g. field-editor swaps); committing here would tear down the editor
-  // before it ever appeared.
+  // Cocoa can end and restart the session during setup; committing here would tear the editor down.
   if (_editorStarting)
     return;
   RDLItem *it = _editItem;
   NSInteger movement = [[[n userInfo] objectForKey:@"NSTextMovement"] integerValue];
   [self commit];
-  // Word-like Tab navigation between the cells of a tablix: on to the next
-  // textbox, row by row, or back to the one before.
   RDLTextbox *next = movement == NSTabTextMovement || movement == NSBacktabTextMovement
                          ? [self textboxBeside:it forward:movement == NSTabTextMovement]
                          : nil;

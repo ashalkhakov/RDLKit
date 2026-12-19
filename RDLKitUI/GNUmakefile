@@ -1,26 +1,13 @@
-# RDLKitUI on GNUstep: the report viewer and the report designer, as a library
-# an application embeds (RDLReportViewController, RDLReportDesigner and their
-# window controllers), over RDLKit. RDLDesigner is a thin application on it.
-#
-#   make            libRDLKitUI, against RDLKit in the tree
-#   make install    the library, its public headers (RDLKitUI/RDLKitUI.h ...),
-#                   and its XIBs, where -[NSBundle bundleForClass:] finds them:
-#                   $(GNUSTEP_LIBRARY)/Libraries/RDLKitUI/Versions/0/Resources
-#
-# macOS: the RDLKitUI framework in RDLKit.xcodeproj (Makefile.apple).
+# RDLKitUI on GNUstep: the embeddable report viewer and designer library.
 include $(GNUSTEP_MAKEFILES)/common.make
 
 LIBRARY_NAME = RDLKitUI
 RDLKitUI_NEEDS_GUI = yes
 RDLKitUI_INTERFACE_VERSION = 0
-# The XIBs go in the library's resource bundle, installed where
-# -[NSBundle bundleForClass:] looks for a library's (and built in the tree at
-# RDLKitUI/Versions/0/Resources).
+# XIBs go where -[NSBundle bundleForClass:] looks for a library's resources.
 RDLKitUI_HAS_RESOURCE_BUNDLE = yes
 RDLKitUI_OBJCFLAGS += -fobjc-arc -Wall -Werror=logical-not-parentheses
-# Windows: a DLL exports what it marks, and once the runtime marks its
-# classes, its C constants and functions must be marked too: RDLKITUI_EXPORT
-# (in its headers) is "export" while it is built, an import elsewhere.
+# Windows DLLs export only what is marked; RDLKITUI_EXPORT is dllexport while building.
 ifeq ($(OS),Windows_NT)
 RDLKitUI_CPPFLAGS += "-DRDLKITUI_EXPORT=__declspec(dllexport) extern"
 endif
@@ -28,8 +15,6 @@ RDLKitUI_INCLUDE_DIRS += -I../RDLKit -I../RDLKit/MiniVB -IThirdParty/DMTabBar
 ADDITIONAL_LIB_DIRS += -L../RDLKit/$(GNUSTEP_OBJ_DIR)
 RDLKitUI_LIBRARIES_DEPEND_UPON += -lRDLKit -ldispatch $(GUI_LIBS) $(FND_LIBS) $(OBJC_LIBS)
 
-# What an application imports: <RDLKitUI/RDLKitUI.h>. The rest are the
-# components' insides.
 RDLKitUI_HEADER_FILES = \
   RDLKitUI.h \
   RDLReportDataSource.h \

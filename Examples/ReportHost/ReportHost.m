@@ -1,24 +1,6 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// ReportHost: the smallest application that embeds RDLKitUI's viewer and
-// designer, the way an application of its own would (LogBook's viewer, an
-// IDE's designer):
-//
-//   - the rows are the host's, handed over per dataset by an
-//     RDLReportDataSource that is asked again whenever a parameter changes;
-//   - the designer sits in the host's window, its navigator and inspector in
-//     the host's own split, its commands in a menu the host builds from
-//     +[RDLReportDesigner commands], its undo the host window's;
-//   - the host owns the file: it reads it, hands the designer the data, and
-//     writes -RDLData back on Save;
-//   - every edit is shown in the viewer at once.
-//
-//   ReportHost [report.rdl]               the two windows
-//   ReportHost --self-test report.rdl     the same, checked, and exit 0 or 1
-//
-// Built against the frameworks on macOS (-F ... -framework RDLKitUI
-// -framework RDLKit) and against the libraries on GNUstep (-lRDLKitUI
-// -lRDLKit); `make check` builds and runs the self-test on both.
+// The smallest application embedding RDLKitUI's viewer and designer.
+//   ReportHost [report.rdl]  |  ReportHost --self-test report.rdl
 #import <AppKit/AppKit.h>
 #import <RDLKit/RDLKit.h>
 #import <RDLKitUI/RDLKitUI.h>
@@ -29,7 +11,6 @@
 @property (nonatomic, strong) RDLReportViewController *viewer;
 @property (nonatomic, strong) RDLReportDesigner *designer;
 @property (nonatomic, strong) NSWindow *viewerWindow, *designerWindow;
-// What the data source was asked for, "Items/North" and so on.
 @property (nonatomic, strong) NSMutableArray<NSString *> *asked;
 @end
 
@@ -46,8 +27,7 @@
 
 #pragma mark - The rows
 
-// The host's own data: stock by region. A real host runs its query here, with
-// the parameters the reader chose.
+// A real host runs its query here.
 - (id)rowsForDataSet:(NSString *)dataSetName
             inReport:(RDLReport *)report
           parameters:(NSDictionary<NSString *, id> *)parameters {
@@ -88,7 +68,6 @@ static void FillWith(NSView *host, NSView *view) {
     return NO;
   NSURL *folder = [_fileURL URLByDeletingLastPathComponent];
 
-  // The viewer: the report, the host's rows.
   _viewer = [[RDLReportViewController alloc] init];
   _viewer.dataSource = self;
   _viewer.delegate = self;
@@ -97,8 +76,6 @@ static void FillWith(NSView *host, NSView *view) {
   _viewerWindow = [self windowWithFrame:NSMakeRect(40, 80, 760, 640) title:@"Report"];
   FillWith([_viewerWindow contentView], [_viewer view]);
 
-  // The designer, in parts: the host's split holds its navigator, its editor
-  // and its inspector, the way an IDE puts them in its own sidebars.
   _designer = [[RDLReportDesigner alloc] init];
   _designer.delegate = self;
   _designer.dataSource = self;
@@ -123,8 +100,6 @@ static void FillWith(NSView *host, NSView *view) {
   return YES;
 }
 
-// The window's undo is the designer's, and so is the field editor its
-// expression fields complete with.
 - (NSUndoManager *)windowWillReturnUndoManager:(NSWindow *)window {
   return window == _designerWindow ? [_designer undoManager] : nil;
 }
@@ -182,7 +157,6 @@ static void FillWith(NSView *host, NSView *view) {
   [_designerWindow setDocumentEdited:dirty];
 }
 
-// Every edit, shown in the viewer as it is made.
 - (void)reportDesignerDidChange:(RDLReportDesigner *)designer {
   [_viewer loadData:[designer RDLData] baseURL:[_fileURL URLByDeletingLastPathComponent] error:NULL];
 }
@@ -230,7 +204,6 @@ static NSString *Text(NSData *data) {
   [_viewerWindow orderFront:nil];
   [_designerWindow orderFront:nil];
 
-  // The viewer, with the host's rows.
   Check([_asked containsObject:@"Items/North"], @"the viewer asks the host for the North's items");
   Check(_viewer.pageCount >= 1, @"the viewer shows a page");
   NSString *html = Text([_viewer dataUsingBackendNamed:@"HTML"]);
@@ -238,7 +211,6 @@ static NSString *Text(NSData *data) {
             [html rangeOfString:@"Total: 7"].location != NSNotFound,
         @"the viewer shows the host's rows");
 
-  // A parameter changed: the host is asked again, for the new value.
   [_asked removeAllObjects];
   [_viewer setValue:@"South" forParameter:@"Region"];
   Check([_asked containsObject:@"Items/South"], @"a new Region asks the host again, for the South");
@@ -247,14 +219,12 @@ static NSString *Text(NSData *data) {
             [html rangeOfString:@"Bolts"].location == NSNotFound,
         @"the viewer shows the South's rows");
 
-  // Exported.
   NSString *pdfPath = [NSTemporaryDirectory() stringByAppendingPathComponent:@"ReportHost-self-test.pdf"];
   [[NSFileManager defaultManager] removeItemAtPath:pdfPath error:NULL];
   BOOL exported = [_viewer exportUsingBackendNamed:@"PDF" toURL:[NSURL fileURLWithPath:pdfPath] error:&error];
   NSData *pdf = [NSData dataWithContentsOfFile:pdfPath];
   Check(exported && [pdf length] > 4 && memcmp([pdf bytes], "%PDF", 4) == 0, @"the viewer exports a PDF");
 
-  // The designer: its parts in the host's split, an edit made and handed back.
   Check(![_designer.navigatorPane isDescendantOf:[_designer view]] &&
             [_designer.editorPane isDescendantOf:[_designer view]],
         @"the designer's parts are in the host's own layout");
@@ -275,13 +245,11 @@ static NSString *Text(NSData *data) {
         @"Undo takes it back");
   [_designer markSaved];
   Check(![_designer isDirty] && ![_designerWindow isDocumentEdited], @"saved, it is clean");
-  // A command sent the way a menu item sends it, from inside the designer.
   NSMenuItem *zoomIn = [[NSMenuItem alloc] initWithTitle:@"Zoom In" action:@selector(zoomIn:) keyEquivalent:@""];
   Check([_designer validateUserInterfaceItem:zoomIn] &&
             [[_designer view] tryToPerform:@selector(zoomIn:) with:nil],
         @"a menu command reaches the designer through the responder chain");
 
-  // The designer's preview asks the host for its rows too.
   [_asked removeAllObjects];
   [_designer showPreview:nil];
   Check([_asked containsObject:@"Items/North"], @"the designer's preview asks the host for rows");

@@ -29,8 +29,7 @@
       *error = jsonError ?: RDLDataError(26, @"the document is not JSON");
     return nil;
   }
-  // No query at all means the document itself is the rows, which is what a
-  // plain array of objects is.
+  // No query means the document itself is the rows.
   NSString *path = [query stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
   if ([path length] == 0)
     return RDLRowsFromSelection(@[ root ]);

@@ -13,12 +13,7 @@
 @implementation RDLExprToken
 @end
 
-// The lexer's own kinds, mapped once, here, where they are defined. Nothing
-// outside sees them.
-// The lexer's kind, refined. Everything but a name is already what it is; a
-// name is a function when the catalogue has one by that spelling, and the head
-// of a reference when a "!" follows it -- which is what tells Fields!Amount
-// from a variable someone called Fields.
+// A name is a function when the catalogue has it, and a reference head when "!" follows, which tells Fields!Amount from a variable named Fields.
 static RDLExprTokenKind RDLKindOfToken(RDLTok *t, RDLTok *next) {
   if (t.kind != RDLExprTokenKindIdentifier)
     return t.kind;
@@ -38,12 +33,7 @@ static RDLExprTokenKind RDLKindOfToken(RDLTok *t, RDLTok *next) {
 }
 
 @implementation RDLExprNode {
-  // How the last row's class spelled the key this node reads. Rows in a
-  // dataset are homogeneous, so this hits on every row after the first and
-  // takes the resolution cost out of the loop entirely. Private: it is a
-  // cache, not part of the tree. Remembered against the key asked for, since
-  // that is the field's DataField and a node may be read in more than one
-  // dataset's scope.
+  // Memoised key resolution for the last row's class: dataset rows are homogeneous. Keyed by the key asked for, since a node may be read in several datasets.
   Class _memoClass;
   NSString *_memoFor;
   NSString *_memoKey;
@@ -56,8 +46,7 @@ static RDLExprTokenKind RDLKindOfToken(RDLTok *t, RDLTok *next) {
   return self;
 }
 
-// The value stored under `key` in `row` -- the key being the field's DataField,
-// which the caller has already worked out from the field's name.
+// `key` is the field's DataField.
 - (id)valueFromRow:(id)row key:(NSString *)key {
   if (row == nil || [key length] == 0)
     return nil;
@@ -72,11 +61,7 @@ static RDLExprTokenKind RDLKindOfToken(RDLTok *t, RDLTok *next) {
   if (_memoKey == nil && !dictionary)
     return nil;
   id v = RDLFetchRowKey(row, _memoKey);
-  // Dictionaries of the same class can still differ in their keys, so a miss
-  // means resolve again rather than report the field as absent -- a miss
-  // remembered from an earlier row too: a JSON row that leaves out a value it
-  // has none of, the first fill-up's consumption, made the field Nothing in
-  // every row after it of the same class, and a chart's series empty.
+  // Dictionaries of one class may differ in keys, so a miss resolves again rather than reporting the field absent.
   if (v == nil && dictionary) {
     NSString *fresh = RDLResolveRowKey(row, key);
     if (fresh != nil && ![fresh isEqualToString:_memoKey]) {
@@ -88,14 +73,11 @@ static RDLExprTokenKind RDLKindOfToken(RDLTok *t, RDLTok *next) {
 }
 @end
 
-// Attach the lexeme and the trivia that preceded it, then remember where this
-// token ended so the next one knows what to pick up.
 static void RDLTokAppend(NSMutableArray *out, RDLTok *t, NSString *src, NSUInteger start,
                           NSUInteger end, NSUInteger *lastEnd) {
   t.leading = [src substringWithRange:NSMakeRange(*lastEnd, start - *lastEnd)];
   t.text = [src substringWithRange:NSMakeRange(start, end - start)];
-  // The line it begins on: every break before it, including any in the trivia
-  // just skipped over.
+  // Counting breaks in the trivia before it.
   NSUInteger line = 1;
   for (NSUInteger i = 0; i < start; i++)
     if ([src characterAtIndex:i] == '\n')
@@ -171,22 +153,14 @@ static RDLExprNode *RDLOp(RDLExprOperator op, RDLExprNode *l, RDLExprNode *r) {
   return a;
 }
 
-// `outTrailing` receives the whitespace or comment after the last token, which
-// is the only part of the source no token can carry.
+// `outTrailing` receives the whitespace or comment after the last token.
 #pragma mark - Literals
 
 NSLocale *RDLPOSIXLocale(void) {
   return [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
 }
 
-// A formatter that reads `pattern` in the POSIX locale, made once and kept.
-// Only RDLDateInPOSIXPattern has it: set up differently by one caller, it
-// would read differently for the next under the same key.
-// Making a formatter, or giving one another pattern, sets ICU's formatter up
-// again, and a sort that read a date in each comparison did that tens of
-// thousands of times for a few hundred rows. Kept per thread, as a formatter
-// is not to be shared between threads, and per default time zone, which a
-// formatter takes when it is made.
+// Only RDLDateInPOSIXPattern has it, so nobody can set it up differently. Kept per thread and default time zone: setting up ICU formatters is costly.
 static NSDateFormatter *RDLPOSIXDateFormatter(NSString *pattern, RDLDateReading reading) {
   NSMutableDictionary *thread = [[NSThread currentThread] threadDictionary];
   NSMutableDictionary<NSString *, NSDateFormatter *> *kept = thread[@"RDLPOSIXDateFormatters"];
@@ -218,8 +192,7 @@ static BOOL RDLIsNameCharacter(unichar c) {
   return c == '_' || [[NSCharacterSet alphanumericCharacterSet] characterIsMember:c];
 }
 
-// The type character at `i`, if there is one: US, UI or UL, or one of S I L D
-// F R -- none of them followed by more of a name -- or % & @ ! #. Upper-cased.
+// Upper-cased.
 static NSString *RDLLexTypeCharacter(NSString *src, NSUInteger *i) {
   NSUInteger n = src.length;
   if (*i + 2 <= n) {
@@ -242,9 +215,7 @@ static NSString *RDLLexTypeCharacter(NSString *src, NSUInteger *i) {
   return nil;
 }
 
-// A whole number in the type its type character asks for, or with none, as
-// VB types one: Integer, or Long when it is too large for Integer -- and here
-// Decimal when it is too large for Long, rather than refuse it.
+// With no type character, Integer, or Long when too large; Decimal past Long rather than refuse it.
 static id RDLIntegralLiteral(RDLNumber *number, NSString *suffix) {
   int64_t whole = [number longLongValue];
   if ([suffix isEqualToString:@"S"])
@@ -266,10 +237,7 @@ static id RDLIntegralLiteral(RDLNumber *number, NSString *suffix) {
   return number;
 }
 
-// A numeric literal from `i`, as VB reads one: digits with _ between them, a
-// fraction, an exponent and a type character. Where it ends is returned, and
-// its value in the type VB gives it: a fraction or an exponent makes a Double
-// unless the type character says otherwise, and Decimal is exact.
+// As VB reads one; returns where it ends. A fraction or exponent makes a Double unless the type character says otherwise.
 static NSUInteger RDLLexNumber(NSString *src, NSUInteger i, id *value) {
   NSUInteger n = src.length;
   NSCharacterSet *digits = [NSCharacterSet decimalDigitCharacterSet];
@@ -325,9 +293,7 @@ static NSUInteger RDLLexNumber(NSString *src, NSUInteger i, id *value) {
   return at;
 }
 
-// &H, &O and &B literals, from `i` at the ampersand; NSNotFound when what
-// follows is not one. As VB reads them, a value that fits in 32 bits is an
-// Integer, &HFFFFFFFF being -1, and a wider one a Long.
+// NSNotFound when not one. As VB: a value fitting 32 bits is an Integer (&HFFFFFFFF is -1), wider is a Long.
 static NSUInteger RDLLexBasedNumber(NSString *src, NSUInteger i, id *value) {
   NSUInteger n = src.length;
   if (i + 2 >= n)
@@ -364,24 +330,14 @@ static NSUInteger RDLLexBasedNumber(NSString *src, NSUInteger i, id *value) {
   return at;
 }
 
-// A date literal's contents: M/d/yyyy or yyyy-M-d, a time in either clock --
-// a 12-hour one may leave out the minutes and seconds, a 24-hour one may not --
-// or both. A time alone is on 1 January 0001, a date alone at midnight, as VB
-// has them.
+// M/d/yyyy or yyyy-M-d and/or a time; a 12-hour time may omit minutes and seconds. As VB: a time alone is on 1 January 0001, a date alone at midnight.
 NSDate *RDLDateLiteral(NSString *text) {
   NSString *t = [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
   if ([t length] == 0)
     return nil;
   RDLDateReading strict = RDLDateReadingBehavior10_4 | RDLDateReadingStrict;
   NSArray<NSString *> *times = @[ @"h:mm:ss a", @"h:mm a", @"h a", @"H:mm:ss" ];
-  // GNUstep's NSDateFormatter matches loosely even with lenient = NO: it
-  // ignores trailing content the format does not mention, and it will read
-  // "2020-01-31" through "M/d/yyyy" and land on a nonsense year rather than
-  // fail. So the pattern is not discovered by trying each and taking the
-  // first that parses -- it is chosen from the shape of the text. A "/"
-  // means M/d/yyyy, a "-" (with no "/") means yyyy-M-d, and a ":" or an
-  // AM/PM marker means a time is present. (On Cocoa the strict matcher makes
-  // this moot; it is harmless there.)
+  // GNUstep's NSDateFormatter matches loosely even with lenient = NO, so the pattern is chosen from the text's shape rather than by trying each.
   BOOL hasTime = [t rangeOfString:@":"].location != NSNotFound
       || [t rangeOfString:@"AM" options:NSCaseInsensitiveSearch].location != NSNotFound
       || [t rangeOfString:@"PM" options:NSCaseInsensitiveSearch].location != NSNotFound;
@@ -416,9 +372,7 @@ NSDate *RDLDateLiteral(NSString *text) {
   return nil;
 }
 
-// `newlines` is the Code element's: a line break becomes a token rather than
-// whitespace, a line ending in " _" joins the next, and REM begins a comment as
-// an apostrophe does. Expressions pass NO and meet none of it.
+// `newlines` is for the Code element: breaks become tokens, " _" continues a line, and REM begins a comment.
 static NSArray *RDLLexTokens(NSString *src, NSString **outTrailing, BOOL newlines) {
   NSMutableArray *out = [NSMutableArray array];
   NSUInteger i = 0, n = src.length;
@@ -440,8 +394,6 @@ static NSArray *RDLLexTokens(NSString *src, NSString **outTrailing, BOOL newline
       i += 1;
       continue;
     }
-    // A line ending in " _" goes on on the next one, so neither the underscore
-    // nor the break it hides is a token.
     if (newlines && c == '_') {
       NSUInteger j = i + 1;
       while (j < n && ([src characterAtIndex:j] == ' ' || [src characterAtIndex:j] == '\t'))
@@ -459,7 +411,6 @@ static NSArray *RDLLexTokens(NSString *src, NSString **outTrailing, BOOL newline
         i += 1;
       continue;
     }
-    // REM, which comments out the rest of the line as an apostrophe does.
     if (newlines && (c == 'r' || c == 'R') && i + 3 <= n &&
         [[src substringWithRange:NSMakeRange(i, 3)] caseInsensitiveCompare:@"rem"] == NSOrderedSame &&
         (i + 3 == n || !RDLIsNameCharacter([src characterAtIndex:i + 3]))) {
@@ -510,7 +461,7 @@ static NSArray *RDLLexTokens(NSString *src, NSString **outTrailing, BOOL newline
         continue;
       }
     }
-    // #1/31/2020#, #13:15:30#: a date literal.
+    // #1/31/2020#, #13:15:30#
     if (c == '#') {
       NSRange close = [src rangeOfString:@"#" options:0 range:NSMakeRange(i + 1, n - i - 1)];
       NSDate *date = close.location == NSNotFound
@@ -556,10 +507,7 @@ static NSArray *RDLLexTokens(NSString *src, NSString **outTrailing, BOOL newline
       RDLTokAppend(out, RDLMkTok(RDLExprTokenKindPunctuation, one, 0), src, start, i, &lastEnd);
       continue;
     }
-    // A character no rule above claimed. Dropping it silently is how
-    // `a % 2 = 0` turned into `a 2 = 0` and an IIf quietly lost two
-    // arguments, so it becomes a token the parser will refuse to consume --
-    // which is what makes the expression report as only partly understood.
+    // Kept as a token the parser refuses, so the expression reports as only partly understood rather than silently losing a character.
     i += 1;
     RDLTokAppend(out, RDLMkTok(RDLExprTokenKindInvalid, one, 0), src, start, i, &lastEnd);
   }
@@ -576,7 +524,6 @@ static NSArray *RDLLex(NSString *src) {
   return RDLLexTokens(src, NULL, NO);
 }
 
-// The same lexer, for the Code element: line breaks kept.
 NSArray *RDLLexCode(NSString *src) {
   return RDLLexTokens(src, NULL, YES);
 }
@@ -586,11 +533,7 @@ NSArray *RDLLexCode(NSString *src) {
 @interface RDLExpressionParser : NSObject
 @property (nonatomic, strong) NSArray *toks;
 @property (nonatomic, assign) NSUInteger i;
-// Something the expression asks for and does not have: an operand after an
-// operator, a closing bracket, a token that cannot begin an expression at all.
-// The tree still comes back -- it is what the kit has always evaluated, and
-// changing it would change what existing reports render -- but a caller can
-// now be told that what was written is not a whole expression.
+// The tree still comes back unchanged, so existing reports render the same, but callers can tell it was not a whole expression.
 @property (nonatomic, assign) BOOL missing;
 - (RDLExprNode *)parse;
 @end
@@ -739,8 +682,7 @@ NSArray *RDLLexCode(NSString *src) {
   }
   return left;
 }
-// The operand of ^ may carry a sign of its own -- 2^-3 -- but a sign there
-// binds only that operand, which is what keeps ^ left-associative.
+// A sign there binds only that operand, which keeps ^ left-associative (2^-3).
 - (RDLExprNode *)parsePowOperand {
   if ([self matchOp:@"-"])
     return RDLOp(RDLExprOperatorNegate, [self parsePowOperand], nil);
@@ -748,9 +690,7 @@ NSArray *RDLLexCode(NSString *src) {
     return [self parsePowOperand];
   return [self parsePostfix];
 }
-// VB.NET: ^ binds tighter than unary minus and associates to the left. So
-// -2^2 is -(2^2) = -4 and 2^3^2 is (2^3)^2 = 64. Taking the left operand from
-// the unary level gave 4, and recursing on the right gave 512.
+// VB.NET: ^ binds tighter than unary minus and associates left: -2^2 is -4 and 2^3^2 is 64.
 - (RDLExprNode *)parsePow {
   RDLExprNode *left = [self parsePostfix];
   while ([self matchOp:@"^"])
@@ -790,8 +730,6 @@ NSArray *RDLLexCode(NSString *src) {
     return RDLLit(RDLYes(NO));
   if ([low isEqualToString:@"nothing"] || [low isEqualToString:@"null"])
     return RDLLit([NSNull null]);
-  // VB's line-break constants. They are constants rather than functions, so
-  // they belong here beside True and Nothing.
   if ([low isEqualToString:@"vbcrlf"] || [low isEqualToString:@"vbnewline"])
     return RDLLit(@"\r\n");
   if ([low isEqualToString:@"vblf"])
@@ -800,7 +738,6 @@ NSArray *RDLLexCode(NSString *src) {
     return RDLLit(@"\r");
   if ([low isEqualToString:@"vbtab"])
     return RDLLit(@"\t");
-  // VB's constants for FormatDateTime's and FormatNumber's arguments.
   NSDictionary<NSString *, NSNumber *> *named = @{
     @"vbgeneraldate" : @0, @"vblongdate" : @1, @"vbshortdate" : @2, @"vblongtime" : @3, @"vbshorttime" : @4,
     @"vbtrue" : @-1, @"vbfalse" : @0, @"vbusedefault" : @-2, @"vbbinarycompare" : @0, @"vbtextcompare" : @1, @"vbusesystemdayofweek" : @0, @"vbsunday" : @1, @"vbmonday" : @2,
@@ -824,11 +761,9 @@ NSArray *RDLLexCode(NSString *src) {
     RDLTok *nameTok = [self eat];
     NSString *name = nameTok.s ?: @"";
     NSString *prop = @"Value";
-    // Globals! and User! have no property: a dot after one reads a member of
-    // the value, as Globals!ExecutionTime.Year does.
+    // Globals! and User! have no property: a dot reads a member of the value (Globals!ExecutionTime.Year).
     BOOL hasProperty = ![low isEqualToString:@"globals"] && ![low isEqualToString:@"user"];
-    // Though Globals!PageNumber.Value, which reports write, still means the
-    // value itself, as it always did here.
+    // Globals!PageNumber.Value still means the value itself.
     if (!hasProperty && _i + 1 < [_toks count] && [((RDLTok *)_toks[_i]).s isEqualToString:@"."] &&
         [((RDLTok *)_toks[_i + 1]).s caseInsensitiveCompare:@"Value"] == NSOrderedSame &&
         !(_i + 2 < [_toks count] && [((RDLTok *)_toks[_i + 2]).s isEqualToString:@"("]))
@@ -857,22 +792,14 @@ NSArray *RDLLexCode(NSString *src) {
       a.kind = RDLExprNodeKindIdentifier;
     return a;
   }
-  // A dotted member: Code.Fn(...) for an embedded <Code> block, or
-  // Instance.Method(...) for a custom assembly. We cannot execute either, but
-  // the tree has to be complete -- parsing `Code` alone and stopping left the
-  // rest of the expression on the floor, so an enclosing IIf silently lost two
-  // of its three arguments.
+  // Code.Fn(...) or a custom assembly's Instance.Method(...): not executable, but parsed so the rest of the expression is kept.
   if ([self matchP:@"."]) {
     RDLTok *memberTok = [self eat];
     NSString *member = memberTok.s ?: @"";
     RDLExprNode *a = [[RDLExprNode alloc] init];
     a.kind = RDLExprNodeKindMember;
     a.name = [NSString stringWithFormat:@"%@.%@", ident, member];
-    // A namespace and a class written out -- System.Math.Sqrt,
-    // Microsoft.VisualBasic.Financial.PV, a custom assembly's
-    // Helpers.Money.Format -- are all one name, up to its arguments. Only a
-    // shared constant ends it sooner, so Math.PI.ToString() reads ToString from
-    // the constant.
+    // A dotted namespace and class are one name up to its arguments; only a shared constant ends it sooner (Math.PI.ToString()).
     NSSet<NSString *> *constants = [NSSet setWithArray:@[
       @"math.pi", @"math.e", @"string.empty", @"midpointrounding.toeven", @"midpointrounding.awayfromzero",
       @"dateformat.generaldate", @"dateformat.longdate", @"dateformat.shortdate", @"dateformat.longtime",
@@ -905,9 +832,6 @@ NSArray *RDLLexCode(NSString *src) {
   a.name = ident;
   return a;
 }
-// A value and the members read from it in turn: Fields!When.Value.Year,
-// Fields!Name.Value.Substring(0, 3).ToUpper(). A dot after a value used to end
-// the expression there, and the rest was dropped.
 - (RDLExprNode *)parsePostfix {
   RDLExprNode *target = [self parsePrimary];
   while ([self matchP:@"."]) {
@@ -932,8 +856,7 @@ NSArray *RDLLexCode(NSString *src) {
 
 - (RDLExprNode *)parsePrimary {
   RDLTok *t = [self peek];
-  // The expression ended where a value should be: "=1 +" asks for something to
-  // add and there is nothing after the operator.
+  // The expression ended where a value should be ("=1 +").
   if (t == nil) {
     _missing = YES;
     return RDLLit([NSNull null]);
@@ -955,9 +878,7 @@ NSArray *RDLLexCode(NSString *src) {
   }
   if (t.kind == RDLExprTokenKindIdentifier)
     return [self parseIdent];
-  // A token that cannot begin a value at all -- a stray comma, a closing
-  // bracket, an operator with nothing before it. Skipped, as it always was,
-  // and now reported.
+  // Skipped, as it always was, and now reported.
   [self eat];
   _missing = YES;
   return RDLLit([NSNull null]);
@@ -970,11 +891,7 @@ RDLExprNode *RDLParse(NSString *src) {
   return RDLParseReportingRest(src, NULL);
 }
 
-// The parser stops at the first thing it does not understand and returns what
-// it had, which is how `=IIf(a % 2 = 0, "x", "y")` quietly became a one-
-// argument IIf. The tree is left exactly as it was -- changing it would change
-// what existing reports render -- but the caller can now find out that
-// something was left over, which is what RDLChecker reports.
+// The tree is left as it was so existing reports render the same; RDLChecker reports what was left over.
 static RDLExprNode *RDLParseReportingRest(NSString *src, BOOL *outComplete) {
   if (outComplete)
     *outComplete = YES;
@@ -984,8 +901,7 @@ static RDLExprNode *RDLParseReportingRest(NSString *src, BOOL *outComplete) {
   p.toks = RDLLex([src substringFromIndex:1]);
   p.i = 0;
   RDLExprNode *root = [p parse];
-  // Whole means both: nothing left over at the end, and nothing missing in the
-  // middle.
+  // Whole means nothing left over at the end and nothing missing in the middle.
   if (outComplete)
     *outComplete = p.i >= [p.toks count] && !p.missing;
   return root;
@@ -1083,8 +999,7 @@ NSString *RDLPrint(RDLExprNode *a) {
   return [NSString stringWithFormat:@"<RDLValue %@>", [self source]];
 }
 
-// Two values are the same when they say the same thing the same way: both
-// literal or both an expression, with the same text.
+// Same kind (literal or expression) and same text.
 - (BOOL)isEqual:(id)other {
   if (other == self)
     return YES;
@@ -1102,8 +1017,7 @@ NSString *RDLPrint(RDLExprNode *a) {
 
 #pragma mark - RDLExpr
 
-// Left over first: when the parser stopped early there is text to point at,
-// which says more than "something is missing" would.
+// Left over first: the text it points at says more than "something is missing".
 static RDLExprCompleteness RDLCompletenessOf(RDLExpressionParser *p) {
   if (p.i < [p.toks count])
     return RDLExprCompletenessLeftovers;
@@ -1111,7 +1025,7 @@ static RDLExprCompleteness RDLCompletenessOf(RDLExpressionParser *p) {
 }
 
 @implementation RDLExpr {
-  NSString *_prefix;    // everything up to and including the leading "="
+  NSString *_prefix;    // up to and including the leading "="
   NSArray *_toks;       // each carries its lexeme and the trivia before it
   NSString *_trailing;  // whitespace after the last token
   RDLExprNode *_ast;
@@ -1139,9 +1053,7 @@ static RDLExprCompleteness RDLCompletenessOf(RDLExpressionParser *p) {
   return e;
 }
 
-// A reference is the parser's: a name, "!", and the name of the thing -- which
-// is exactly a run of three tokens, so it is found in the tokens without
-// matching text. A string is one token, so nothing inside one is found.
+// Found as a three-token run, not by matching text, so nothing inside a string is renamed.
 - (NSString *)sourceRenamingReferenceIn:(NSString *)collection from:(NSString *)name to:(NSString *)newName {
   if ([collection length] == 0 || [name length] == 0 || [newName length] == 0)
     return nil;
@@ -1206,8 +1118,7 @@ static RDLExprCompleteness RDLCompletenessOf(RDLExpressionParser *p) {
     [out addObject:tok];
   };
 
-  // Text that is not an expression has nothing to colour, and the leading "="
-  // is punctuation the lexer never sees, because parsing starts after it.
+  // The leading "=" is punctuation the lexer never sees.
   if (![self isExpressionSource:source]) {
     add(NSMakeRange(0, [source length]), RDLExprTokenKindTrivia, 1);
     return out;
@@ -1230,13 +1141,7 @@ static RDLExprCompleteness RDLCompletenessOf(RDLExpressionParser *p) {
   return out;
 }
 
-// The same walk for a Code element. There is no leading "=" to skip, the lexer
-// is asked to keep line breaks, and a break stays the kind it is: RDLKindOfToken
-// only ever reclassifies a name.
-// An expression built from part of a token stream somebody else lexed: what the
-// Code element hands over for the expression inside a statement. The tokens are
-// already the right ones, so nothing is re-lexed and no text is rebuilt to be
-// read a second time.
+// Built from part of a token stream the Code element lexed, without re-lexing.
 + (instancetype)expressionWithTokens:(NSArray *)tokens range:(NSRange)range {
   RDLExpr *e = [[RDLExpr alloc] init];
   e->_prefix = @"=";

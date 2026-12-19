@@ -12,9 +12,7 @@ NSString *RDLTextOfParagraphs(NSArray<RDLParagraph *> *paragraphs) {
   return [lines componentsJoinedByString:@"\n"];
 }
 
-// A run while its text is edited: the text as written, and the run it came
-// from, whose style, label, tooltip, link and markup it keeps. A run typed
-// new has no `from`, only the style of the text beside it.
+// `from` keeps the original run's style, label, tooltip, link and markup; nil for a run typed new.
 @interface RDLRunInEdit : NSObject
 @property (nonatomic, copy) NSString *value;
 @property (nonatomic, strong) RDLStyle *style;
@@ -23,8 +21,6 @@ NSString *RDLTextOfParagraphs(NSArray<RDLParagraph *> *paragraphs) {
 @implementation RDLRunInEdit
 @end
 
-// A paragraph while its text is edited: the one it came from, for its style
-// and layout, and its runs.
 @interface RDLParagraphInEdit : NSObject
 @property (nonatomic, strong) RDLParagraph *from;
 @property (nonatomic, strong) NSMutableArray<RDLRunInEdit *> *runs;
@@ -60,8 +56,7 @@ static RDLParagraphInEdit *RDLParagraphToEdit(RDLParagraph *paragraph) {
   return edit;
 }
 
-// The paragraph an edited one has become, as new objects: the same style
-// objects, which nothing here changes, and each run's text as its value.
+// Shares the style objects, which nothing here changes.
 static RDLParagraph *RDLParagraphEdited(RDLParagraphInEdit *edit) {
   RDLParagraph *paragraph = [[RDLParagraph alloc] init];
   paragraph.style = edit.from.style;
@@ -81,9 +76,7 @@ static BOOL RDLRunIsExpression(RDLRunInEdit *run) {
   return [RDLExpr isExpressionSource:run.value];
 }
 
-// Where offset `at` of the whole text falls: which paragraph, and how far into
-// it. An offset at the end of a paragraph belongs to that paragraph, not to
-// the start of the next.
+// An offset at the end of a paragraph belongs to it, not to the next.
 static NSUInteger RDLParagraphAt(NSArray<RDLParagraphInEdit *> *paragraphs, NSUInteger at, NSUInteger *local) {
   NSUInteger start = 0;
   for (NSUInteger i = 0; i < [paragraphs count]; i++) {
@@ -98,7 +91,6 @@ static NSUInteger RDLParagraphAt(NSArray<RDLParagraphInEdit *> *paragraphs, NSUI
   return 0;
 }
 
-// Text typed at `at`, with nothing replaced.
 static void RDLInsert(NSMutableArray<RDLRunInEdit *> *runs, NSUInteger at, NSString *typed) {
   if ([typed length] == 0)
     return;
@@ -112,7 +104,6 @@ static void RDLInsert(NSMutableArray<RDLRunInEdit *> *runs, NSUInteger at, NSStr
       continue;
     }
     if (at > start && at < end) {
-      // Inside a run, expression or not: it is that run's text being edited.
       runs[i].value = [value stringByReplacingCharactersInRange:NSMakeRange(at - start, 0) withString:typed];
       return;
     }
@@ -132,8 +123,7 @@ static void RDLInsert(NSMutableArray<RDLRunInEdit *> *runs, NSUInteger at, NSStr
     run.value = [typed stringByAppendingString:run.value];
     return;
   }
-  // Between expressions, or beside only one: a literal run of its own, looking
-  // like the text beside it.
+  // Between expressions or beside one: a new literal run styled like its neighbour.
   RDLRunInEdit *neighbour = before >= 0 ? runs[(NSUInteger)before] : (after >= 0 ? runs[(NSUInteger)after] : nil);
   RDLRunInEdit *literal = [[RDLRunInEdit alloc] init];
   literal.value = typed;
@@ -142,8 +132,7 @@ static void RDLInsert(NSMutableArray<RDLRunInEdit *> *runs, NSUInteger at, NSStr
   [runs insertObject:literal atIndex:index];
 }
 
-// [from, to) replaced by `typed`: the first run touched takes the typed text,
-// the last keeps what follows the edit, and the runs between go.
+// The first run touched takes `typed`, the last keeps what follows, those between go.
 static void RDLReplace(NSMutableArray<RDLRunInEdit *> *runs, NSUInteger from, NSUInteger to, NSString *typed) {
   NSUInteger start = 0;
   NSInteger first = -1, last = -1;
@@ -188,8 +177,7 @@ NSMutableArray<RDLParagraph *> *RDLParagraphsEditedAsText(NSArray<RDLParagraph *
   if ([paragraphs count] == 0 || ![RDLTextOfParagraphs(paragraphs) isEqualToString:before])
     return nil;
 
-  // The stretch that changed: what the two texts do not share at either end,
-  // widened to whole characters so no run is left holding half of one.
+  // Widened to whole characters so no run holds half of one.
   NSUInteger oldLength = [before length], newLength = [after length];
   NSUInteger shorter = MIN(oldLength, newLength);
   NSUInteger prefix = 0;
@@ -218,8 +206,7 @@ NSMutableArray<RDLParagraph *> *RDLParagraphsEditedAsText(NSArray<RDLParagraph *
   NSUInteger fromParagraph = RDLParagraphAt(edited, from, &fromLocal);
   NSUInteger toParagraph = RDLParagraphAt(edited, to, &toLocal);
   RDLParagraphInEdit *paragraph = edited[fromParagraph];
-  // Line breaks inside what was deleted: the paragraphs they ended join the
-  // first, which is where the edit happens.
+  // Paragraphs ended by deleted line breaks join the first.
   if (toParagraph > fromParagraph) {
     NSUInteger joined = 0;
     for (NSUInteger i = fromParagraph; i < toParagraph; i++)

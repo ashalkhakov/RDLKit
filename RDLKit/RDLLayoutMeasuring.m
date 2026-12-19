@@ -1,6 +1,4 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-// How tall things come out once laid out: text, images, rectangles,
-// subreports and tablixes.
 #import "RDLLayoutEngine.h"
 #import "RDLReport.h"
 #import "RDLExpression.h"
@@ -14,17 +12,9 @@
 
 static CGFloat RDLEstimateTextHeight(NSString *text, RDLStyle *style, CGFloat widthIn);
 
-// How tall text is in a box of this width, measured with the fonts it is drawn
-// in: the same attributed string the PDF and the preview draw, fitted to the
-// width inside the padding. It used to be estimated from the font size alone
-// -- a line 1.35 times the size, a character 0.52 of it -- so a box of narrow
-// letters grew as much as one of wide ones, and text past the estimate was cut
-// off. The estimate stays for text there is no font to measure with.
+// Measured with the fonts the text is drawn in; the size-based estimate is only for text with no font.
 #if !defined(__APPLE__)
-// The space paragraphs ask for above and below themselves, in points. GNUstep's
-// typesetter leaves paragraphSpacingBefore and paragraphSpacing out of the
-// height it measures (and out of the rectangles it lays lines in); Cocoa counts
-// them, so they are added back to the measured height on GNUstep.
+// GNUstep's typesetter leaves paragraph spacing out of the measured height (Cocoa counts it), so it is added back.
 static CGFloat RDLParagraphSpacingPoints(NSAttributedString *text) {
   CGFloat total = 0;
   NSString *plain = [text string];
@@ -68,8 +58,7 @@ static CGFloat RDLEstimateTextHeight(NSString *text, RDLStyle *style, CGFloat wi
   if ([text length] == 0)
     return 0;
   CGFloat fontIn = RDLPtToIn(style.fontSize, 10);
-  // LineHeight when the style gives one; otherwise a line is a little taller
-  // than the font.
+  // LineHeight when the style gives one, else a little taller than the font.
   CGFloat lineH = RDLPtToIn(style.lineHeight, 0) > 0 ? RDLPtToIn(style.lineHeight, 0) : fontIn * 1.35;
   CGFloat charW = fontIn * 0.52;
   CGFloat padL = RDLPtToIn(style.paddingLeft, 0);
@@ -90,8 +79,7 @@ static CGFloat RDLEstimateTextHeight(NSString *text, RDLStyle *style, CGFloat wi
   return lines * lineH + padT + padB;
 }
 
-// A text box's text as it is drawn, in `st`, the style it resolves to in this
-// scope; `plain` receives the same text without attributes.
+// `plain` receives the same text without attributes.
 static NSAttributedString *RDLTextboxText(RDLTextbox *item, RDLStyle *st, RDLEvalScope *scope,
                                           NSString **plain) {
   if ([item.paragraphs count]) {
@@ -105,16 +93,12 @@ static NSAttributedString *RDLTextboxText(RDLTextbox *item, RDLStyle *st, RDLEva
   return [RDLTextAttributes attributedStringForText:text style:st scale:1.0];
 }
 
-// Height a textbox wants when CanGrow is on (>= design height).
-// How tall a text box is once its text is in: taller when it can grow and the
-// text needs more, shorter when it can shrink and the text needs less, and its
-// design height otherwise.
+// Taller when it can grow, shorter when it can shrink, else its design height.
 CGFloat RDLTextboxFittedHeight(RDLTextbox *item, CGFloat width, RDLEvalScope *scope) {
   if (![item isKindOfClass:[RDLTextbox class]] || !(item.canGrow || item.canShrink) || scope == nil)
     return item.height;
   RDLStyle *st = RDLResolveStyle(item.style, scope);
-  // Vertical text runs down the box, so its lines stack across it rather than
-  // down it: there is nothing for the height to grow or shrink to.
+  // Vertical text's lines stack across the box: nothing to grow or shrink to.
   if (st.writingMode == RDLWritingModeVertical || st.writingMode == RDLWritingModeRotate270)
     return item.height;
   NSString *plain = nil;
@@ -125,10 +109,7 @@ CGFloat RDLTextboxFittedHeight(RDLTextbox *item, CGFloat width, RDLEvalScope *sc
   return item.canShrink ? needed : item.height;
 }
 
-// Where a text box's lines are, in inches from the top of a box `width` by
-// `height`: `line` is given each line's top and bottom as the text is drawn --
-// inside the padding, and lowered by VerticalAlign when the text is shorter
-// than the box. Turned text has no lines across the box; the box is one line.
+// In inches from the box's top, inside the padding and after VerticalAlign; turned text is one line.
 void RDLTextboxLines(RDLTextbox *item, CGFloat width, CGFloat height, RDLEvalScope *scope,
                             void (^line)(CGFloat top, CGFloat bottom)) {
   RDLStyle *st = RDLResolveStyle(item.style, scope) ?: item.style;
@@ -147,9 +128,7 @@ void RDLTextboxLines(RDLTextbox *item, CGFloat width, CGFloat height, RDLEvalSco
   NSTextContainer *container =
       [[NSTextContainer alloc] initWithContainerSize:NSMakeSize(usable, CGFLOAT_MAX)];
   [container setLineFragmentPadding:0];
-  // Drawn and measured text leaves the font's leading out -- neither asks for
-  // it -- and a layout manager puts it in unless told not to, which set every
-  // line a third of a point lower than it is drawn and cut pages mid-line.
+  // Drawing leaves the font's leading out; a layout manager adds it unless told not to, cutting pages mid-line.
   [layout setUsesFontLeading:NO];
   [layout addTextContainer:container];
   [storage addLayoutManager:layout];
@@ -178,17 +157,9 @@ CGFloat RDLTablixHeight(RDLTablix *item, RDLReport *report, RDLEvalScope *scope,
 CGFloat RDLRectangleContentHeight(RDLRectangle *rect, CGFloat top, RDLEvalScope *scope,
                                          CGFloat bodyAvail, NSMapTable<RDLItem *, NSNumber *> **offsets);
 
-// How tall an item wants to be once what it holds has grown: a text box to its
-// text, a subreport to the report inside it, a tablix to its rows and a
-// rectangle to what it contains. A detail row showing one of them is as tall
-// as what it shows, which is the whole point of putting one there. `top` is
-// where the item starts in body coordinates, which a tablix's page rules
-// answer to.
-// An image that states no resolution is read by AppKit at 72 dpi and by .NET,
-// and so SSRS, at 96.
+// An image that states no resolution is read by AppKit at 72 dpi and by .NET, and so SSRS, at 96.
 
-// What an image's bytes are, read off their first bytes, for one whose type is
-// not said: PNG, JPEG, GIF or BMP. nil for anything else.
+// PNG, JPEG, GIF or BMP from the first bytes; nil for anything else.
 static NSString *RDLImageMIMETypeOfData(NSData *data) {
   const unsigned char *b = [data bytes];
   NSUInteger n = [data length];
@@ -203,8 +174,7 @@ static NSString *RDLImageMIMETypeOfData(NSData *data) {
   return nil;
 }
 
-// An image's own size in inches: its pixels at the resolution it states, or at
-// 96 dpi when it states none. NSZeroSize when the bytes are not an image.
+// At 96 dpi when it states none; NSZeroSize when the bytes are not an image.
 NSSize RDLImageNaturalSize(NSData *data) {
   if ([data length] == 0)
     return NSZeroSize;
@@ -220,9 +190,7 @@ NSSize RDLImageNaturalSize(NSData *data) {
   return NSMakeSize([rep pixelsWide] / dpiX, [rep pixelsHigh] / dpiY);
 }
 
-// The bytes an external image names: through the host's binder, which reads
-// a relative location beside the report and a remote one only if allowed; with
-// no binder, only an absolute path or file URL.
+// With no binder, only an absolute path or file URL.
 static NSData *RDLExternalImageData(NSString *location, RDLEvalScope *scope) {
   if ([location length] == 0)
     return nil;
@@ -236,10 +204,7 @@ static NSData *RDLExternalImageData(NSString *location, RDLEvalScope *scope) {
   return nil;
 }
 
-// An image's bytes as its Source says: an embedded image's by name, an
-// external one's from where it names, a Database one's as its value evaluates
-// -- bytes, or nothing. `mimeType` is what they are: the embedded image's, the
-// Database image's MIMEType, or read off the bytes. `name` is the value itself.
+// `mimeType`: the embedded image's, the Database image's MIMEType, or read off the bytes.
 NSData *RDLImageBytes(RDLImageSource source, RDLValue *value, NSString *declaredType, RDLEvalScope *scope,
                              NSString **mimeType, NSString **name) {
   NSData *data = nil;
@@ -265,8 +230,7 @@ NSData *RDLImageBytes(RDLImageSource source, RDLValue *value, NSString *declared
   return [data length] ? data : nil;
 }
 
-// The box an image is laid out in: an AutoSize one -- MS-RDL's default -- takes
-// the image's own size, growing or shrinking to it; any other keeps its own.
+// AutoSize (MS-RDL's default) takes the image's own size; any other keeps the box's.
 NSSize RDLImageBoxSize(RDLImage *image, RDLEvalScope *scope) {
   NSSize box = NSMakeSize(image.width, image.height);
   if (scope == nil || (image.sizing != RDLImageSizingUnspecified && image.sizing != RDLImageSizingAutoSize))
@@ -291,11 +255,7 @@ CGFloat RDLItemContentHeight(RDLItem *item, CGFloat width, CGFloat top, RDLEvalS
   return RDLTextboxFittedHeight((RDLTextbox *)item, width, scope);
 }
 
-// How far an item moves up because what is directly above it shrank: as far as
-// the nearest items above it that overlap it across the page moved up and
-// shrank, the least of them -- so nothing slides under an item beside the one
-// that shrank, and nothing moves up when no item above it shrank at all.
-// `carried(j)` is how far the j-th item moved up plus how much it shrank.
+// The least pull of the nearest overlapping items above, so nothing slides under a neighbour. `carried(j)` is the j-th's move up plus its shrink.
 CGFloat RDLPullFromAbove(NSArray<RDLItem *> *ordered, NSUInteger i,
                                CGFloat (^carried)(NSUInteger j)) {
   RDLItem *it = ordered[i];
@@ -318,8 +278,7 @@ CGFloat RDLPullFromAbove(NSArray<RDLItem *> *ordered, NSUInteger i,
   return MAX(pull, 0);
 }
 
-// Items in the order they are laid out, top to bottom; items level with each
-// other keep the order they were written in.
+// Level items keep the order they were written in.
 NSArray<RDLItem *> *RDLItemsByTop(NSArray<RDLItem *> *items) {
   return [items sortedArrayWithOptions:NSSortStable
                        usingComparator:^NSComparisonResult(RDLItem *a, RDLItem *b) {
@@ -340,9 +299,7 @@ CGFloat RDLTablixHeight(RDLTablix *item, RDLReport *report, RDLEvalScope *scope,
   return last.yRel + RDLRowExtent(last);
 }
 
-// A rectangle is a small body of its own: an item that grows pushes down the
-// items below it, and the rectangle is as tall as the lowest of them. Hands
-// back how far each item is pushed when `offsets` asks, for placement to use.
+// Growing items push down those below; `offsets` receives how far each is pushed.
 CGFloat RDLRectangleContentHeight(RDLRectangle *rect, CGFloat top, RDLEvalScope *scope,
                                          CGFloat bodyAvail, NSMapTable<RDLItem *, NSNumber *> **offsets) {
   NSArray<RDLItem *> *children = RDLItemsByTop(rect.childItems);
@@ -369,8 +326,7 @@ CGFloat RDLRectangleContentHeight(RDLRectangle *rect, CGFloat top, RDLEvalScope 
     contentBottom = MAX(contentBottom, child.top + offset + h);
     designBottom = MAX(designBottom, child.top + child.height);
   }
-  // Grown contents take the space below them only when the report says so;
-  // otherwise the rectangle grows by as much as they did, and keeps that space.
+  // Grown contents consume the space below them only with ConsumeContainerWhitespace.
   CGFloat bottom = scope.report.consumeContainerWhitespace
                        ? MAX(rect.height, contentBottom)
                        : MAX(contentBottom, rect.height + MAX(contentBottom - designBottom, 0));
@@ -379,11 +335,7 @@ CGFloat RDLRectangleContentHeight(RDLRectangle *rect, CGFloat top, RDLEvalScope 
   return bottom;
 }
 
-// Dataset-level filters apply to every consumer of a dataset -- details and
-// aggregates alike -- so they are applied once, into the model's rows, and put
-// back afterwards. Two callers need exactly this: the report being laid out,
-// and each subreport, whose filters see the parameter values it was handed and
-// so answer differently in every detail row.
+// Its filters see the parameters it was handed, so they answer differently in every detail row.
 RDLEvalScope *RDLSubreportScope(RDLSubreport *sub, RDLEvalScope *outer) {
   RDLEvalScope *inner = [[RDLEvalScope alloc] init];
   inner.report = sub.definition;
@@ -399,15 +351,13 @@ RDLEvalScope *RDLSubreportScope(RDLSubreport *sub, RDLEvalScope *outer) {
   inner.overallTotalPages = outer.overallTotalPages;
   inner.pageName = outer.pageName;
   inner.pageGlobalReads = outer.pageGlobalReads;
-  // The culture in force where the subreport sits, unless the definition names
-  // one of its own -- the same inheritance an item's Language gets.
+  // The surrounding culture unless the definition names its own, as an item's Language inherits.
   inner.language = outer.language;
   NSMutableDictionary *values = [NSMutableDictionary dictionary];
   for (RDLSubreportParameter *p in sub.parameters) {
     if ([p.name length] == 0)
       continue;
-    // Omit says "do not pass this one at all", which is not the same as
-    // passing nothing: the subreport falls back to its own default.
+    // Omit falls back to the subreport's own default, unlike passing Nothing.
     if (p.omit != nil && [p.omit evaluateBoolInScope:outer])
       continue;
     id v = [p.value evaluateInScope:outer];
@@ -418,14 +368,12 @@ RDLEvalScope *RDLSubreportScope(RDLSubreport *sub, RDLEvalScope *outer) {
   RDLApplyReportLanguage(inner, sub.definition);
   if ([sub.definition.dataSets count])
     inner.dataSet = sub.definition.dataSets[0];
-  // The subreport's own Variables; the parent's are not in its scope.
+  // The parent's Variables are not in its scope.
   inner.variableValues = RDLEvaluateVariables(sub.definition.variables, nil, inner);
   return inner;
 }
 
-// How tall a subreport's contents are once expanded, in the space available.
-// The definition's Body is what renders; its page header, footer and page size
-// do not apply to a report used as a subreport.
+// Only the definition's Body: page header, footer and size do not apply to a subreport.
 CGFloat RDLSubreportContentHeight(RDLSubreport *sub, RDLEvalScope *outer, CGFloat bodyAvail) {
   if (sub.definition == nil)
     return 0;

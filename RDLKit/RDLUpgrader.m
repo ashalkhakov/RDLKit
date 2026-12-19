@@ -2,9 +2,6 @@
 #import "RDLUpgrader.h"
 #import "RDLUpgraderSupport.h"
 
-// One step up: the version a document must be in, the version it is in after,
-// and what gets it there. In order, so an upgrade is the steps from where a
-// document starts to the end.
 typedef struct {
   RDLSchemaVersion from, to;
   void (*migrate)(NSXMLElement *root);
@@ -18,8 +15,6 @@ static const RDLMigration kRDLMigrations[] = {
 };
 static const NSUInteger kRDLMigrationCount = sizeof(kRDLMigrations) / sizeof(*kRDLMigrations);
 
-// Whether the document holds an element anywhere below `el` that no grammar
-// after 2005 has.
 static BOOL RDLHolds2005Element(NSXMLElement *el) {
   NSString *name = RDLLN(el);
   if ([name isEqualToString:@"List"] || [name isEqualToString:@"Table"] || [name isEqualToString:@"Matrix"])
@@ -35,7 +30,6 @@ static BOOL RDLHolds2005Element(NSXMLElement *el) {
   return NO;
 }
 
-// Whether the report says something the way only 2003 did: its margins.
 static BOOL RDLHolds2003Element(NSXMLElement *root) {
   for (NSString *name in @[ @"MarginTop", @"MarginBottom", @"MarginLeft", @"MarginRight" ])
     if (RDLKid(root, name) != nil)
@@ -70,17 +64,10 @@ static BOOL RDLHolds2003Element(NSXMLElement *root) {
   }
 }
 
-// The grammar a document is really in. It is what it declares, unless it
-// holds what only an older grammar has -- which files do: this kit's own older
-// output announced 2010 while its report had no sections, as 2008's does not;
-// files in the wild carry a 2005 List under a later namespace, and 2003's
-// margins under 2005's. The
-// migrations start from the older grammar then, and each leaves alone what is
-// already in its later one.
+// Files declare a later grammar than they hold (2005 Lists, 2003 margins, this kit's old sectionless 2010), so the older one wins.
 + (RDLSchemaVersion)grammarOfDocument:(NSXMLDocument *)document {
   RDLSchemaVersion declared = [self versionOfDocument:document];
-  // A document that names no schema is read as the oldest this kit has seen
-  // most of: 2005.
+  // No schema named: read as 2005.
   RDLSchemaVersion version = declared == RDLSchemaVersionUnknown ? RDLSchemaVersion2005 : declared;
   NSXMLElement *root = [document rootElement];
   if (version >= RDLSchemaVersion2010 && RDLKid(root, @"ReportSections") == nil &&

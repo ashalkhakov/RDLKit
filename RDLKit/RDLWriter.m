@@ -6,21 +6,9 @@
 #import <objc/runtime.h>
 #import "RDLParserInternal.h"
 
-// Writing a report out as RDL: the other half of RDLParser.m.
 @implementation RDLWriter
 
-// The writer builds an NSXMLElement tree and lets NSXMLDocument serialise it.
-// It used to append to a string, which meant every value passed through a
-// hand-written escaper and every tag had to be closed by hand. Escaping,
-// well-formedness and attribute quoting are now the framework's problem.
-//
-// Serialisation is compact (no pretty-printing): RDL elements sit directly
-// against each other, and inserting indentation between them would change the
-// text content of mixed elements.
-
-// A measurement, in this writer's unit. A document that came in metric goes
-// out metric: the lengths mean the same either way, and an author who set the
-// unit should not find it changed by a save.
+// A document that came in metric goes out metric: an author's unit is not changed by a save.
 - (NSString *)measurement:(CGFloat)inches {
   if (_unit == RDLReportUnitCentimeter)
     return [NSString stringWithFormat:@"%.5fcm", RDLUnitsFromInches(inches, _unit)];
@@ -40,12 +28,12 @@ static void RDLAdd(NSXMLElement *parent, NSString *name, NSString *text) {
   [parent addChild:RDLElText(name, text)];
 }
 
-// Writes it only when there is something to say.
+// Only when there is something to say.
 static void RDLAddIf(NSXMLElement *parent, NSString *name, NSString *text) {
   if ([text length])
     RDLAdd(parent, name, text);
 }
-// The mirror of RDLValueFromElement: nothing is written for a value that was never set.
+// Nothing is written for a value that was never set.
 static NSXMLElement *RDLDataSetReferenceElement(RDLDataSetReference *ref) {
   NSXMLElement *el = RDLEl(@"DataSetReference");
   RDLAdd(el, @"DataSetName", ref.dataSetName ?: @"");
@@ -71,11 +59,7 @@ static void RDLAddAttr(NSXMLElement *el, NSString *name, NSString *value) {
 static NSXMLElement *RDLBorderElement(NSString *tag, RDLBorder *b) {
   if (b == nil)
     return nil;
-  // Whatever the border states is written, and nothing it does not: an edge
-  // giving only a width is a border, and saying None out loud is not the same
-  // as saying nothing. Style, Width and Color used to be filled in from
-  // defaults, which invented values the file never had and threw away the
-  // width-only edges entirely.
+  // Only what the border states: a width-only edge is a border, and an explicit None differs from saying nothing.
   NSString *style = b.expressions.style ? [b.expressions.style source]
                     : (b.style != RDLBorderStyleUnspecified ? RDLStringFromBorderStyle(b.style) : nil);
   NSString *width = b.expressions.width ? [b.expressions.width source] : [b.width stringValue];
@@ -93,11 +77,7 @@ static NSXMLElement *RDLBorderElement(NSString *tag, RDLBorder *b) {
   return el;
 }
 
-// Sparse Style for rich-text runs/paragraphs: only explicitly set fields are
-// written so unset ones keep inheriting from the textbox style on re-parse.
-// Returns nil when nothing was set.
-// A sparse style property: its expression if it has one, else its constant if
-// it says anything.
+// Sparse: only set properties are written, so unset ones keep inheriting on re-parse.
 static void RDLAddSparseValue(NSXMLElement *el, NSString *name, RDLExpr *expr, NSString *constant) {
   if (expr)
     RDLAdd(el, name, [expr source]);
@@ -155,11 +135,7 @@ static void RDLAddSparseStyle(NSXMLElement *parent, RDLStyle *s) {
     [parent addChild:el];
 }
 
-// A property is written when it says something the spec's default does not.
-// Writing them all -- which is what this did -- means a report that named no
-// font comes back naming one, and stays that way: it renders in Arial under
-// SSRS and in whatever this kit defaulted to ever after.
-// A measurement that the spec already says by saying nothing.
+// Only what differs from the spec's default, so a report that named no font does not acquire one on save.
 static void RDLAddLengthUnlessDefault(NSXMLElement *parent, NSString *name, RDLExpr *expr,
                                        RDLLength *len, RDLLength *fallback) {
   if (expr) {
@@ -349,9 +325,7 @@ static void RDLAddSorts(NSXMLElement *parent, NSArray<RDLSortExpression *> *sort
   [parent addChild:ss];
 }
 
-// PageBreak holds a BreakLocation and ResetPageNumber. PageName is not one of
-// its children in any schema -- it belongs to the region or the group, and is
-// written there by RDLAddPageName.
+// PageName is not a PageBreak child in any schema; RDLAddPageName writes it on the region or group.
 static void RDLAddPageBreak(NSXMLElement *parent, RDLPageBreakLocation loc, RDLValue *disabled,
                             BOOL reset) {
   BOOL hasLocation = loc != RDLPageBreakLocationUnspecified && loc != RDLPageBreakLocationNone;
@@ -395,7 +369,6 @@ static void RDLAddVisibility(NSXMLElement *parent, RDLValue *hidden, NSString *t
   [parent addChild:vis];
 }
 
-// ActionInfo holding one Hyperlink action, on an item or a text run.
 static void RDLAddActionInfo(NSXMLElement *parent, RDLValue *hyperlink) {
   if (hyperlink == nil)
     return;
@@ -468,10 +441,6 @@ static void RDLAddItemPagination(NSXMLElement *parent, RDLItem *it) {
   [parent addChild:me];
 }
 
-// MS-RDL 2008/2010 Chart. What is written is what the reader reads back, and
-// what RDLUpgrader turns an older chart into, so a 2005 report opened and
-// saved comes out as a current one.
-// A ChartMembers list, and the lists nested inside its members.
 static NSXMLElement *RDLChartMembersElement(NSArray<RDLChartMember *> *members) {
   NSXMLElement *list = RDLEl(@"ChartMembers");
   for (RDLChartMember *m in members) {
@@ -527,9 +496,7 @@ static void RDLAddChartDataLabel(NSXMLElement *parent, RDLChartDataLabel *label)
     RDLAdd(el, @"Position", RDLStringFromChartDataLabelPosition(label.position));
   if (label.rotation != 0)
     RDLAdd(el, @"Rotation", [NSString stringWithFormat:@"%ld", (long)label.rotation]);
-  // Visible when it is; and a hidden label that says nothing else says so,
-  // since an empty label element is what this kit's older files wrote for a
-  // shown one.
+  // A hidden label says so explicitly, since an empty label element meant shown in this kit's older files.
   if (label.visible)
     RDLAdd(el, @"Visible", @"true");
   else if ([el childCount] == 0)
@@ -595,8 +562,7 @@ static NSXMLElement *RDLChartAxisElement(RDLChartAxis *axis, NSString *name) {
   return el;
 }
 
-// An axis collection. ChartAxis@Name is required, so an axis without a name is
-// written as Report Builder names them: Primary, then Secondary.
+// ChartAxis@Name is required; unnamed axes get Report Builder's names, Primary then Secondary.
 static void RDLAddChartAxes(NSXMLElement *parent, NSString *collectionName, NSArray<RDLChartAxis *> *axes) {
   NSXMLElement *collection = RDLEl(collectionName);
   for (NSUInteger i = 0; i < [axes count]; i++) {
@@ -646,8 +612,7 @@ static void RDLAddChartAxes(NSXMLElement *parent, NSString *collectionName, NSAr
     RDLAddChartMarker(se, series.seriesMarker);
     RDLAddSparseStyle(se, series.style);
     RDLAddIf(se, @"ValueAxisName", series.valueAxisName);
-    // The type lives on the series from 2008 onwards; fall back to the
-    // chart's own so a designer-made chart still says what it is.
+    // The type lives on the series from 2008; fall back to the chart's own.
     NSString *typeName = nil, *subtypeName = nil;
     RDLChartKindToRDL([chart typeOfSeries:series], [chart subtypeOfSeries:series], &typeName, &subtypeName);
     RDLAdd(se, @"Type", typeName);
@@ -821,12 +786,7 @@ static void RDLAddChartAxes(NSXMLElement *parent, NSString *collectionName, NSAr
   [parent addChild:tx];
 }
 
-// Written back as it was read: this kit cannot describe a gauge or a map, so
-// the only way not to lose one is not to rewrite it. The box and the name are
-// refreshed from the model, so a placeholder moved on the canvas stays where
-// it was put. If the kept element cannot be read back -- a prefix whose
-// declaration lived further up the original document -- the item is written
-// with its name and box, which is what is left of it.
+// Gauges and maps are written back as read, with only name and box refreshed; if the kept element cannot be read back (a prefix declared higher up), only the name and box are written.
 - (void)addUnsupportedItem:(RDLUnsupportedItem *)it to:(NSXMLElement *)parent {
   NSXMLElement *el = [it.sourceXML length]
                          ? [[NSXMLElement alloc] initWithXMLString:it.sourceXML error:NULL]
@@ -989,8 +949,6 @@ static void RDLAddChartAxes(NSXMLElement *parent, NSString *collectionName, NSAr
   [parent addChild:el];
 }
 
-// What a Body and a PageSection have in common: a height, a style and the
-// items. Everything a body may carry, and nothing it may not.
 - (void)addBandItems:(RDLBand *)b to:(NSXMLElement *)parent {
   RDLAdd(parent, @"Height", [self measurement:b.height]);
   if (b.style)
@@ -1023,24 +981,15 @@ static void RDLAddChartAxes(NSXMLElement *parent, NSString *collectionName, NSAr
   return [[[self alloc] initWithUnit:report.unit] XMLStringFromReport:report];
 }
 
-// The Report element as this kit writes the report, before anything kept from
-// the file it was read from goes back in.
 - (NSXMLElement *)rootForReport:(RDLReport *)report {
   NSXMLElement *root = RDLEl(@"Report");
-  // Written as plain attributes rather than through -addNamespace:. Cocoa reads
-  // +namespaceWithName:@"" as the default namespace; GNUstep copies the prefix
-  // as given, and the document it then writes does not read back -- the root
-  // arrives unrecognisable and every round trip fails at "Root element must be
-  // Report". An xmlns attribute means the same thing to both.
+  // Plain attributes, not -addNamespace:: GNUstep writes an empty-prefix namespace that does not read back.
   RDLAddAttr(root, @"xmlns",
               @"http://schemas.microsoft.com/sqlserver/reporting/2010/01/reportdefinition");
   RDLAddAttr(root, @"xmlns:rd",
               @"http://schemas.microsoft.com/SQLServer/reporting/reportdesigner");
   RDLAdd(root, @"rd:ReportUnitType", RDLStringFromReportUnit(report.unit));
-  // The 2010 Report has no Name child. The name is this kit's own, so it goes
-  // in the designer namespace the schema leaves open (xsd:any ##other), where
-  // it validates and still round-trips: the reader matches local names, the
-  // way it already does for rd:ReportUnitType.
+  // The 2010 Report has no Name child; this kit's name goes in the designer namespace (xsd:any ##other), which the reader matches by local name.
   RDLAdd(root, @"rd:ReportName", report.name);
   RDLAdd(root, @"Description", report.reportDescription);
   RDLAdd(root, @"Author", report.author);
@@ -1051,10 +1000,7 @@ static void RDLAddChartAxes(NSXMLElement *parent, NSString *collectionName, NSAr
   RDLAddVariables(root, report.variables);
   RDLAddIf(root, @"Code", report.code);
 
-  // The sources the report has, and no others. A "Demo" source used to be
-  // invented for a report that declared none, which wrote a data source nobody
-  // had asked for and hid the real problem: a dataset with nowhere to read
-  // from.
+  // No data source is invented for a report that declares none: that would hide a dataset with nowhere to read from.
   if ([report.dataSources count]) {
     NSXMLElement *sources = RDLEl(@"DataSources");
     for (RDLDataSource *src in report.dataSources) {
@@ -1071,20 +1017,12 @@ static void RDLAddChartAxes(NSXMLElement *parent, NSString *collectionName, NSAr
 
   NSXMLElement *sets = RDLEl(@"DataSets");
   for (RDLDataSet *ds in report.dataSets) {
-    // CommandText is the query and nothing else: MS-RDL calls it "the query to
-    // execute to obtain data for a DataSet", and a data provider is what
-    // executes it. The data itself belongs to the data source -- a document it
-    // names, or one carried in its connect string -- so rows are never written
-    // here. They used to be, for a dataset someone had typed rows into with no
-    // source behind it; a dataset now names a source, the way Report Builder
-    // requires, and rows bound at run time stay at run time.
+    // MS-RDL: CommandText is only the query; rows belong to the data source and are never written here.
     NSString *cmd = ds.commandText;
     NSXMLElement *de = RDLEl(@"DataSet");
     RDLAddAttr(de, @"Name", ds.name);
     NSXMLElement *query = RDLEl(@"Query");
-    // As it stands, empty included: a dataset that names no source is a fault
-    // the checker reports, and inventing a name here would hide it in the file
-    // and point the reader at a source that does not exist.
+    // Empty included: a dataset with no source is a checker fault, and inventing one would hide it.
     RDLAdd(query, @"DataSourceName", ds.dataSourceName);
     RDLAdd(query, @"CommandText", cmd);
     if (ds.commandType != RDLCommandTypeUnspecified)
@@ -1109,14 +1047,11 @@ static void RDLAddChartAxes(NSXMLElement *parent, NSString *collectionName, NSAr
     for (RDLField *fld in ds.fields) {
       NSXMLElement *fe = RDLEl(@"Field");
       RDLAddAttr(fe, @"Name", fld.name);
-      // A calculated field carries an expression instead of a source column.
       if ([fld isCalculated])
         RDLAddValue(fe, @"Value", fld.value);
       else
         RDLAdd(fe, @"DataField", [fld.dataField length] ? fld.dataField : fld.name);
-      // FieldType has no TypeName of its own: the field's data type is the
-      // designer's note about it, and every real file writes it prefixed. The
-      // reader matches local names, so this is read back either way.
+      // Real files write FieldType prefixed; the reader matches local names.
       if (fld.dataType != RDLFieldDataTypeUnknown)
         RDLAdd(fe, @"rd:TypeName", RDLStringFromFieldDataType(fld.dataType));
       [fields addChild:fe];
@@ -1196,18 +1131,14 @@ static void RDLAddChartAxes(NSXMLElement *parent, NSString *collectionName, NSAr
     [root addChild:imgs];
   }
 
-  // Body, Width and Page belong to a ReportSection in 2010 and 2016. Written
-  // at the root -- which is what this wrote while declaring the 2010
-  // namespace -- Report Builder rejects the file: "The element 'Report' has
-  // invalid child element 'Body'".
+  // Body, Width and Page belong to a ReportSection in 2010 and 2016; Report Builder rejects them at the root.
   NSXMLElement *sections = RDLEl(@"ReportSections");
   NSXMLElement *section = RDLEl(@"ReportSection");
   [sections addChild:section];
   [root addChild:sections];
 
   NSXMLElement *body = RDLEl(@"Body");
-  // A band's PrintOnFirstPage/PrintOnLastPage belong to a PageSection. BodyType
-  // has no such children, so the body gets the band writer without them.
+  // BodyType has no PrintOnFirstPage/PrintOnLastPage.
   [self addBandItems:report.body to:body];
   [section addChild:body];
 
@@ -1224,8 +1155,7 @@ static void RDLAddChartAxes(NSXMLElement *parent, NSString *collectionName, NSAr
     RDLAdd(page, @"Columns", [NSString stringWithFormat:@"%ld", (long)report.page.columns]);
   if (fabs(report.page.columnSpacing - RDLDefaultColumnSpacing) > 0.0001)
     RDLAdd(page, @"ColumnSpacing", [self measurement:report.page.columnSpacing]);
-  // A band with no height and nothing in it is not a band. Writing an empty
-  // PageHeader is what made the next reader invent half an inch of paper.
+  // An empty PageHeader would make the next reader invent half an inch of paper.
   for (NSArray *pair in @[ @[ @"PageHeader", report.pageHeader ?: [NSNull null] ],
                            @[ @"PageFooter", report.pageFooter ?: [NSNull null] ] ]) {
     if (pair[1] == [NSNull null])
@@ -1250,9 +1180,7 @@ static void RDLAddChartAxes(NSXMLElement *parent, NSString *collectionName, NSAr
   NSXMLDocument *doc = [[NSXMLDocument alloc] initWithRootElement:root];
   [doc setVersion:@"1.0"];
   [doc setCharacterEncoding:@"utf-8"];
-  // Pretty-printed: NSXML only adds whitespace between elements, and a
-  // text-only element keeps its content exactly (verified by
-  // RDLRunWriterWhitespaceChecks), so the file stays diff-friendly.
+  // NSXML only adds whitespace between elements and keeps text-only content exact (RDLRunWriterWhitespaceChecks).
   return [doc XMLStringWithOptions:NSXMLNodePrettyPrint];
 }
 

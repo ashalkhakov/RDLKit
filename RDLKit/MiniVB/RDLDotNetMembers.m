@@ -1,12 +1,7 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// The .NET members an expression may use: a shared member by its dotted name
-// -- Math.Round, String.Format, Code.Fn -- and a member of a value.
 #import "RDLRuntimeLibrary.h"
 
-// String.Format's composite format: "{0}", "{1,8}" right-aligned in eight,
-// "{1,-8}" left-aligned, "{2:N2}" in a format, and "{{" or "}}" for a brace --
-// each value in its own format, in the culture in force.
+// "{0}", "{1,8}" right-aligned in eight, "{1,-8}" left-aligned, "{2:N2}" formatted, "{{" and "}}" for braces; in the culture in force.
 static id RDLCompositeFormat(NSString *format, NSArray *vals, NSString *language) {
   NSMutableString *out = [NSMutableString string];
   NSUInteger i = 0, n = format.length;
@@ -55,11 +50,7 @@ static id RDLCompositeFormat(NSString *format, NSArray *vals, NSString *language
   return out;
 }
 
-// The members .NET gives a value of its type, as SSRS's expressions can read
-// them: any value's ToString, in a format when one is given; a string's
-// Length, Substring (counting from 0), ToUpper, IndexOf and the rest, compared
-// ordinally as .NET does; a date's parts, AddDays and the like. Nothing when
-// the value has no such member.
+// As SSRS's expressions can read them; string members count from 0 and compare ordinally, as .NET does. Nothing when there is no such member.
 id RDLMemberOfValue(id target, NSString *member, NSArray *vals, RDLEvalScope *scope) {
   NSString *m = [member lowercaseString];
   if ([target isKindOfClass:[RDLRenderFormatValue class]]) {
@@ -103,11 +94,7 @@ id RDLMemberOfValue(id target, NSString *member, NSArray *vals, RDLEvalScope *sc
       return RDLDouble((double)[cal ordinalityOfUnit:NSDayCalendarUnit inUnit:NSYearCalendarUnit forDate:d]);
     if ([m isEqualToString:@"date"])
       return [cal startOfDayForDate:d];
-    // A .NET date is a time on the clock, not an instant, so adding a day moves
-    // it to the same time the next day even across a change of offset -- which
-    // adding 86400 seconds does not: midnight on 28 February 2024 in a zone that
-    // moved an hour on 1 March came to 23:00 on the 29th. Whole units go through
-    // the calendar; a fraction of one is added as seconds.
+    // A .NET date is a clock time, not an instant: whole units go through the calendar so a day keeps its time across an offset change.
     NSDictionary<NSString *, NSNumber *> *unitSeconds = @{ @"adddays" : @86400, @"addhours" : @3600,
                                                            @"addminutes" : @60, @"addseconds" : @1 };
     if (unitSeconds[m] || [m isEqualToString:@"addmonths"] || [m isEqualToString:@"addyears"]) {
@@ -188,17 +175,13 @@ id RDLMemberOfValue(id target, NSString *member, NSArray *vals, RDLEvalScope *sc
   return nil;
 }
 
-// The shared members SSRS makes available to every expression, by their dotted
-// name with or without the namespace: System.Math and System.Convert, String's
-// shared methods, and the Visual Basic runtime's Financial module. Nothing for
-// a member this kit does not know -- the checker says which.
+// By dotted name with or without the namespace. Nothing for an unknown member; the checker reports it.
 id RDLStaticMember(NSString *dotted, NSArray *vals, RDLEvalScope *scope) {
   NSString *n = [dotted lowercaseString];
   if ([n hasPrefix:@"system."])
     n = [n substringFromIndex:[@"system." length]];
   if ([n hasPrefix:@"microsoft.visualbasic."])
     n = [n substringFromIndex:[@"microsoft.visualbasic." length]];
-  // Code.Name(...): one of the report's own functions.
   if ([n hasPrefix:@"code."])
     return [scope.report.codeModule callFunctionNamed:[n substringFromIndex:[@"code." length]]
                                             arguments:vals
@@ -210,7 +193,6 @@ id RDLStaticMember(NSString *dotted, NSArray *vals, RDLEvalScope *scope) {
   double (^num)(NSUInteger) = ^double(NSUInteger i) {
     return RDLNum(arg(i));
   };
-  // Those that are the Visual Basic functions of the same meaning.
   NSDictionary<NSString *, NSString *> *alike = @{
     @"math.abs" : @"abs", @"math.sqrt" : @"sqrt", @"math.sign" : @"sign", @"math.pow" : @"pow",
     @"math.ceiling" : @"ceiling", @"math.floor" : @"floor", @"math.round" : @"round", @"math.log" : @"log",
@@ -276,10 +258,9 @@ id RDLStaticMember(NSString *dotted, NSArray *vals, RDLEvalScope *scope) {
     double d = [x doubleValue];
     return RDLDouble([n isEqualToString:@"math.sinh"] ? sinh(d) : [n isEqualToString:@"math.cosh"] ? cosh(d) : tanh(d));
   }
-  // IEEERemainder: x less y times x over y rounded to even, as C's remainder is.
+  // As C's remainder is: x less y times x over y rounded to even.
   if ([n isEqualToString:@"math.ieeeremainder"])
     return RDLOfTwoDoubles(arg(0), arg(1), remainder);
-  // BigMul: two Integers multiplied into a Long.
   if ([n isEqualToString:@"math.bigmul"]) {
     id a = RDLValueConvertedTo(arg(0), RDLConversionTargetInteger), b = RDLValueConvertedTo(arg(1), RDLConversionTargetInteger);
     if (RDLIsError(a))
@@ -292,9 +273,7 @@ id RDLStaticMember(NSString *dotted, NSArray *vals, RDLEvalScope *scope) {
     return RDLConvertToDate(arg(0));
   if ([n isEqualToString:@"convert.toboolean"])
     return RDLConvertToBoolean(arg(0), RDLConversionStyleDotNet);
-  // Bytes from base-64 text and back, which is how an image read from data is
-  // written where the data can only hold text. White space is allowed in it, as
-  // .NET allows it; anything else that is not base 64 is the error .NET throws.
+  // .NET allows white space in base-64; anything else not base 64 is #Error, as .NET throws.
   if ([n isEqualToString:@"convert.frombase64string"]) {
     if (RDLIsError(arg(0)))
       return arg(0);
@@ -329,8 +308,7 @@ id RDLStaticMember(NSString *dotted, NSArray *vals, RDLEvalScope *scope) {
       [parts addObject:RDLStr(item == [NSNull null] ? nil : item)];
     return [parts componentsJoinedByString:join ? RDLStr(arg(0)) : @""];
   }
-  // The Financial module's annuity functions, a payment due at the end of each
-  // period (0) or at its start (1), and its depreciation.
+  // Due: 0 at the end of each period, 1 at its start.
   double rate = num(0);
   if ([n isEqualToString:@"financial.pmt"] || [n isEqualToString:@"financial.pv"] ||
       [n isEqualToString:@"financial.fv"]) {
@@ -347,10 +325,7 @@ id RDLStaticMember(NSString *dotted, NSArray *vals, RDLEvalScope *scope) {
                        : -(fourth * growth + third * (1 + rate * due) * (growth - 1) / rate));
   }
   if ([n isEqualToString:@"financial.ipmt"] || [n isEqualToString:@"financial.ppmt"]) {
-    // IPmt(rate, per, nper, pv, fv, due): the interest in one payment -- what is
-    // owed after the periods before it, as FV works it out, times the rate --
-    // and PPmt the rest of that payment. None in the first payment of a loan
-    // paid at the start of each period.
+    // IPmt(rate, per, nper, pv, fv, due) and PPmt: none in the first payment of a loan paid at the start of each period.
     double period = num(1), periods = num(2), present = num(3), future = num(4), due = num(5);
     if (periods <= 0 || period <= 0 || period >= periods + 1)
       return nil;
@@ -368,10 +343,7 @@ id RDLStaticMember(NSString *dotted, NSArray *vals, RDLEvalScope *scope) {
     return RDLDouble([n isEqualToString:@"financial.ipmt"] ? interest : payment - interest);
   }
   if ([n isEqualToString:@"financial.rate"]) {
-    // Rate(nper, pmt, pv, fv, due, guess): the rate at which the payments settle
-    // the loan, found as the runtime finds it -- the secant method from the
-    // guess (0.1 when none is given) to within 1e-7, in at most 40 steps.
-    // Nothing when it does not settle.
+    // Rate(nper, pmt, pv, fv, due, guess): secant method from the guess (0.1 by default) to 1e-7 in at most 40 steps, as the VB runtime does.
     double periods = num(0), payment = num(1), present = num(2), future = num(3), due = num(4);
     double guess = [vals count] > 5 ? num(5) : 0.1;
     if (periods <= 0)
@@ -397,9 +369,7 @@ id RDLStaticMember(NSString *dotted, NSArray *vals, RDLEvalScope *scope) {
     }
     return nil;
   }
-  // NPV(rate, values), IRR(values, guess) and MIRR(values, financeRate,
-  // reinvestRate), over an array of cash flows, one a period, as the Financial
-  // module works them out; where it throws there is no answer, and #Error.
+  // Where the Financial module throws, #Error.
   if ([n isEqualToString:@"financial.npv"] || [n isEqualToString:@"financial.irr"] || [n isEqualToString:@"financial.mirr"]) {
     BOOL npv = [n isEqualToString:@"financial.npv"];
     id given = npv ? arg(1) : arg(0);
@@ -443,8 +413,7 @@ id RDLStaticMember(NSString *dotted, NSArray *vals, RDLEvalScope *scope) {
       double periods = (double)[flows count];
       return RDLDouble(pow(-gains * pow(1 + reinvest, periods) / (costs * (1 + finance)), 1 / (periods - 1)) - 1);
     }
-    // IRR: the rate at which the flows are worth nothing, by the secant method
-    // from the guess, as the Financial module looks for it.
+    // Secant method from the guess, as the Financial module does.
     double r1 = RDLIsNothing(arg(1)) ? 0.1 : num(1), r2 = r1 * 1.1 + 0.01;
     double y1 = presentValue(r1, YES, NO), y2 = presentValue(r2, YES, NO);
     for (NSUInteger round = 0; round < 40; round++) {
@@ -499,7 +468,6 @@ id RDLCallMember(NSString *dottedName, NSArray *vals, id head, BOOL headFound, R
   return RDLStaticMember(dottedName, vals, scope);
 }
 
-// A member of the first value, given the rest.
 id RDLCallMethod(NSString *name, NSArray *vals, RDLEvalScope *scope) {
   id target = RDLArgumentAt(vals, 0);
   NSArray *rest = [vals count] > 1 ? [vals subarrayWithRange:NSMakeRange(1, [vals count] - 1)] : @[];

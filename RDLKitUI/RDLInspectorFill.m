@@ -37,10 +37,7 @@
 
 #pragma mark - Fill (model → UI)
 
-// Which of the sections this tab is for. A thing's attributes are what it is
-// -- its name, where it sits, what it says, what data it reads, whether it
-// shows -- and its style is how it looks. One class serves both tabs, so the
-// list is filtered here rather than assembled twice.
+// One class serves the Attributes and Style tabs, so sections are filtered here.
 - (NSArray *)sectionsFor:(NSArray *)boxes ofItem:(RDLItem *)item {
   if (self.shows != RDLInspectorShowsStyle) {
     NSMutableArray *attributes = [boxes mutableCopy];
@@ -56,9 +53,7 @@
   return style;
 }
 
-// The sections that are about how a thing looks. A line is drawn with its
-// border and nothing else, so its own section is style; a cell is styled
-// through what it holds, so that one is too.
+// A line's own section and a cell's are styling.
 - (NSArray<NSView *> *)styleSectionsOfItem:(RDLItem *)item {
   NSMutableArray<NSView *> *style = [NSMutableArray array];
   if ([item isKindOfClass:[RDLTextbox class]])
@@ -68,17 +63,11 @@
   if ([item isKindOfClass:[RDLRectangle class]])
     [style addObject:self.rectBox];
   [style addObject:self.cellBox];
-  // The rest of a style is a section of its own now; the More Style button it
-  // replaced is gone, and the panel behind it is reached from Background
-  // Image… for the one setting that is an object rather than a value.
   if (item != nil)
     [style addObject:self.styleRestBox];
   return style;
 }
 
-// What is wrong with the name that was typed, under the field, or nothing at
-// all when there is nothing wrong. It clears as soon as another item is shown
-// or a name is taken, so it is always about what is in the box now.
 - (void)sayAboutTheName:(NSString *)why {
   [self.nameHintLabel setStringValue:why ?: @""];
 }
@@ -105,14 +94,12 @@
     [pop selectItemWithTitle:name];
 }
 
-// Applied once the XIB's objects exist.
 - (void)awakeFromNib {
   [super awakeFromNib];
   [self applyExpressionContexts];
 }
 
-// Every measurement box says which unit it is in, because "0.5" means two very
-// different rectangles in the two of them.
+// "0.5" means very different sizes in inches and centimetres.
 - (void)syncUnitLabels {
   NSString *abbr = RDLAbbreviationForReportUnit(self.context.report.unit);
   NSDictionary *titles = @{
@@ -147,18 +134,13 @@
   RDLSelection *sel = self.context.selection;
   RDLItem *it = [self.context selectedItem];
   RDLBand *band = sel.scope == RDLSelectionScopeBand ? [report bandWithKey:sel.bandKey] : nil;
-  // The Report tab shows the document's own fields whatever is selected, which
-  // is the same branch the shared inspector falls to when nothing is.
   if (self.shows == RDLInspectorShowsReport) {
     it = nil;
     band = nil;
   }
 
   if (it != nil) {
-    // An item that is the contents of a tablix cell has no geometry of its
-    // own: MS-RDL ignores Top/Left/Height/Width inside CellContents, and the
-    // cell decides both. Offering the boxes would be offering to change
-    // numbers nothing reads.
+    // MS-RDL ignores Top/Left/Height/Width inside CellContents, so no geometry is offered.
     RDLTablix *cellTablix = nil;
     RDLTablixCell *cell = [report cellContainingItem:it tablix:&cellTablix];
     BOOL inCell = cell != nil;
@@ -170,20 +152,13 @@
                                                                 it.name]];
     [self.nameField setStringValue:it.name ?: @""];
     [self sayAboutTheName:nil];
-    // Its name, which an item in a cell has too; its geometry, which it does not.
     NSMutableArray *boxes = [NSMutableArray arrayWithObject:self.nameBox];
     if (!inCell)
       [boxes addObject:self.geoBox];
-    // The dataset popups are populated from the report before filling, since
-    // their contents depend on it rather than being fixed at build time.
     if ([it isKindOfClass:[RDLTextbox class]]) {
       [boxes addObject:self.textBox];
       [boxes addObject:self.textOptionsBox];
-      // What the box says, on one line: its runs as the rich-text editor shows
-      // them, with each expression tinted as a pill. Read-only, because a line
-      // of tinted runs cannot be typed back -- f(x) beside it opens the editor
-      // that can edit all of it, which is the one worth having for text that
-      // may carry formatting and expressions at once.
+      // Read-only: a line of tinted runs cannot be typed back; f(x) opens the rich-text editor.
       [self.valueField setEditable:NO];
       [self.valueField setSelectable:YES];
       [self.valueField setAttributedStringValue:[RDLRichTextCodec oneLineForItem:(RDLTextbox *)it]];
@@ -209,25 +184,18 @@
       [boxes addObject:self.tablixBox];
       [boxes addObject:self.tablixOptionsBox];
       [self syncSortingButton:self.tablixSortingButton count:[[(RDLTablix *)it sortExpressions] count]];
-      // The count, because a filter is otherwise invisible from here and a
-      // table that shows nothing is a mystery worth one word.
       [self syncFiltersButton:self.tablixFiltersButton count:[[(RDLTablix *)it filters] count]];
       [self rebuildDatasetPop:self.tablixDatasetPop selecting:[(RDLTablix *)it dataSetName]];
       [self fillRowHeightsOfTablix:(RDLTablix *)it];
     }
     [boxes addObjectsFromArray:[self commonBoxesForItem:it]];
-    // The rest of a style is a section of the Style tab now, so the button
-    // that used to open it in a panel is not stacked anywhere.
     [boxes addObject:self.styleRestBox];
     [self syncDependentControls];
     [self rebuildTogglePopFor:it];
-    // An item in a tablix cell: the column it is in, whose width is the cell's.
     NSUInteger cellRow = 0, cellColumn = 0;
     if (cell != nil && [cellTablix getRow:&cellRow column:&cellColumn ofCell:cell] &&
         [self fillColumn:(NSInteger)cellColumn ofTablix:cellTablix]) {
       [self fillRow:(NSInteger)cellRow ofTablix:cellTablix];
-      // A text box and a rectangle carry the button in their own sections, and
-      // a line's border is the line, edited in its section.
       BOOL ownSectionHasBorders = [it isKindOfClass:[RDLTextbox class]] ||
                                   [it isKindOfClass:[RDLRectangle class]] ||
                                   [it isKindOfClass:[RDLLine class]];
@@ -236,8 +204,6 @@
     }
     [self stackBoxes:[self sectionsFor:boxes ofItem:it]];
   } else if (sel.scope == RDLSelectionScopeTablixCell && sel.tablix != nil && self.shows != RDLInspectorShowsReport) {
-    // An empty cell: nothing in it to describe, so what is shown is the column
-    // it belongs to -- its width -- and the label says where in the table it is.
     [self.kindLabel setStringValue:[NSString stringWithFormat:@"Empty cell · %@ · row %ld, column %ld",
                                                           sel.tablix.name ?: @"table",
                                                           (long)sel.cellRow + 1,
@@ -258,8 +224,6 @@
     [self.bandBGField setEditable:hasStyle];
     [self.bandBGField setEnabled:hasStyle];
     [self.bandBGField setStringValue:hasStyle ? (band.style.backgroundColor ?: @"") : @""];
-    // The page header and footer choose the pages they appear on; the body is
-    // on all of them.
     BOOL pageSection = ![sel.bandKey isEqualToString:@"body"];
     [self stackBoxes:pageSection ? @[ self.bandBox, self.printBox ] : @[ self.bandBox ]];
   } else {
@@ -272,12 +236,8 @@
     NSUInteger variables = [report.variables count];
     [self.reportVariablesButton
         setTitle:variables ? [NSString stringWithFormat:@"Variables (%lu)…", (unsigned long)variables] : @"Variables…"];
-    // The report's own settings belong to the Report tab, and only to it:
-    // showing them here as well meant the same fields were editable in two
-    // places at once, with nothing to say which was which.
+    // Report settings only on the Report tab, so they are not editable in two places.
     [self stackBoxes:self.shows == RDLInspectorShowsReport ? @[ self.docBox, self.paperBox ] : @[]];
-    // Each tab says what it has to say about the report rather than repeating
-    // the Report tab's fields.
     if (self.shows == RDLInspectorShowsAttributes)
       [self.kindLabel setStringValue:@"The report's own settings are in the Report tab."];
     else if (self.shows == RDLInspectorShowsStyle)
@@ -289,10 +249,7 @@
   _reloading = NO;
 }
 
-// What MS-RDL lets each kind say. Visibility is every item's; a link is a text
-// box's or an image's; KeepTogether is on a text box, a subreport, a rectangle
-// and a data region; page breaks and a page name only on a rectangle or a
-// data region.
+// Which properties MS-RDL allows per item kind.
 - (NSArray<NSView *> *)commonBoxesForItem:(RDLItem *)it {
   NSMutableArray<NSView *> *boxes = [NSMutableArray arrayWithObject:self.visibilityBox];
   BOOL region = [it isKindOfClass:[RDLRectangle class]] || [it isKindOfClass:[RDLTablix class]] ||
@@ -306,11 +263,7 @@
   return boxes;
 }
 
-// The text boxes that could toggle `it`: every one in the report but itself,
-// by name, after None. A ToggleItem naming something else -- a text box the
-// report no longer has -- is listed too, so showing it does not lose it.
-// The scopes a text box can hide repeated values within: the report's
-// datasets and groups, by name, and whatever the file names that is not one.
+// A ToggleItem naming a missing text box is still listed, so showing it doesn't lose it.
 - (void)rebuildHideDuplicatesPopFor:(RDLTextbox *)textbox {
   [self.hideDuplicatesPop removeAllItems];
   [self.hideDuplicatesPop addItemWithTitle:@"Nothing: show every value"];
@@ -467,11 +420,7 @@
   return YES;
 }
 
-// The width of a tablix's body column, or NO when there is no such column --
-// in which case the section is not shown at all rather than shown empty. What
-// the column's cells show and how they align are the cells' own, and are edited
-// by selecting what is in them.
-// A measurement as the inspector shows it: in the report's unit.
+// In the report's unit.
 - (NSString *)stringFromInches:(CGFloat)inches {
   return [NSString stringWithFormat:@"%.3f", RDLUnitsFromInches(inches, self.context.report.unit)];
 }
@@ -491,9 +440,7 @@
                                           : @""];
 }
 
-// The two rows a tablix's columns are described by: the heading row and the
-// value row. A field is blank where the tablix has no such row -- a
-// crosstab's headings are its column groups' headers.
+// Blank where there's no such row: a crosstab's headings are its column groups' headers.
 - (void)fillRowHeightsOfTablix:(RDLTablix *)tablix {
   NSArray<RDLTablixRow *> *rows = tablix.tablixBody.rows;
   NSInteger heading = [RDLTablixStructure headingRowOfTablix:tablix];
@@ -502,7 +449,6 @@
   [self.tablixRowHField setStringValue:value >= 0 ? [self stringFromInches:rows[(NSUInteger)value].height] : @""];
 }
 
-// A height typed into one of them: that row's, set in place.
 - (BOOL)applyRowHeightControl:(id)sender {
   if (sender != self.tablixHeaderHField && sender != self.tablixRowHField)
     return NO;
@@ -518,8 +464,6 @@
   return YES;
 }
 
-// A column's width typed in: the column the selected cell item, or the selected
-// empty cell, is in -- set exactly, and in place.
 - (BOOL)applyCellControl:(id)sender {
   if (sender != self.cellWidthField && sender != self.cellRowHeightField)
     return NO;

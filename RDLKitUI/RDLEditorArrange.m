@@ -1,8 +1,7 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
 #import "RDLEditorInternal.h"
 
-// Renaming, stacking, arranging and the page: where items are and what they
-// are called.
+// Renaming, stacking, arranging and page setup.
 
 // The methods the class declares are implemented here.
 #pragma clang diagnostic ignored "-Wobjc-protocol-method-implementation"
@@ -33,9 +32,7 @@
   return YES;
 }
 
-// Undone by putting back exactly what was there, rather than by renaming back:
-// a reference to the new name that was already in the report before the rename
-// is not the rename's to change.
+// Undone by restoring the old value, not renaming back: references to the new name that predate the rename aren't the rename's.
 - (void)replaceValueAtSite:(RDLReferenceSite *)site with:(id)value {
   [[self undoProxy] replaceValueAtSite:site with:[site value]];
   [site setValue:value];
@@ -44,7 +41,6 @@
 
 #pragma mark - Stacking
 
-// Where `item` would land among `siblings` if its ZIndex were `z`.
 static NSUInteger RDLPaintPositionWith(NSArray<RDLItem *> *siblings, RDLItem *item, NSInteger z) {
   NSUInteger below = 0, listed = [siblings indexOfObjectIdenticalTo:item];
   for (NSUInteger i = 0; i < [siblings count]; i++) {
@@ -85,8 +81,6 @@ static NSUInteger RDLStackingTarget(NSUInteger at, NSUInteger count, RDLStacking
   NSArray<RDLItem *> *order = RDLItemsInPaintOrder(siblings);
   NSUInteger at = [order indexOfObjectIdenticalTo:item];
   NSUInteger to = RDLStackingTarget(at, [order count], move);
-  // One ZIndex, where one will do: just above the item it passes, or just
-  // below it.
   RDLItem *passed = order[to];
   NSInteger z = to > at ? passed.zIndex + 1 : passed.zIndex - 1;
   if (move == RDLStackingMoveToFront)
@@ -99,7 +93,6 @@ static NSUInteger RDLStackingTarget(NSUInteger at, NSUInteger count, RDLStacking
   if (z >= 0 && RDLPaintPositionWith(siblings, item, z) == to) {
     [self setValue:@(z) forKeyPath:@"zIndex" ofItem:item];
   } else {
-    // No room: the siblings numbered afresh in the order they are to have.
     NSMutableArray<RDLItem *> *wanted = [order mutableCopy];
     [wanted removeObjectAtIndex:at];
     [wanted insertObject:item atIndex:to];
@@ -115,9 +108,6 @@ static NSUInteger RDLStackingTarget(NSUInteger at, NSUInteger count, RDLStacking
 
 #pragma mark - Arranging several items
 
-// Where an item sits along the edge in question, and what moving it there
-// means: aligning sets one coordinate, so each edge is a pair of small
-// functions over the item's box.
 static CGFloat RDLEdgeOf(RDLItem *item, RDLAlignEdge edge) {
   switch (edge) {
   case RDLAlignEdgeLeft:
@@ -193,9 +183,7 @@ static BOOL RDLEdgeIsVertical(RDLAlignEdge edge) {
   return any;
 }
 
-// The gaps between them made equal: the two furthest apart stay where they
-// are, and the rest are spread between them in the order they lie, not the
-// order they were selected in.
+// The two furthest apart stay; the rest are spread in spatial order, not selection order.
 - (BOOL)distributeItems:(NSArray<RDLItem *> *)items along:(RDLDistributeAxis)axis {
   if ([items count] < 3 || axis == RDLDistributeAxisUnspecified || ![self canArrangeItems:items])
     return NO;
@@ -205,8 +193,6 @@ static BOOL RDLEdgeIsVertical(RDLAlignEdge edge) {
     return x < y ? NSOrderedAscending : (x > y ? NSOrderedDescending : NSOrderedSame);
   }];
   RDLItem *first = [inOrder firstObject], *last = [inOrder lastObject];
-  // The room left over once the items themselves are taken out of the span,
-  // shared equally between them.
   CGFloat span = horizontal ? (last.left + last.width) - first.left : (last.top + last.height) - first.top;
   CGFloat used = 0;
   for (RDLItem *item in inOrder)
@@ -246,16 +232,11 @@ static BOOL RDLEdgeIsVertical(RDLAlignEdge edge) {
 - (void)resizeItem:(RDLItem *)item toWidth:(CGFloat)width height:(CGFloat)height {
   if (item == nil)
     return;
-  // A box has a least size, because a box of no size is one nobody can grab.
-  // A line is not a box: it runs across or down, and the axis it does not run
-  // along is nothing at all -- clamping that to a hundredth of an inch is what
-  // made every line in this designer a shallow diagonal.
+  // Lines aren't clamped on their thin axis; doing so made every line a shallow diagonal.
   BOOL isLine = [item isKindOfClass:[RDLLine class]];
   CGFloat newW = [RDLEditor snap:MAX(isLine ? 0 : 0.1, width)];
   CGFloat newH = [RDLEditor snap:MAX(isLine ? 0 : 0.02, height)];
-  // A data region is as wide as its columns and as tall as its rows: setting
-  // its own width would leave the grid inside it the size it was and the two
-  // drawn on top of each other. Its lines share the change out instead.
+  // A tablix's size is its lines'; setting its width alone would leave the grid as it was.
   if ([item isKindOfClass:[RDLTablix class]]) {
     RDLTablix *tablix = (RDLTablix *)item;
     [self changeStructureOfTablix:tablix
@@ -266,7 +247,6 @@ static BOOL RDLEdgeIsVertical(RDLAlignEdge edge) {
                            }];
     return;
   }
-  // A line of no length either way is not a line.
   if (isLine && newW <= 0 && newH <= 0)
     return;
   if (newW == item.width && newH == item.height)
@@ -282,8 +262,6 @@ static BOOL RDLEdgeIsVertical(RDLAlignEdge edge) {
 
 #pragma mark - Page setup
 
-// The body's width for the page as it now is: what the side margins leave,
-// less the gaps between columns, shared among them.
 - (void)fitBodyWidth {
   RDLReport *report = self.document.report;
   RDLPage *page = report.page;
@@ -354,7 +332,6 @@ static BOOL RDLEdgeIsVertical(RDLAlignEdge edge) {
   [self beginGroup:@"Page Background"];
   if (style == nil && wanted) {
     style = [[RDLStyle alloc] init];
-    // A bare style: it states nothing but what is set on it.
     [self setReportValue:style forKeyPath:@"page.style"];
   }
   [self setReportValue:wanted forKeyPath:@"page.style.backgroundColor"];

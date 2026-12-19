@@ -6,8 +6,6 @@
 
 #pragma mark - The parser
 
-// Words that begin a statement this kit does not run, or that can only close
-// one.
 static NSSet<NSString *> *RDLCodeReservedWords(void) {
   return [NSSet setWithArray:@[
     @"end", @"else", @"elseif", @"next", @"loop", @"case", @"wend", @"function", @"sub", @"try", @"catch",
@@ -18,9 +16,7 @@ static NSSet<NSString *> *RDLCodeReservedWords(void) {
   ]];
 }
 
-// Reading a module from the tokens the shared lexer made. Visual Basic is
-// written in lines, so a statement ends where its line does; everything else is
-// ordinary recursive descent over a cursor.
+// VB is written in lines, so a statement ends where its line does.
 @implementation RDLCodeReader {
   NSArray *_toks;  // RDLTok, with the line breaks kept
   NSUInteger _at;
@@ -63,9 +59,7 @@ static NSSet<NSString *> *RDLCodeReservedWords(void) {
   return last ? last.line : 0;
 }
 
-// A name, whatever it was classified as: the lexer calls a name a function when
-// the expression catalogue has one by that spelling, so Visual Basic's own
-// words can arrive as either.
+// The lexer calls a name a function when the catalogue has one by that spelling, so VB's words can arrive as either.
 static BOOL RDLTokIsWord(RDLTok *t, NSString *word) {
   return t != nil && (t.kind == RDLExprTokenKindIdentifier || t.kind == RDLExprTokenKindFunction) &&
          [t.s caseInsensitiveCompare:word] == NSOrderedSame;
@@ -82,7 +76,6 @@ static BOOL RDLTokIsWord(RDLTok *t, NSString *word) {
   return YES;
 }
 
-// Two words in a row, as "End If" and "Select Case" are written.
 - (BOOL)matchWord:(NSString *)first then:(NSString *)second {
   if (!RDLTokIsWord([self peek], first) || !RDLTokIsWord([self peekAt:1], second))
     return NO;
@@ -112,7 +105,6 @@ static BOOL RDLTokIsWord(RDLTok *t, NSString *word) {
   return t != nil && t.kind == RDLExprTokenKindNewline;
 }
 
-// Past the end of this statement's line, and any blank lines after it.
 - (void)skipNewlines {
   while ([self atNewline])
     _at += 1;
@@ -128,8 +120,6 @@ static BOOL RDLTokIsWord(RDLTok *t, NSString *word) {
   [_problems addObject:[NSString stringWithFormat:@"line %lu: %@", (unsigned long)line, text]];
 }
 
-// The tokens of this line from `from`, as they were written, for a problem that
-// has to quote what it could not read.
 - (NSString *)textFrom:(NSUInteger)from to:(NSUInteger)to {
   NSMutableString *out = [NSMutableString string];
   for (NSUInteger i = from; i < to && i < [_toks count]; i++) {
@@ -152,8 +142,7 @@ static BOOL RDLTokIsWord(RDLTok *t, NSString *word) {
 
 #pragma mark Expressions
 
-// An expression running to the end of the line, or to one of `stops` outside
-// brackets. The tokens are the module's own: nothing is re-lexed.
+// The tokens are the module's own: nothing is re-lexed.
 - (RDLExpr *)expressionUntil:(NSArray<NSString *> *)stops stoppedAt:(NSString **)outStop {
   if (outStop)
     *outStop = nil;
@@ -162,9 +151,7 @@ static BOOL RDLTokIsWord(RDLTok *t, NSString *word) {
     RDLTok *t = [self peek];
     BOOL open = t.kind == RDLExprTokenKindPunctuation && [t.s isEqualToString:@"("];
     BOOL close = t.kind == RDLExprTokenKindPunctuation && [t.s isEqualToString:@")"];
-    // A stop is looked for before the brackets are counted, or a ")" would
-    // always be taken as closing one and could never end anything -- which is
-    // what a parameter's default value ends at.
+    // Stops are checked before brackets, or a ")" could never end a parameter's default value.
     if (depth == 0) {
       BOOL stopped = NO;
       for (NSString *stop in stops) {
@@ -236,8 +223,7 @@ static BOOL RDLTokIsWord(RDLTok *t, NSString *word) {
     }
     [self skipNewlines];
   }
-  // A statement that is a bare name has to be one of the module's functions,
-  // called without arguments; only now are they all known.
+  // Only now are all the module's functions known.
   for (RDLCodeStatement *s in _bareCalls)
     if (_functions[[s.name lowercaseString]] == nil)
       [self problemAt:s.line
@@ -303,9 +289,6 @@ static BOOL RDLTokIsWord(RDLTok *t, NSString *word) {
   return RDLCodeTypeNamed(name);
 }
 
-// `inList` is a parameter list's: a default value there ends at the comma
-// before the next parameter or at the bracket that closes the list, where a
-// Dim's ends at the end of its line.
 - (RDLCodeDeclarator *)declaratorAllowingOptional:(BOOL)allowOptional {
   if (allowOptional) {
     [self matchWord:@"optional"];
@@ -346,8 +329,7 @@ static BOOL RDLTokIsWord(RDLTok *t, NSString *word) {
 
 #pragma mark Statements
 
-// Statements until one of `ends` begins a line. The word is left unconsumed:
-// whoever asked for them decides what it closes.
+// The ending word is left for the caller to consume.
 - (NSArray<RDLCodeStatement *> *)statementsUntilWords:(NSArray<NSString *> *)ends {
   NSMutableArray<RDLCodeStatement *> *out = [NSMutableArray array];
   [self skipNewlines];
@@ -443,7 +425,6 @@ static BOOL RDLTokIsWord(RDLTok *t, NSString *word) {
     return [self doFromLine:line];
   }
 
-  // A word that only ever closes something, or one this kit does not run.
   RDLTok *first = [self peek];
   if (first && (first.kind == RDLExprTokenKindIdentifier || first.kind == RDLExprTokenKindFunction) &&
       [RDLCodeReservedWords() containsObject:[first.s lowercaseString]]) {
@@ -454,7 +435,6 @@ static BOOL RDLTokIsWord(RDLTok *t, NSString *word) {
     return nil;
   }
 
-  // An assignment: a name, then = or one of the compound operators.
   if (first && (first.kind == RDLExprTokenKindIdentifier || first.kind == RDLExprTokenKindFunction)) {
     RDLTok *second = [self peekAt:1];
     NSArray<NSString *> *compound = @[ @"+", @"-", @"*", @"/", @"&" ];
@@ -473,8 +453,7 @@ static BOOL RDLTokIsWord(RDLTok *t, NSString *word) {
       NSUInteger valueTo = [self endOfLine];
       _at = valueTo;
       if (compoundOp) {
-        // x += e is x = x + (e): the expression language's own + then decides
-        // between adding and joining. Built from tokens, not from text.
+        // x += e is x = x + (e), so the language's + decides between adding and joining.
         NSMutableArray *made = [NSMutableArray array];
         [made addObject:RDLCodeMakeToken(RDLExprTokenKindIdentifier, first.s)];
         [made addObject:RDLCodeMakeToken(RDLExprTokenKindOperator, compoundOp)];
@@ -493,7 +472,7 @@ static BOOL RDLTokIsWord(RDLTok *t, NSString *word) {
     }
   }
 
-  // Anything else is a call, and a bare name is a call of the module's own.
+  // A bare name is a call of the module's own function.
   NSUInteger to = [self endOfLine];
   s.kind = RDLCodeStatementKindCall;
   s.expression = [self expressionFrom:from to:to];
@@ -525,7 +504,6 @@ static BOOL RDLTokIsWord(RDLTok *t, NSString *word) {
   NSMutableArray<RDLCodeBranch *> *branches = [NSMutableArray array];
 
   if (![self atNewline] && ![self atEnd]) {
-    // If c Then statement [Else statement], all on one line.
     RDLCodeStatement *thenStatement = [self statementAllowingBlocks:NO];
     [branches addObject:RDLCodeBranchOf(condition, thenStatement ? @[ thenStatement ] : @[])];
     if ([self matchWord:@"else"]) {
@@ -581,8 +559,7 @@ static BOOL RDLTokIsWord(RDLTok *t, NSString *word) {
   s.line = line;
   s.kind = RDLCodeStatementKindSelect;
   s.expression = [self expressionUntil:@[] stoppedAt:NULL];
-  // The subject, worked out once, is kept in a local no report can name, one
-  // for each Select nested inside another.
+  // A local no report can name, one per nesting depth.
   s.name = [NSString stringWithFormat:@"__rdlselect%lu", (unsigned long)_selectDepth];
   _selectDepth += 1;
   NSMutableArray<RDLCodeBranch *> *branches = [NSMutableArray array];
@@ -614,8 +591,7 @@ static BOOL RDLTokIsWord(RDLTok *t, NSString *word) {
   return s;
 }
 
-// Case 1, 2 To 5, Is > 9 as one condition on the subject, built as tokens: the
-// subject's name, the comparison the clause means, and the clause itself.
+// Case 1, 2 To 5, Is > 9 as one condition on the subject.
 - (RDLExpr *)caseConditionOn:(NSString *)subject line:(NSUInteger)line {
   NSMutableArray *made = [NSMutableArray array];
   NSArray<NSString *> *operators = @[ @"<=", @">=", @"<>", @"<", @">", @"=" ];
@@ -629,7 +605,7 @@ static BOOL RDLTokIsWord(RDLTok *t, NSString *word) {
     [made addObject:RDLCodeMakeToken(RDLExprTokenKindPunctuation, @"(")];
 
     if ([stop isEqualToString:@"to"]) {
-      // a To b: the subject between the two, inclusive.
+      // inclusive
       _at += 1;
       NSUInteger upperFrom = _at;
       [self expressionUntil:@[ @"," ] stoppedAt:&stop];
@@ -647,7 +623,6 @@ static BOOL RDLTokIsWord(RDLTok *t, NSString *word) {
       [made addObject:RDLCodeMakeToken(RDLExprTokenKindIdentifier, @"And")];
       compare(@"<=", upperFrom, upperTo);
     } else {
-      // Is > 9, or a bare value meaning equal to it.
       NSUInteger valueFrom = clauseFrom;
       NSString *op = @"=";
       if (RDLTokIsWord(_toks[clauseFrom], @"is")) {
@@ -676,7 +651,6 @@ static BOOL RDLTokIsWord(RDLTok *t, NSString *word) {
   return e;
 }
 
-// A loop variable, perhaps with As: its name, and the type it says.
 - (NSString *)loopVariableType:(RDLCodeType *)type {
   RDLTok *nameTok = [self peek];
   if (nameTok == nil || (nameTok.kind != RDLExprTokenKindIdentifier &&

@@ -1,12 +1,8 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// Putting things on the page and working on the canvas, with the mouse and
-// the keyboard (RDL-DESIGNER-USE-CASES.md, D and E), and undoing each of it
-// (Q).
+// Putting things on the page and working on the canvas with the mouse and keyboard.
 #import "RDLUITestCase.h"
 
-// What a drop says about itself: where it is, what it carries, and where it
-// came from -- what a drop destination asks of NSDraggingInfo.
+// What a drop destination asks of NSDraggingInfo.
 @interface RDLUIDraggingInfo : NSObject
 @property (nonatomic, strong) NSPasteboard *pasteboard;
 @property (nonatomic, strong) NSValue *location;
@@ -35,8 +31,6 @@
   return [doc undoManager];
 }
 
-// INS-01, UND-03: each kind the Add Element panel offers lands in the body,
-// selected; one undo takes it off again and redo puts it back.
 - (void)testEveryKindFromTheAddElementPanel {
   RDLDocument *doc = [self newBlankReport];
   RDLReport *report = doc.report;
@@ -57,7 +51,6 @@
     XCTAssertEqual([report.body.items count], before + 1, @"redo should put %@ back", kind);
   }
   RDLUISnapshot(@"INS-01-every-kind");
-  // And the panel itself, within its window.
   RDLUIWhenModal(^(NSWindow *panel) {
     for (NSString *problem in RDLUILayoutProblems(panel))
       XCTFail(@"the Add Element panel: %@", problem);
@@ -69,17 +62,11 @@
   XCTAssertEqual([report.body.items count], count, @"Cancel adds nothing");
 }
 
-// CAN-01, CAN-02, CAN-03, CAN-05, CAN-07, CAN-11, UND-02: select with the
-// mouse, add to the selection with Shift, move the selection by dragging,
-// resize by a handle, align from the menu, delete with the key -- each one
-// undo step.
 - (void)testSelectMoveResizeAlignAndDelete {
   RDLDocument *doc = [self newBlankReport];
   RDLEditingContext *ctx = [self contextOf:doc];
   RDLCanvasView *canvas = [self canvasOf:doc];
   NSMutableArray<RDLItem *> *boxes = [NSMutableArray array];
-  // Each new one lands selected, and is moved out of the way of the next
-  // with the inspector's geometry, as a person would type it.
   for (int i = 0; i < 3; i++) {
     [ctx.selection selectBandWithKey:@"body"];
     [boxes addObject:[self addElement:@"Textbox" toDocument:doc]];
@@ -93,14 +80,12 @@
   XCTAssertEqualWithAccuracy(boxes[2].left, 1.1, 0.001, @"Left typed into the inspector");
   XCTAssertEqualWithAccuracy(boxes[2].top, 1.7, 0.001, @"Top typed into the inspector");
 
-  // Shift-click the other two: all three, the first as the anchor.
   [self clickItem:boxes[0] inDocument:doc flags:0];
   [self clickItem:boxes[1] inDocument:doc flags:NSEventModifierFlagShift];
   [self clickItem:boxes[2] inDocument:doc flags:NSEventModifierFlagShift];
   XCTAssertEqual([ctx.selection.items count], (NSUInteger)3, @"shift-click adds to the selection");
   XCTAssertEqual([ctx selectedItem], boxes[0], @"the first selected stays the anchor");
 
-  // Align their left edges to the first's: one step.
   XCTAssertTrue(RDLUIMenu(@"Edit > Align > Left Edges"), @"Align is offered over three boxes");
   for (RDLItem *b in boxes)
     XCTAssertEqualWithAccuracy(b.left, 0.5, 0.001, @"%@ lines up with the first", b.name);
@@ -109,8 +94,6 @@
   RDLUIKey('Z', NSEventModifierFlagCommand | NSEventModifierFlagShift);
   XCTAssertEqualWithAccuracy(boxes[2].left, 0.5, 0.001, @"redo aligns again");
 
-  // Drag the group by one of its members: everything selected moves
-  // together, as one undo step.
   CGFloat zoom = ctx.zoom > 0 ? ctx.zoom : 1;
   NSRect r = [self rectOfItem:boxes[1] inDocument:doc];
   NSPoint from = NSMakePoint(NSMidX(r), NSMidY(r));
@@ -125,7 +108,6 @@
     XCTAssertEqualWithAccuracy(boxes[i].left, [was[i] doubleValue], 0.001,
                                @"one undo puts %@ back: a drag is one step", boxes[i].name);
 
-  // Resize the first by its bottom-right handle.
   [self clickItem:boxes[0] inDocument:doc flags:0];
   r = [self rectOfItem:boxes[0] inDocument:doc];
   CGFloat width = boxes[0].width, height = boxes[0].height;
@@ -134,7 +116,6 @@
   XCTAssertEqualWithAccuracy(boxes[0].height, height + 0.25, 0.06, @"and makes it taller");
   XCTAssertEqualWithAccuracy(boxes[0].left, 0.5, 0.001, @"the opposite corner stays put");
 
-  // Nudge with the arrow keys: a burst is one step.
   CGFloat top = boxes[0].top;
   RDLUIKeyInWindow([canvas window], NSDownArrowFunctionKey, 0);
   RDLUIKeyInWindow([canvas window], NSDownArrowFunctionKey, 0);
@@ -143,22 +124,18 @@
   RDLUIKey('z', NSEventModifierFlagCommand);
   XCTAssertEqualWithAccuracy(boxes[0].top, top, 0.001, @"one undo takes the whole burst back");
 
-  // Delete it with the key, and bring it back.
   NSUInteger count = [doc.report.body.items count];
   [self clickItem:boxes[0] inDocument:doc flags:0];
   RDLUIKeyInWindow([canvas window], NSDeleteCharacter, 0);
   XCTAssertEqual([doc.report.body.items count], count - 1, @"Delete takes the selected box off");
   RDLUIKey('z', NSEventModifierFlagCommand);
   XCTAssertEqual([doc.report.body.items count], count, @"and undo brings it back");
-  // The forward-delete key too (CAN-11).
   [self clickItem:boxes[1] inDocument:doc flags:0];
   RDLUIKeyInWindow([canvas window], NSDeleteFunctionKey, 0);
   XCTAssertEqual([doc.report.body.items count], count - 1, @"forward delete takes it off as well");
   RDLUISnapshot(@"CAN-select-move-resize");
 }
 
-// CAN-09: a double click edits a text box in place; what is typed is its
-// value once the edit ends.
 - (void)testTypingIntoATextboxInPlace {
   RDLDocument *doc = [self newBlankReport];
   RDLEditingContext *ctx = [self contextOf:doc];
@@ -173,7 +150,6 @@
                 NSStringFromClass([editing class]));
   RDLUIKey('a', NSEventModifierFlagCommand);
   RDLUIType(@"Hello there");
-  // Clicking the paper elsewhere ends the edit.
   RDLUIClickAt(canvas, NSMakePoint(NSMaxX(r) + 150, NSMaxY(r) + 150), 1, 0);
   NSString *text = [box textAsWritten];
   XCTAssertEqualObjects(text, @"Hello there", @"the box holds what was typed");
@@ -182,13 +158,11 @@
   XCTAssertNotEqualObjects(undone, @"Hello there", @"and one undo takes the typing back");
 }
 
-// CAN-10: copy and paste, and duplicate, from the keyboard: a deep copy
-// with a fresh name, offset from the original.
 - (void)testCopyPasteAndDuplicate {
   RDLDocument *doc = [self newBlankReport];
   RDLEditingContext *ctx = [self contextOf:doc];
   [ctx.selection selectBandWithKey:@"body"];
-  // A text box: something pasted while a rectangle is selected goes into it.
+  // Something pasted while a rectangle is selected goes into it.
   RDLItem *box = [self addElement:@"Textbox" toDocument:doc];
   [self clickItem:box inDocument:doc flags:0];
   NSUInteger count = [doc.report.body.items count];
@@ -205,8 +179,6 @@
   XCTAssertEqual([doc.report.body.items count], count + 1, @"⌘X cuts");
 }
 
-// WIN-04: ⌘= and ⌘- step through the zoom control's own list, and the
-// canvas grows and shrinks with it.
 - (void)testZoomingFromTheKeyboardAndTheControl {
   RDLDocument *doc = [self newBlankReport];
   RDLEditingContext *ctx = [self contextOf:doc];
@@ -225,10 +197,8 @@
   XCTAssertTrue(ctx.zoom < 1.0, @"⌘- zooms out");
   XCTAssertTrue(RDLUIChoosePopUp(zoomPop, @"200%"), @"the control offers 200%%");
   XCTAssertEqualWithAccuracy(ctx.zoom, 2.0, 0.001, @"choosing 200%% in the control zooms to it");
-  // The paper twice the size; the margin round it stays as it was.
   XCTAssertTrue(NSWidth([canvas frame]) > 1.8 * width, @"the canvas is about twice as wide: %.0f from %.0f",
                 NSWidth([canvas frame]), width);
-  // What is on it is where it is at any zoom: a click still lands on it.
   [ctx.selection selectBandWithKey:@"body"];
   RDLItem *box = [self addElement:@"Textbox" toDocument:doc];
   [ctx.selection selectReport];
@@ -237,8 +207,6 @@
   RDLUISnapshot(@"WIN-04-zoom-200");
 }
 
-// INS-04: a field dragged from the Insert tab to the page is a text box
-// bound to it, named after it, where it was dropped.
 - (void)testDraggingAFieldOntoThePage {
   RDLDocument *doc = [self openWithFileMenu:[self copyOfSample:@"StudioRoster"]];
   RDLCanvasView *canvas = [self canvasOf:doc];
@@ -258,7 +226,6 @@
   if (row < 0)
     return;
   NSUInteger before = [doc.report.body.items count];
-  // Into the body, a little way in from its top left, scrolled into sight.
   NSPoint drop = NSZeroPoint;
   CGFloat zoom = [self contextOf:doc].zoom > 0 ? [self contextOf:doc].zoom : 1;
   for (RDLBandFrame *band in [[canvas geometry] bandFrames])
@@ -276,10 +243,7 @@
                 NSStringFromRect(r), NSStringFromPoint(drop));
 }
 
-// A drag from a table row to the canvas: the table's own data source writes
-// the pasteboard, and the canvas performs the drop at `point` -- the two
-// halves of a drag that are the application's. (The window server's half,
-// moving the image, is not something posted events can run.)
+// Runs the application's halves of a drag; the window server's half cannot be posted as events.
 - (BOOL)drag:(NSInteger)row of:(NSTableView *)table to:(NSPoint)point in:(NSView *)view {
   NSPasteboard *pb = [NSPasteboard pasteboardWithName:@"RDLDesignerUITestsDrag"];
   [pb clearContents];

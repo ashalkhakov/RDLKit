@@ -1,6 +1,5 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-// RDLLayoutEngine, which renders a report into pages, each render an
-// RDLLayoutSession.
+// Renders a report into pages, one RDLLayoutSession per render.
 #import "RDLLayoutEngine.h"
 #import "RDLReport.h"
 #import "RDLExpression.h"
@@ -28,7 +27,7 @@
 - (instancetype)init {
   self = [super init];
   if (self)
-    _recursionLevel = -1; // see RDLEvalScope
+    _recursionLevel = -1;
   return self;
 }
 @end

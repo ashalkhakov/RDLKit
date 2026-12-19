@@ -1,6 +1,5 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-// What an item says for one instance: its expressions evaluated, its style
-// resolved, its text and paragraphs.
+// What an item says for one instance: its expressions evaluated, its style resolved, its text and paragraphs.
 #import "RDLLayoutEngine.h"
 #import "RDLReport.h"
 #import "RDLExpression.h"
@@ -27,9 +26,7 @@ CGFloat RDLHeaderWidth(NSArray<RDLTablixMember *> *members) {
   return max;
 }
 
-// A grouping/sort/filter value against one row. A literal that names a field
-// ("Fields!Total.Value" written without the "=") still resolves against the
-// row, which is why this is not just -[RDLValue evaluateInScope:].
+// A literal naming a field ("Fields!Total.Value" without "=") still resolves against the row.
 id RDLEvalRow(RDLValue *value, id row, RDLEvalScope *scope) {
   if (value == nil)
     return @"";
@@ -45,8 +42,7 @@ id RDLEvalRow(RDLValue *value, id row, RDLEvalScope *scope) {
   }
   if (scope)
     return [value evaluateInScope:[scope scopeBy:^(RDLEvalScope *in) { in.row = row; }]];
-  // No scope to evaluate in, so no dataset to map the name through: the field
-  // the expression names, read by that name.
+  // No scope means no dataset to map the name through: read the field by the name the expression gives.
   NSString *f = [value fieldRead];
   if (f && row) {
     id v = RDLRowValue(row, f);
@@ -62,9 +58,7 @@ NSString *RDLAsStr(id v) {
   return [v description];
 }
 
-// Visibility/Hidden: constant true/false or an `=` expression.
-// An expression with nothing to evaluate against stays visible, rather than
-// disappearing from a preview that has no data bound yet.
+// An expression with nothing to evaluate against stays visible, so a preview with no data shows it.
 BOOL RDLIsHiddenExpr(RDLValue *hidden, RDLEvalScope *scope) {
   if (hidden == nil)
     return NO;
@@ -73,11 +67,7 @@ BOOL RDLIsHiddenExpr(RDLValue *hidden, RDLEvalScope *scope) {
   return [hidden evaluateBoolInScope:nil];
 }
 
-// Styles may carry `=` expressions (conditional formatting), kept apart from
-// the constants in style.expressions. Resolve them per instance at layout time
-// so backends only ever see constants; returns the original object when the
-// style is fully static.
-// A border resolves independently of the style that holds it.
+// Style expressions are resolved per instance so backends only see constants; a fully static style is returned as is.
 static RDLBorder *RDLResolveBorder(RDLBorder *b, RDLEvalScope *scope) {
   if (b == nil || b.expressions == nil || [b.expressions isEmpty])
     return b;
@@ -93,8 +83,7 @@ static BOOL RDLBorderIsDynamic(RDLBorder *b) {
   return b.expressions != nil && ![b.expressions isEmpty];
 }
 
-// Borders carry their own expressions, so a style with none of its own may
-// still need resolving.
+// Borders carry their own expressions, so a style with none of its own may still need resolving.
 static BOOL RDLStyleIsDynamic(RDLStyle *s) {
   if (s.expressions != nil && ![s.expressions isEmpty])
     return YES;
@@ -103,11 +92,7 @@ static BOOL RDLStyleIsDynamic(RDLStyle *s) {
          RDLBorderIsDynamic(s.borderBottom);
 }
 
-// The culture a report renders in. Language may be a code or an expression --
-// "=User!Language" to follow the reader, "=Parameters!Culture.Value" to let
-// them pick -- so it is evaluated, and evaluated after the scope knows who is
-// reading and what the parameters are. A report that names none renders in the
-// machine's own culture, which is the fallback RDL describes.
+// Language may be an expression ("=User!Language"), so it is evaluated once the scope knows the reader and parameters; none means the machine's culture, per RDL.
 void RDLApplyReportLanguage(RDLEvalScope *scope, RDLReport *report) {
   if ([scope.userLanguage length] == 0)
     scope.userLanguage = RDLHostLanguage();
@@ -117,16 +102,8 @@ void RDLApplyReportLanguage(RDLEvalScope *scope, RDLReport *report) {
   }
 }
 
-// The style an item draws with once TextAlign General has been decided:
-// numbers right, everything else left. The decision is made from the evaluated
-// value, not from the string it was formatted into -- the evaluator already
-// knows whether it produced a number, and reading "1,234.00" back out of the
-// text to guess would be undoing work that was done properly. (A date is a
-// number to nobody here: it goes left, which is what the audit describes.)
-//
-// The style is copied rather than changed: RDLResolveStyle hands back the
-// item's own style object when nothing in it is an expression, and writing to
-// that would edit the report.
+// Decided from the evaluated value, not its formatted text; dates go left.
+// Copied: RDLResolveStyle may return the item's own style object.
 RDLStyle *RDLStyleResolvingGeneralAlign(RDLStyle *style, id value) {
   RDLTextAlign align = style ? style.textAlign : RDLTextAlignGeneral;
   if (align != RDLTextAlignGeneral && align != RDLTextAlignUnspecified)
@@ -137,8 +114,7 @@ RDLStyle *RDLStyleResolvingGeneralAlign(RDLStyle *style, id value) {
   return out;
 }
 
-// How a value in a style is written: the style's Format, culture, calendar and
-// digits, in the scope's culture where the style names none.
+// In the scope's culture where the style names none.
 RDLTextFormatting *RDLFormattingOf(RDLStyle *style, NSString *language) {
   RDLTextFormatting *formatting = [[RDLTextFormatting alloc] init];
   formatting.format = style.format;
@@ -165,7 +141,6 @@ RDLStyle *RDLResolveStyle(RDLStyle *s, RDLEvalScope *scope) {
   r.calendar = e.calendar ? RDLCalendarFromString([e.calendar evaluateTextInScope:scope]) : s.calendar;
   r.numeralLanguage = e.numeralLanguage ? [e.numeralLanguage evaluateTextInScope:scope] : s.numeralLanguage;
   r.numeralVariant = e.numeralVariant ? [[e.numeralVariant evaluateTextInScope:scope] integerValue] : s.numeralVariant;
-  // A vocabulary property's expression yields one of that vocabulary's names.
   r.fontWeight = e.fontWeight ? RDLFontWeightFromString([e.fontWeight evaluateTextInScope:scope])
                               : s.fontWeight;
   r.fontStyle =
@@ -221,8 +196,7 @@ RDLStyle *RDLResolveStyle(RDLStyle *s, RDLEvalScope *scope) {
   return r;
 }
 
-// The unit is part of the value now, so "0.5in" is half an inch rather than
-// the half a point [raw doubleValue] used to read it as.
+// The unit is part of the value, so "0.5in" is half an inch.
 CGFloat RDLPtToIn(RDLLength *length, CGFloat fallbackPt) {
   CGFloat pt = length ? [length points] : 0;
   if (pt <= 0)
@@ -230,11 +204,7 @@ CGFloat RDLPtToIn(RDLLength *length, CGFloat fallbackPt) {
   return pt / RDLPointsPerInch;
 }
 
-// Deterministic, backend-independent text height estimate for CanGrow.
-// A text box's paragraphs with every run evaluated and formatted -- each run in
-// its own format and culture where it names one -- which is what is drawn, and
-// so what has to be measured. `joined` receives their text, a line each.
-// A value evaluated for this instance, as text; nil when it is empty.
+// nil when empty.
 static NSString *RDLEvaluatedText(RDLValue *value, RDLEvalScope *scope) {
   NSString *text = value ? [value evaluateTextInScope:scope] : nil;
   return [text length] ? text : nil;
@@ -244,20 +214,16 @@ NSArray<RDLLaidOutParagraph *> *RDLEvaluatedParagraphs(RDLTextbox *tb, RDLStyle 
                                                        RDLEvalScope *scope, NSString **joined) {
   NSMutableArray<RDLLaidOutParagraph *> *spans = [NSMutableArray array];
   for (RDLParagraph *para in tb.paragraphs) {
-    // Run and paragraph styles may be expressions too, evaluated for this
-    // instance like the text itself.
     RDLLaidOutParagraph *outPara = [[RDLLaidOutParagraph alloc] init];
     outPara.style = RDLResolveStyle(para.style, scope);
     [outPara takeLayoutFrom:para];
     [spans addObject:outPara];
-    // Markup may break the paragraph into several; the runs after it go on in
-    // the last of them, or on a line of their own when the markup ended a block.
+    // Markup may break the paragraph into several; later runs go on in the last, or on a new line if the markup ended a block.
     BOOL breakPending = NO;
     for (RDLTextRun *run in para.runs) {
       RDLLaidOutRun *outRun = [[RDLLaidOutRun alloc] init];
       RDLStyle *runStyle = RDLResolveStyle(run.style, scope);
       outRun.style = runStyle;
-      // The run's own Format, culture, calendar and digits, else the text box's.
       outRun.text = [RDLExpression formatValue:[run.value evaluateInScope:scope]
                                      formatting:RDLFormattingOf([RDLStyle styleByMerging:runStyle over:style], scope.language)];
       outRun.label = RDLEvaluatedText(run.label, scope);

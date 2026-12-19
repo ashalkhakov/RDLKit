@@ -9,10 +9,7 @@
 
 #pragma mark - Text of a Double
 
-// A Double or a Single as .NET Framework writes one with no format: rounded
-// to its significant digits, trailing zeros dropped, and 1E-05 or 1.5E+20 when
-// the exponent is at most -5 or at least the digit count. CStr(0.1 + 0.2) is
-// "0.3" there.
+// As .NET Framework writes it with no format: significant digits, trailing zeros dropped, E notation when the exponent is <= -5 or >= the digit count.
 NSString *RDLGeneralNumberText(double d, int digits) {
   if (isnan(d))
     return @"NaN";
@@ -52,20 +49,18 @@ NSString *RDLGeneralNumberText(double d, int digits) {
 
 #pragma mark - .NET's number formats
 
-// A standard format is a letter and at most two digits of precision.
 static const NSUInteger kRDLStandardFormatLengthLimit = 3;
 static const NSInteger kRDLDefaultExponentDecimalDigits = 6;
-// How many digits an exponent has at least: E+003 in E, E+03 in G and R.
+// E+003 in E, E+03 in G and R.
 static const NSUInteger kRDLExponentFormatDigits = 3;
 static const NSUInteger kRDLGeneralExponentDigits = 2;
 static const NSInteger kRDLDefaultGroupSize = 3;
-// G's precision when none is given, by type, as .NET has it.
+// As .NET has it, by type.
 static const NSInteger kRDLShortGeneralDigits = 5;
 static const NSInteger kRDLIntegerGeneralDigits = 10;
 static const NSInteger kRDLLongGeneralDigits = 19;
 static const NSInteger kRDLDecimalGeneralDigits = 29;
-// The digits a Double and a Single are taken to where 15 and 7 are too few:
-// R when those do not read back as the same number, and E and G asking for more.
+// R when 15 and 7 do not read back as the same number, and E and G asking for more.
 static const NSInteger kRDLDoubleRoundTripDigits = 17;
 static const NSInteger kRDLSingleRoundTripDigits = 9;
 
@@ -117,12 +112,7 @@ static NSNumberFormatter *RDLFormatterInStyle(NSLocale *locale, NSNumberFormatte
   return f;
 }
 
-// The minor units of an ISO 4217 currency -- the digits after the point a
-// currency amount is written with. Cocoa's currency NSNumberFormatter reports
-// this as its fraction digits; GNUstep's reports 0 for every currency and
-// gives no pattern to read it from, so it is derived from the currency code.
-// Two, but for the currencies that have none or three (the four-digit ones are
-// funds, not cash, and do not arise here).
+// GNUstep's currency formatter reports 0 fraction digits for every currency, so the minor units come from the ISO 4217 code.
 static NSInteger RDLCurrencyMinorUnits(NSString *code) {
   static NSSet *zero, *three;
   static dispatch_once_t once;
@@ -139,9 +129,7 @@ static NSInteger RDLCurrencyMinorUnits(NSString *code) {
   return 2;
 }
 
-// Made once per thread and locale, and handed out as a copy: making one sets
-// up three of ICU's number formatters, and Format() asked for one each time it
-// wrote a number -- once a cell for a column of amounts.
+// Cached per thread and locale: each one sets up three ICU number formatters.
 + (instancetype)cultureForLocale:(NSLocale *)locale {
   return RDLKeptCulture(@"RDLNumberCultures", locale, @"", ^id<NSCopying> {
     return [self builtForLocale:locale];
@@ -159,9 +147,7 @@ static NSInteger RDLCurrencyMinorUnits(NSString *code) {
   c.secondaryGroupSize = (NSInteger)decimal.secondaryGroupingSize;
   NSNumberFormatter *currency = RDLFormatterInStyle(locale, NSNumberFormatterCurrencyStyle);
   c.currencySymbol = currency.currencySymbol ?: @"¤";
-  // GNUstep's currency formatter reports 0 fraction digits and no pattern for
-  // every currency; when it gives no pattern to trust, take the digits from
-  // the currency code instead. (Cocoa gives a real pattern, so it is used.)
+  // GNUstep gives no currency pattern to trust; Cocoa does, so it is used.
   c.currencyDigits = [currency.positiveFormat length]
                          ? (NSInteger)currency.maximumFractionDigits
                          : RDLCurrencyMinorUnits([locale objectForKey:NSLocaleCurrencyCode]);
@@ -205,7 +191,7 @@ static NSString *RDLZeros(NSInteger count) {
   return count > 0 ? [@"" stringByPaddingToLength:(NSUInteger)count withString:@"0" startingAtIndex:0] : @"";
 }
 
-// Plain digits with a point, "0012.50", as figures.
+// "0012.50"
 static RDLFormatDigits *RDLDigitsFromText(NSString *text, BOOL negative) {
   NSRange dot = [text rangeOfString:@"."];
   NSString *whole = dot.location == NSNotFound ? text : [text substringToIndex:dot.location];
@@ -225,8 +211,7 @@ static RDLFormatDigits *RDLDigitsFromText(NSString *text, BOOL negative) {
   return d;
 }
 
-// A number's figures: a whole number's and a Decimal's exactly, a Double's or
-// a Single's to `significant` digits.
+// A whole number's and a Decimal's exactly, a Double's or Single's to `significant` digits.
 RDLFormatDigits *RDLDigitsOfNumber(RDLNumber *n, NSInteger significant) {
   if ([n isFloatingPoint]) {
     double v = [n doubleValue];
@@ -244,8 +229,7 @@ RDLFormatDigits *RDLDigitsOfNumber(RDLNumber *n, NSInteger significant) {
   return RDLDigitsFromText(negative ? [text substringFromIndex:1] : text, negative);
 }
 
-// The figures rounded to keep `keep` of them, halves away from zero, as .NET
-// rounds for formatting. Keeping fewer than none leaves zero.
+// Halves away from zero, as .NET rounds for formatting.
 RDLFormatDigits *RDLDigitsRounded(RDLFormatDigits *d, NSInteger keep) {
   NSUInteger length = [d.figures length];
   if (keep >= (NSInteger)length)
@@ -291,7 +275,6 @@ static NSString *RDLWholeFigures(RDLFormatDigits *d) {
   return [d.figures substringToIndex:(NSUInteger)d.point];
 }
 
-// Every figure after the point, with the zeros before the first of them.
 static NSString *RDLFractionFigures(RDLFormatDigits *d) {
   NSUInteger length = [d.figures length];
   if (length == 0)
@@ -314,7 +297,6 @@ static NSString *RDLGrouped(NSString *whole, RDLNumberCulture *c) {
   return [groups componentsJoinedByString:c.groupSeparator];
 }
 
-// The figures in fixed notation to exactly `decimals` places, grouped or not.
 NSString *RDLFixedFigures(RDLFormatDigits *d, NSInteger decimals, BOOL grouped, RDLNumberCulture *c) {
   NSString *whole = grouped ? RDLGrouped(RDLWholeFigures(d), c) : RDLWholeFigures(d);
   if (decimals <= 0)
@@ -325,7 +307,6 @@ NSString *RDLFixedFigures(RDLFormatDigits *d, NSInteger decimals, BOOL grouped, 
   return [NSString stringWithFormat:@"%@%@%@", whole, c.decimalSeparator, fraction];
 }
 
-// d.ddd: the first figure and the rest, padded to `decimals` or as they are.
 static NSString *RDLMantissaFigures(RDLFormatDigits *d, NSInteger decimals, BOOL padded, RDLNumberCulture *c) {
   NSString *figures = [d.figures length] ? d.figures : @"0";
   NSString *rest = [figures substringFromIndex:1];
@@ -342,8 +323,6 @@ static NSString *RDLExponentFigures(NSInteger exponent, BOOL upper, NSUInteger m
                                     RDLZeros((NSInteger)minimumDigits - (NSInteger)[digits length]), digits];
 }
 
-// G's way of writing figures: fixed notation while the exponent is above -5
-// and below the precision, 1.5E+20 otherwise.
 static NSString *RDLGeneralFigures(RDLFormatDigits *d, NSInteger precision, BOOL upper, RDLNumberCulture *c) {
   NSInteger exponent = [d.figures length] ? d.point - 1 : 0;
   if (exponent > kRDLLowestExponentWrittenScientific && exponent < precision) {
@@ -358,9 +337,7 @@ NSString *RDLSigned(NSString *text, BOOL negative, RDLNumberCulture *c) {
   return negative ? [c.minusSign stringByAppendingString:text] : text;
 }
 
-// Figures put in one of the culture's patterns as the platform writes them --
-// "¤#,##0.00", "#,##0.00 ¤", "-¤#,##0.00", "#,##0 %" -- with the culture's
-// symbols where the pattern has their placeholders.
+// Patterns as the platform writes them ("¤#,##0.00", "#,##0 %"), filled with the culture's symbols.
 NSString *RDLInPattern(NSString *pattern, NSString *figures, BOOL negative, RDLNumberCulture *c) {
   NSCharacterSet *placeholders = [NSCharacterSet characterSetWithCharactersInString:@"#0"];
   NSRange first = [pattern rangeOfCharacterFromSet:placeholders];
@@ -375,8 +352,7 @@ NSString *RDLInPattern(NSString *pattern, NSString *figures, BOOL negative, RDLN
   };
   NSString *text = [NSString stringWithFormat:@"%@%@%@", symbols([pattern substringToIndex:first.location]), figures,
                                               symbols([pattern substringFromIndex:NSMaxRange(last)])];
-  // A platform whose negative pattern is the positive one has said nothing
-  // about the sign, so it goes in front.
+  // A negative pattern equal to the positive one says nothing about the sign, so it goes in front.
   BOOL signs = [pattern rangeOfString:@"-"].location != NSNotFound || [pattern rangeOfString:@"("].location != NSNotFound;
   return negative && !signs ? RDLSigned(text, YES, c) : text;
 }
@@ -398,12 +374,8 @@ static NSInteger RDLGeneralPrecisionOfType(RDLNumericType type) {
   }
 }
 
-// A number in one of .NET's standard formats, as .NET Framework writes it: a
-// Double taken to 15 significant digits and a Single to 7 first (17 and 9 where
-// the format asks for more), a whole number and a Decimal exactly; halves away
-// from zero. D and X take only whole numbers and R only a Double or a Single,
-// and a letter .NET does not know is refused. A Decimal in G with no precision
-// is written as it is, its scale and all: 1.10D is "1.10".
+// As .NET Framework: a Double to 15 significant digits and a Single to 7 first (17 and 9 if asked for more); halves away from zero.
+// D and X take only whole numbers, R only a Double or Single. A Decimal in G with no precision keeps its scale: 1.10D is "1.10".
 NSString *RDLStandardNumberText(RDLNumber *n, RDLNumberFormatKind kind, BOOL upper, NSInteger precision,
                                        RDLNumberCulture *c, RDLNumberFailure *failure) {
   RDLNumericType type = [n type];
@@ -490,12 +462,10 @@ NSString *RDLStandardNumberText(RDLNumber *n, RDLNumberFormatKind kind, BOOL upp
   }
 }
 
-// The most digits an exponent in a custom format is padded to, as .NET has it.
+// As .NET has it.
 static const NSInteger kRDLCustomExponentDigitsLimit = 10;
 
-// Where section `section` -- 0, 1 or 2 -- of a custom number format starts, as
-// .NET finds it: past quoted text and escapes, and at the first section when
-// the format has not that many or the one asked for is empty.
+// As .NET finds it: past quoted text and escapes, falling back to the first section when that one is missing or empty.
 static NSUInteger RDLFormatSection(const unichar *f, NSUInteger length, NSInteger section) {
   if (section == 0)
     return 0;
@@ -517,14 +487,7 @@ static NSUInteger RDLFormatSection(const unichar *f, NSUInteger length, NSIntege
   return 0;
 }
 
-// A number in a custom format, as .NET Framework's NumberToStringFormat writes
-// it: up to three sections, for positive, negative and zero, the negative one
-// writing no sign of its own; 0 and # placeholders, the digits laid out from
-// the decimal point, so literal text between placeholders stays where it is
-// ("(###) ###-####"); a comma between placeholders groups and one just before
-// the point divides by a thousand; % and ‰ scale; E+0 and the like make it
-// scientific; quoted and escaped text is copied. A number that rounds to zero
-// takes the zero section.
+// As .NET Framework's NumberToStringFormat: the negative section writes no sign of its own, and a number that rounds to zero takes the zero section.
 NSString *RDLCustomNumberText(RDLNumber *n, NSString *format, RDLNumberCulture *c) {
   RDLNumericType type = [n type];
   if ([n isFloatingPoint] && !isfinite([n doubleValue]))
@@ -637,7 +600,7 @@ NSString *RDLCustomNumberText(RDLNumber *n, NSString *format, RDLNumberCulture *
   lastDigit = lastDigit > decimalPos ? decimalPos - lastDigit : 0;
   NSInteger digPos = scientific ? decimalPos : MAX(number.point, decimalPos);
   NSInteger adjust = scientific ? 0 : number.point - decimalPos;
-  // Where group separators go, counted in digits from the decimal point.
+  // Counted in digits from the decimal point.
   NSMutableArray<NSNumber *> *separators = [NSMutableArray array];
   if (thousandSeps && [c.groupSeparator length]) {
     NSInteger size = c.groupSize, total = c.groupSize;

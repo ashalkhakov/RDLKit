@@ -1,7 +1,4 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// Getting in and out: the library, new reports, opening, saving, reverting
-// and closing (RDL-DESIGNER-USE-CASES.md, A).
 #import "RDLUITestCase.h"
 
 @interface RDLUIDocumentTests : RDLUITestCase
@@ -9,10 +6,6 @@
 
 @implementation RDLUIDocumentTests
 
-// GET-01, GET-02: the library window offers the designer and the generator;
-// the designer asks where the report comes from, Blank is chosen and the
-// document is chosen only once a file is picked, and Create opens an empty
-// letter page with a body and nothing else.
 - (void)testTheLibraryLeadsToABlankReport {
   XCTAssertTrue(RDLUIMenu(@"File > Library…"));
   RDLUIWaitFor(3, ^BOOL { return RDLUIWindowOf(@"RDLWelcomeWindow") != nil; });
@@ -58,7 +51,6 @@
   RDLUISnapshot(@"GET-02-blank-report");
 }
 
-// The report's name as a person changes it: the Report tab's name field.
 - (void)rename:(RDLDocument *)doc to:(NSString *)name {
   XCTAssertTrue([self clickTab:@"Report" inBar:@"rightTabBar" of:doc]);
   RDLUIPump(0.2);
@@ -72,10 +64,6 @@
   return r.name;
 }
 
-// GET-05, GET-06, GET-08: File > Open, an edit marks the window, ⌘S writes the
-// file in place, Save As writes another and the window follows it, Revert to
-// Saved goes back to the file, and closing with changes asks first -- Cancel
-// keeps the window and the edit, Don't Save closes it and leaves the file.
 - (void)testOpenSaveSaveAsRevertAndClose {
   NSURL *url = [self copyOfSample:@"KilnLog"];
   RDLDocument *doc = [self openWithFileMenu:url];
@@ -84,7 +72,6 @@
                 @"the window is titled with its file, not \"%@\"", [window title]);
   NSString *original = doc.report.name;
 
-  // A second open of the same file brings this window forward.
   NSUInteger open = [[self documents] count];
   [self openWithFileMenu:url];
   XCTAssertEqual([[self documents] count], open, @"the same file twice is one document");
@@ -97,7 +84,6 @@
   XCTAssertEqualObjects([self nameInFile:url], @"Kiln firings", @"into the file it came from");
   XCTAssertTrue([RDLUITakePanelProblems() count] == 0, @"Save on a named file asks nothing");
 
-  // Save As, elsewhere: the window is the new file now, and the old one stays.
   NSURL *other = [[url URLByDeletingLastPathComponent] URLByAppendingPathComponent:@"Kiln copy.rdl"];
   RDLUIAnswerFilePanel(other);
   XCTAssertTrue(RDLUIMenu(@"File > Save As…"));
@@ -106,7 +92,6 @@
   XCTAssertEqualObjects([[doc fileURL] lastPathComponent], @"Kiln copy.rdl", @"and the window follows it");
   XCTAssertEqualObjects(doc.report.name, @"Kiln firings", @"the report keeps its own name");
 
-  // Revert to Saved: the edit goes, and the file is what is shown.
   [self rename:doc to:@"Scratch"];
   RDLUIWhenModal(^(NSWindow *panel) {
     RDLUIClickButtonIn(panel, @[ @"Revert" ]);
@@ -117,7 +102,6 @@
   XCTAssertFalse([doc isDocumentEdited]);
   XCTAssertEqualObjects([[doc fileURL] lastPathComponent], @"Kiln copy.rdl", @"and is still that file");
 
-  // Close with a change: Cancel keeps everything.
   [self rename:doc to:@"Unsaved"];
   RDLUIWhenModal(^(NSWindow *panel) {
     RDLUISnapshot(@"GET-08-close-with-changes");
@@ -128,7 +112,6 @@
   XCTAssertTrue([[self documents] containsObject:doc], @"Cancel keeps the report open");
   XCTAssertTrue([window isVisible]);
   XCTAssertEqualObjects(doc.report.name, @"Unsaved", @"and the edit");
-  // Don't Save closes it, and the file is as it was.
   RDLUIWhenModal(^(NSWindow *panel) {
     RDLUIClickButtonIn(panel, @[ @"Don't Save", @"Don’t Save", @"Delete", @"Discard" ]);
   });
@@ -140,9 +123,6 @@
   (void)original;
 }
 
-// SUB-03, and what an opened report finds beside it: Edit Subreport opens the
-// subreport's own file beside the parent, as a document of its own, and the
-// parent's preview reads the data next to it.
 - (void)testEditSubreportOpensItsFileBesideThisOne {
   NSURL *url = [self copyOfSample:@"HarborDispatch"];
   RDLDocument *doc = [self openWithFileMenu:url];
@@ -171,7 +151,6 @@
                         [url URLByDeletingLastPathComponent].path, @"the one beside the parent");
   XCTAssertTrue([[[[self designerOf:child] window] title] rangeOfString:@"DispatchCrates"].location != NSNotFound);
 
-  // The parent's preview reads harbor-dispatch.json from beside its file.
   [[[self designerOf:doc] window] makeKeyAndOrderFront:nil];
   XCTAssertTrue(RDLUIMenu(@"File > Preview"));
   id preview = [[self designerOf:doc] valueForKey:@"preview"];
@@ -189,14 +168,11 @@
   [[preview valueForKey:@"window"] orderOut:nil];
 }
 
-// GET-04, GET-07: two samples from the menu, two windows, each with its own
-// undo.
 - (void)testTwoSamplesAreTwoWindowsWithTheirOwnUndo {
   NSMenu *samples = [RDLUIMenuItem(@"File > Samples") submenu];
   XCTAssertTrue([samples numberOfItems] >= 10, @"the samples are listed: %ld", (long)[samples numberOfItems]);
   XCTAssertTrue(RDLUIChooseInMenu(samples, @"Regional Sales"));
-  // The first fills the screen, as on a small one: the second still has
-  // to come out from under it.
+  // As on a small screen: the second still has to come out from under it.
   NSWindow *first = [[self designerOf:[[self documents] firstObject]] window];
   [first setFrame:[[first screen] ?: [NSScreen mainScreen] visibleFrame] display:YES];
   XCTAssertTrue(RDLUIChooseInMenu(samples, @"Atelier Invoice"));

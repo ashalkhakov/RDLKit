@@ -1,18 +1,9 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// Values as the expression language holds them.
-//
-// Every part of the language boxes and unboxes the same handful of ways: a
-// number of a particular VB type, a boolean, Nothing, and the question of
-// whether something counts as a number at all. They were ten small statics at
-// the top of RDLExpression.m, used from end to end of a five thousand line
-// file -- which is what made that file hard to cut into pieces. Here they are
-// a unit of their own, depending on nothing but RDLNumber.
+// Boxing and unboxing values as the expression language holds them.
 #import <Foundation/Foundation.h>
 #import "RDLNumber.h"
 
-/* RDLKit's own: exported where it is built for Windows (its GNUmakefile),
-   imported everywhere else, as FOUNDATION_EXPORT. */
+// Exported where built for Windows, imported elsewhere.
 #ifndef RDLKIT_EXPORT
 #define RDLKIT_EXPORT FOUNDATION_EXPORT
 #endif

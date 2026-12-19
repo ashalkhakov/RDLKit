@@ -9,16 +9,13 @@
 
 #import "DMTabBar.h"
 
-// Gradient applied to the background of the tabBar
-// (Colors and gradient from Stephan Michels Softwareentwicklung und Beratung - SMTabBar)
+// Colors and gradient from Stephan Michels Softwareentwicklung und Beratung - SMTabBar.
 #define kDMTabBarGradientColor_Start                        [NSColor colorWithCalibratedRed:0.851f green:0.851f blue:0.851f alpha:1.0f]
 #define kDMTabBarGradientColor_End                          [NSColor colorWithCalibratedRed:0.700f green:0.700f blue:0.700f alpha:1.0f]
 #define KDMTabBarGradient                                   
 
-// Border color of the bar
 #define kDMTabBarBorderColor                                [NSColor colorWithDeviceWhite:0.2 alpha:1.0f]
 
-// Default tabBar item width
 #define kDMTabBarItemWidth                                  32.0f
 
 @interface DMTabBar() {
@@ -26,11 +23,8 @@
     DMTabBarItem*               selectedTabBarItem_;
 }
 
-// Relayout button items
 - (void) layoutSubviews;
-// Remove all loaded button items
 - (void) removeAllTabBarItems;
-// Handle click on a single item (change selection, post event to the handler)
 - (void) selectTabBarItem:(id)sender;
 - (void) setDefaults;
 
@@ -62,10 +56,7 @@
 
 - (void)setDefaults
 {
-    /* Follow the theme: derive the bar gradient from the window
-       background (the original constants assumed light Aqua).
-       NSGradient needs an RGB-convertible color, so resolve the
-       dynamic catalog color first and fall back to the originals. */
+    /* Derived from the window background to follow the theme; NSGradient needs an RGB-convertible colour. */
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
     NSColor *base = [[NSColor windowBackgroundColor]
@@ -86,13 +77,11 @@
 
 - (void)drawRect:(NSRect)dirtyRect {
     
-    // Draw bar gradient if its color is set
     if (_gradientColorStart && _gradientColorEnd)
     {
         [[[NSGradient alloc] initWithStartingColor:self.gradientColorStart endingColor:self.gradientColorEnd] drawInRect:self.bounds angle:90.0];
     }
     
-    // Draw drak gray bottom border
     if (_borderColor)
     {
         [_borderColor setStroke];
@@ -139,10 +128,8 @@
     self.selectedTabBarItem = tabBarItem;
     self.selectedIndex = itemIndex;
     
-    // Fire the traditional Target-Action
     if (self.target && self.action && [self.target respondsToSelector:self.action]) {
-        // Supposing your action signature is: - (IBAction)tabBarSelectionChanged:(id)sender
-        // 'self' is passed as the sender, so the target can query `self.selectedTabBarItem` or `self.selectedItemIndex`.
+        // The bar itself is the sender.
         #pragma clang diagnostic push
         #pragma clang diagnostic ignored "-Warc-performSelector-leaks"
         [self.target performSelector:self.action withObject:self];

@@ -17,9 +17,7 @@
 @property (nonatomic, strong) IBOutlet NSTextField *messageLabel;
 @property (nonatomic, strong) IBOutlet NSTableView *table;
 @property (nonatomic, strong) IBOutlet NSButton *filtersButton;
-// Its sort, page breaks and visibility.
 @property (nonatomic, strong) IBOutlet NSButton *sortingButton, *resetPageNumberCheck, *keepTogetherCheck;
-// Its variables, worked out for each instance.
 @property (nonatomic, strong) IBOutlet NSButton *variablesButton;
 @property (nonatomic, strong) IBOutlet NSPopUpButton *pageBreakPop, *togglePop;
 @property (nonatomic, strong) IBOutlet NSTextField *pageBreakDisabledField, *pageNameField, *hiddenField;
@@ -91,8 +89,6 @@
   [_nameField setStringValue:name ?: @""];
 }
 
-// The expressions take the cell the other panels give an expression: coloured,
-// with f(x) to open the editor for the row.
 - (void)prepareTable {
   NSTableColumn *column = [_table tableColumnWithIdentifier:@"expression"];
   RDLExpressionCell *cell = [[RDLExpressionCell alloc] init];
@@ -108,8 +104,7 @@
   return [_context.report dataSetNamed:_tablix.dataSetName];
 }
 
-// The button says how many there are, since a filter is otherwise invisible
-// from here.
+// Filters are otherwise invisible from here.
 - (void)syncFiltersButton {
   NSUInteger count = [_filters count];
   [_filtersButton setTitle:count ? [NSString stringWithFormat:@"Filters (%lu)…", (unsigned long)count]
@@ -118,7 +113,7 @@
 
 #pragma mark - Sort, page breaks and visibility
 
-// The page break's choices, None first; the index is the location less one.
+// Index is the location less one.
 static NSArray<NSNumber *> *RDLPageBreakChoices(void) {
   return @[ @(RDLPageBreakLocationNone), @(RDLPageBreakLocationStart), @(RDLPageBreakLocationEnd),
             @(RDLPageBreakLocationStartAndEnd), @(RDLPageBreakLocationBetween) ];
@@ -136,8 +131,7 @@ static NSArray<NSNumber *> *RDLPageBreakChoices(void) {
   [_pageNameField setStringValue:[group.pageName source] ?: @""];
   [_hiddenField setStringValue:[group.hidden source] ?: @""];
   [_hiddenField setPlaceholderString:@"False"];
-  // The report's text boxes, None first; a toggle naming one the report no
-  // longer has is kept and shown.
+  // A toggle naming a text box the report no longer has is kept and shown.
   [_togglePop removeAllItems];
   [_togglePop addItemWithTitle:@"None"];
   NSMutableArray<NSString *> *names = [NSMutableArray array];
@@ -163,7 +157,6 @@ static RDLValue *RDLValueInField(NSTextField *field) {
   return [text length] ? [RDLValue valueWithSource:text] : nil;
 }
 
-// What the panel holds for the settings, as a member of their own.
 - (RDLTablixMember *)settings {
   RDLTablixMember *settings = [[RDLTablixMember alloc] init];
   settings.sortExpressions = [_sorts mutableCopy];
@@ -171,7 +164,6 @@ static RDLValue *RDLValueInField(NSTextField *field) {
   settings.pageBreak = at >= 0 && at < (NSInteger)[RDLPageBreakChoices() count]
                            ? (RDLPageBreakLocation)[RDLPageBreakChoices()[(NSUInteger)at] integerValue]
                            : RDLPageBreakLocationNone;
-  // None is what a group that says nothing about breaks has.
   if (settings.pageBreak == RDLPageBreakLocationNone && _group.pageBreak == RDLPageBreakLocationUnspecified)
     settings.pageBreak = RDLPageBreakLocationUnspecified;
   settings.resetPageNumber = [_resetPageNumberCheck state] == NSOnState;
@@ -232,7 +224,6 @@ static RDLValue *RDLValueInField(NSTextField *field) {
   return _sorts;
 }
 
-// f(x) beside a setting: the expression editor for that field.
 - (void)editSettingExpression:(id)sender {
   NSTextField *field = sender == _pageBreakDisabledExprButton ? _pageBreakDisabledField
                        : sender == _pageNameExprButton        ? _pageNameField
@@ -246,7 +237,6 @@ static RDLValue *RDLValueInField(NSTextField *field) {
     [field setStringValue:edited];
 }
 
-// Whatever is being typed in a cell, into the list.
 - (void)commitEditing {
   NSWindow *window = [_table window];
   if ([window firstResponder] != window)
@@ -256,8 +246,7 @@ static RDLValue *RDLValueInField(NSTextField *field) {
 - (void)addExpression:(id)sender {
   (void)sender;
   [self commitEditing];
-  // The dataset's first field, so the row reads as an expression to change
-  // rather than as a blank to fill in.
+  // So the row reads as an expression to change rather than a blank.
   NSString *field = [[[self dataSet] fieldNames] firstObject];
   [_expressions addObject:[RDLValue sourceReadingField:field] ?: @""];
   [_table reloadData];
@@ -328,10 +317,8 @@ static RDLValue *RDLValueInField(NSTextField *field) {
                           axis:_axis
                       ofTablix:_tablix])
     return YES;
-  // Nothing changed and nothing refused: the grouping was as it is.
   if (sameGrouping)
     return YES;
-  // Why, in the terms of what is on the panel.
   if ([name length] == 0)
     [_messageLabel setStringValue:@"A group needs a name."];
   else if ([expressions count] == 0 && [_group.members count])

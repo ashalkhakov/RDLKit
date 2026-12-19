@@ -41,50 +41,31 @@
 
 #pragma mark - The split
 
-// The width each side pane opens at, set here rather than left to the frames
-// in the XIB. GSXib5 lays the split's subviews out itself rather than
-// restoring the frames Interface Builder recorded, which on GNUstep opened
-// the inspector at about half the width its sections need; saying it in code
-// is one answer that both platforms give the same.
+// Set in code: GSXib5 lays out split subviews itself, opening the inspector at half the width it needs.
 - (void)setDefaultPaneWidths {
   CGFloat width = NSWidth([self.split bounds]);
   CGFloat divider = [self.split dividerThickness];
-  // A window too narrow to give both sides their width keeps whatever the
-  // split worked out: better a squeezed pane than a centre of nothing.
+  // Too narrow for both: keep what the split worked out rather than collapse the centre.
   if (width < kRDLLeftPaneWidth + kRDLRightPaneWidth + 2 * divider + kRDLSidePaneMinimum)
     return;
   [self.split setPosition:kRDLLeftPaneWidth ofDividerAtIndex:0];
   [self.split setPosition:width - kRDLRightPaneWidth - divider ofDividerAtIndex:1];
 }
 
-// What a wider window is for is a wider page, not a wider list of elements or
-// a wider column of inspector fields: both side panes hold controls that are
-// laid out at their own width and would only gather empty space. So the
-// window's growth goes to the centre, and the sides keep whatever width they
-// were dragged to -- which is what Report Builder, Xcode and Interface Builder
-// all do with their side panes.
+// Growth goes to the centre; side panes keep their dragged width, as in Report Builder and Xcode.
 - (BOOL)splitView:(NSSplitView *)splitView shouldAdjustSizeOfSubview:(NSView *)subview {
   NSArray<NSView *> *panes = [splitView subviews];
-  // In the centre, a taller window is for more page: the groups pane keeps the
-  // height it was dragged to and the canvas takes the rest.
   if (splitView == self.centerSplit)
     return subview != [panes lastObject];
-  // Once there is not enough width for all three, holding the sides at their
-  // size means the centre absorbs the whole shortfall and collapses to
-  // nothing. Below that everyone gives way together, so a window that is too
-  // small is merely cramped rather than missing a pane.
+  // Below the minimum, all panes shrink together so the centre doesn't collapse to nothing.
   if (NSWidth([splitView bounds]) < RDLReportDesignerMinimumSize().width)
     return YES;
   return subview != [panes firstObject] && subview != [panes lastObject];
 }
 
 #if !defined(__APPLE__)
-// GNUstep's -adjustSubviews always sizes the last subview to whatever space is
-// left and never asks -shouldAdjustSizeOfSubview: about it, so a trailing side
-// pane (the inspector) cannot hold its width there. Distribute by hand to the
-// same rule the method above states: keep the subviews that should not adjust
-// at their current span, and share what is left among those that should, in
-// proportion to the spans they had.
+// GNUstep's -adjustSubviews always sizes the last subview to the leftover space without asking
+// -shouldAdjustSizeOfSubview:, so the inspector couldn't hold its width. Distribute by hand by that rule.
 - (void)splitView:(NSSplitView *)splitView resizeSubviewsWithOldSize:(NSSize)oldSize {
   RDL_UNUSED(oldSize);
   NSArray<NSView *> *subs = [splitView subviews];
@@ -126,23 +107,16 @@
 }
 #endif
 
-// A pane dragged down to nothing is a pane nobody can get back without knowing
-// the divider is still there, so each side has a floor. They are the widths
-// the XIB opens at, less what a pane can lose and still read.
+// A floor per side, so a pane can't be dragged to nothing and lost.
 - (CGFloat)splitView:(NSSplitView *)splitView
     constrainMinCoordinate:(CGFloat)proposed
                ofSubviewAt:(NSInteger)index {
-  // The canvas keeps a page's worth of room; dragging the divider further than
-  // that collapses the groups pane rather than squeezing the page away.
+  // Past the canvas's minimum, the groups pane collapses rather than squeezing the page.
   if (splitView == self.centerSplit)
     return MAX(proposed, kRDLCanvasMinimumHeight);
   return index == 0 ? MAX(proposed, kRDLSidePaneMinimum) : proposed;
 }
 
-// The groups pane is the one thing here that collapses: it is about the region
-// being worked in, and a report with no tablix in it has no use for the space.
-// Dragging it shut, double-clicking the divider and the View menu item are
-// three ways to the same state.
 - (BOOL)splitView:(NSSplitView *)splitView canCollapseSubview:(NSView *)subview {
   return splitView == self.centerSplit && subview == [[splitView subviews] lastObject];
 }
@@ -154,31 +128,21 @@
   return [self splitView:splitView canCollapseSubview:subview];
 }
 
-// Whether the groups pane is showing, and the two ways it changes.
 - (BOOL)groupsPaneIsShowing {
   if (_hosted)
     return [self.groupsHost window] != nil;
   return self.centerSplit != nil && ![self.centerSplit isSubviewCollapsed:self.groupsHost];
 }
 
-// How tall the groups pane may be here: what is asked for, less whatever the
-// canvas needs to keep. A window too short for both gives the canvas its floor
-// and the pane what is left.
 - (CGFloat)groupsPaneHeightFitting:(CGFloat)wanted {
   if (wanted <= 0)
     return 0;
   CGFloat room = NSHeight([self.centerSplit bounds]) - kRDLCanvasMinimumHeight - [self.centerSplit dividerThickness];
-  // A pane shorter than it needs is a pane with its buttons cut off, which is
-  // worse than a canvas shorter than it likes: a window with no room for both
-  // gives the pane what it needs and the canvas the rest. Shutting it is the
-  // way to give the canvas the window back.
+  // Buttons cut off are worse than a short canvas.
   return MAX(kRDLGroupsPaneMinimum, MIN(wanted, room));
 }
 
-// Where the divider goes for a pane of that height. Which way the split counts
-// from is AppKit's business and has not been the same on every machine this
-// runs on, so the height is measured afterwards and the divider corrected by
-// what it came out wrong by, rather than the arithmetic being trusted once.
+// Split orientation has differed across platforms, so the result is measured and the divider corrected.
 - (void)setGroupsPaneHeight:(CGFloat)wanted {
   CGFloat target = [self groupsPaneHeightFitting:wanted];
   CGFloat position = NSHeight([self.centerSplit bounds]) - target - [self.centerSplit dividerThickness];
@@ -189,7 +153,6 @@
     CGFloat wrongBy = got - target;
     if (fabs(wrongBy) < 0.5)
       return;
-    // A pass that shut the pane went too far: the one before it stands.
     if (got <= 0) {
       [self.centerSplit setPosition:lastGood ofDividerAtIndex:0];
       return;
@@ -203,12 +166,7 @@
   if (self.centerSplit == nil || show == [self groupsPaneIsShowing])
     return;
   if (!show) {
-    // Remembered, so it comes back the size it was rather than the size the
-    // XIB opened at -- and not a height it was only squeezed to by a window
-    // too short to hold it.
-    // A height the window squeezed it to is the window's, not a choice, so it
-    // is not remembered: a pane shut in a short window and opened in a tall one
-    // comes back the size it was last given room for.
+    // A height the window only squeezed it to is not remembered.
     CGFloat height = NSHeight([self.groupsHost frame]);
     CGFloat room = NSHeight([self.centerSplit bounds]) - kRDLCanvasMinimumHeight - [self.centerSplit dividerThickness];
     if (height > kRDLGroupsPaneMinimum && height < room - 0.5)
@@ -222,8 +180,7 @@
 
 - (void)toggleGroupsPane:(id)sender {
   RDL_UNUSED(sender);
-  // Hosted, the groups are the host's pane: asked for, they are brought
-  // forward there, and the host's own control puts them away.
+  // Hosted, the groups are the host's pane.
   if (_hosted) {
     id<RDLReportDesignerDelegate> delegate = self.delegate;
     if ([delegate respondsToSelector:@selector(reportDesigner:showPart:)])
@@ -236,11 +193,7 @@
 - (CGFloat)splitView:(NSSplitView *)splitView
     constrainMaxCoordinate:(CGFloat)proposed
                ofSubviewAt:(NSInteger)index {
-  // The centre split stacks the canvas over the groups pane, so what is left
-  // to the divider is measured down the window, not across it. This used to
-  // answer for it with the side panes' rule -- a width -- which capped the
-  // divider at the canvas's own width and left the pane as tall as the window
-  // was narrow.
+  // The centre split is vertical: measure down, not across.
   if (splitView == self.centerSplit)
     return MIN(proposed, NSHeight([splitView bounds]) - kRDLGroupsPaneMinimum -
                              [splitView dividerThickness]);

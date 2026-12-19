@@ -9,13 +9,10 @@
   self = [super init];
   if (self) {
     _items = [NSMutableArray array];
-    // MS-RDL: a page section prints on neither the first page nor the last
-    // unless it says so.
+    // MS-RDL: a page section prints on neither the first page nor the last unless it says so.
     _printOnFirstPage = NO;
     _printOnLastPage = NO;
-    // And a band nobody has given a height to is not on the paper at all. Half
-    // an inch here is what made an absent PageHeader into half an inch of
-    // blank paper on every page; a report that wants a band says how tall.
+    // A band nobody gave a height is not on the paper at all.
     _height = 0;
   }
   return self;
@@ -39,8 +36,6 @@
 }
 
 
-// The one rule for telling the kinds apart, so nothing has to remember that it
-// is written as "the value is not nil".
 - (BOOL)isCalculated {
   return self.value != nil;
 }
@@ -65,9 +60,7 @@
 }
 
 
-// The two halves of the link, kept honest: whichever is set, the other follows
-// or is dropped. Only the setters are written, so the ivars and getters are
-// still synthesised.
+// Whichever half of the link is set, the other follows or is dropped.
 - (void)setDataSourceName:(NSString *)name {
   _dataSourceName = [name copy];
   if (_dataSource != nil && ![_dataSource.name isEqualToString:_dataSourceName])
@@ -111,8 +104,7 @@
 
 @implementation RDLPreservedNode
 
-// Written down from what was read, a piece at a time. The node itself is not
-// kept: what a report carries between a read and a write is data.
+// The node itself is not kept: a report carries data between a read and a write.
 + (instancetype)pieceOfNode:(NSXMLNode *)node {
   if (node == nil)
     return nil;
@@ -126,7 +118,7 @@
   NSXMLElement *element = (NSXMLElement *)node;
   NSMutableArray<RDLPreservedNode *> *attributes = [NSMutableArray array];
   for (NSXMLNode *attribute in [element attributes])
-    // A namespace declaration is not a piece: the prefixes go on the root.
+    // Namespace declarations go on the root.
     if (![attribute.name hasPrefix:@"xmlns"])
       [attributes addObject:[self pieceOfNode:attribute]];
   NSMutableArray<RDLPreservedNode *> *children = [NSMutableArray array];
@@ -226,8 +218,7 @@ const CGFloat RDLDefaultColumnSpacing = 0.5;
 }
 
 - (RDLPaperSize *)matchingStandardSize {
-  // The shorter side against the paper's width, so a sheet turned on its side
-  // is still that paper. Loose, because A4 in inches is not exact.
+  // Shorter side against the paper's width, so a landscape sheet still matches; loose, as A4 in inches is not exact.
   CGFloat shorter = MIN(self.pageWidth, self.pageHeight), longer = MAX(self.pageWidth, self.pageHeight);
   for (RDLPaperSize *size in [RDLPage standardSizes]) {
     if (fabs(shorter - size.width) < 0.05 && fabs(longer - size.height) < 0.05)
@@ -286,14 +277,9 @@ static void RDLAdoptItems(NSArray<RDLItem *> *items, RDLReport *report) {
   r.reportDescription = @"";
   r.width = 7.5;
   r.page = [[RDLPage alloc] init];
-  // A new report is a body and nothing else, which is what a blank report is
-  // in Report Builder: a header is something you add when you want one, and
-  // one nobody asked for is half an inch of blank paper on every page. The
-  // bands exist so that giving one a height is all it takes to add it; with no
-  // height and nothing in them they are not written to the file at all.
+  // A blank report is a body only, as in Report Builder; a band with no height and nothing in it is not written.
   r.pageHeader = [[RDLBand alloc] init];
-  // Said rather than assumed: MS-RDL's default is neither end, and a head
-  // someone adds wants to print on every page.
+  // MS-RDL's default is neither end, but an added header wants every page.
   r.pageHeader.printOnFirstPage = YES;
   r.pageHeader.printOnLastPage = YES;
   r.body = [[RDLBand alloc] init];
@@ -301,10 +287,7 @@ static void RDLAdoptItems(NSArray<RDLItem *> *items, RDLReport *report) {
   r.pageFooter = [[RDLBand alloc] init];
   r.pageFooter.printOnFirstPage = YES;
   r.pageFooter.printOnLastPage = YES;
-  // No data sources and no datasets: a new report has no data, and a source
-  // that names no document is one nobody asked for. A dataset is a query into
-  // a source, so the source comes first -- which is the order Report Builder
-  // works in and what the designer now requires.
+  // No data: a dataset needs its source first, as in Report Builder.
   r.dataSources = [NSMutableArray array];
   r.dataSets = [NSMutableArray array];
   r.parameters = [NSMutableArray array];
@@ -323,11 +306,7 @@ static void RDLAdoptItems(NSArray<RDLItem *> *items, RDLReport *report) {
   return nil;
 }
 
-// The dataset a name refers to, or nil when the report has none by it. The
-// one place that search lives: the checker, the evaluator, the layout engine
-// and the designer all need it, and each had grown its own copy. Names are
-// matched exactly, the way RDL means them -- a lookup that forgave case would
-// resolve a reference the report itself does not.
+// Names match exactly, as RDL means them.
 - (RDLParameter *)parameterNamed:(NSString *)name {
   if ([name length] == 0)
     return nil;
@@ -373,8 +352,7 @@ static void RDLCollectChartGroupNames(NSArray<RDLChartMember *> *members, NSMuta
 
 - (RDLTablix *)tablixHoldingItem:(RDLItem *)item {
   RDLTablix *holder = nil;
-  // Outer items come before what is inside them, so the last tablix holding
-  // the item is the innermost.
+  // Outer items come first, so the last tablix holding the item is the innermost.
   for (RDLItem *candidate in [self allItemsIncludingNested])
     if (candidate != item && [candidate isKindOfClass:[RDLTablix class]] &&
         [[candidate itemsIncludingNested] indexOfObjectIdenticalTo:item] != NSNotFound)
@@ -386,8 +364,7 @@ static void RDLCollectChartGroupNames(NSArray<RDLChartMember *> *members, NSMuta
   if ([element length] == 0 || [was length] == 0 || [name length] == 0 || [was isEqualToString:name] ||
       [_preservedNodes count] == 0)
     return;
-  // A step is "LocalName[Name]#n": the element, the Name it carries, and which
-  // of the siblings alike it is. Only the Name changes.
+  // A step is "LocalName[Name]#n"; only the Name changes.
   NSString *from = [NSString stringWithFormat:@"%@[%@]#", element, was];
   NSString *to = [NSString stringWithFormat:@"%@[%@]#", element, name];
   NSMutableArray<RDLPreservedNode *> *renamed = [NSMutableArray array];
@@ -452,9 +429,7 @@ static void RDLCollectChartGroupNames(NSArray<RDLChartMember *> *members, NSMuta
   return keys;
 }
 
-// The bands that exist, in -bandKeys order. A bare RDLReport may not have all
-// three yet, so this skips nils; pair -bandKeys with -bandWithKey: when you
-// need the key alongside the band.
+// Skips bands a bare RDLReport does not have yet.
 - (NSArray<RDLBand *> *)allBands {
   NSMutableArray *bands = [NSMutableArray array];
   for (NSString *k in [RDLReport bandKeys]) {
@@ -481,11 +456,7 @@ static void RDLCollectChartGroupNames(NSArray<RDLChartMember *> *members, NSMuta
   return a;
 }
 
-// Rectangle contents come back as -childItems; tablix cells do not, because a
-// cell's item is held by the cell rather than by the tablix, and the walks that
-// use -childItems (adoption, the designer outline) want the items a person can
-// see and move. So the tablix is opened here, once, rather than at every call
-// site that needs the whole tree.
+// -childItems leaves out tablix cells' items (the cell holds them), so the tablix is opened here.
 static void RDLCollectHeaderItems(NSArray<RDLTablixMember *> *members, NSMutableArray *into) {
   for (RDLTablixMember *m in members) {
     if (m.header.item)
@@ -633,8 +604,6 @@ static RDLTablixMember *RDLMemberNamedIn(NSArray<RDLTablixMember *> *members, NS
 
 @implementation RDLLaidOutChart
 
-// Every series' values in one flat list, for a renderer that only wants to
-// know how big the numbers get.
 - (NSArray<NSNumber *> *)values {
   NSMutableArray *out = [NSMutableArray array];
   for (RDLLaidOutChartSeries *s in _chartSeries)

@@ -42,9 +42,7 @@
 #pragma mark - Subreports
 
 - (NSURL *)URLForSubreport:(RDLSubreport *)subreport {
-  // Against the report's own file, or -- for a sample, which opens untitled --
-  // the folder it was read from. Both are "beside the report that names it",
-  // which is what MS-RDL resolves against.
+  // MS-RDL resolves subreports beside the report that names them.
   NSURL *base = [self.context.document baseURL];
   if (base == nil || [subreport.reportName length] == 0)
     return nil;
@@ -52,10 +50,7 @@
   return [loader URLForReportName:subreport.reportName];
 }
 
-// A subreport is another .rdl. Opening one is opening that document -- its own
-// window, its own undo stack, its own save -- placed beside this one so the
-// master and the detail can be seen together, which is the whole reason to
-// have two windows rather than an editor inside an editor.
+// Opened as its own document, beside this one, so master and detail are seen together.
 - (void)editSubreport:(id)sender {
   (void)sender;
   RDLItem *item = [self.context selectedItem];
@@ -68,8 +63,6 @@
                      @"Crates.rdl — and try again."];
     return;
   }
-  // Resolution needs a folder to be relative to: the report's own file, or the
-  // one a sample was read from.
   NSURL *url = [self URLForSubreport:sub];
   if (url == nil) {
     [self complain:@"Save this report first"
@@ -78,9 +71,7 @@
     return;
   }
   if (![[NSFileManager defaultManager] fileExistsAtPath:[url path]]) {
-    // Creating one needs somewhere to put it, and that is this report's own
-    // folder -- not the folder a sample was read out of, which is inside the
-    // application.
+    // A sample's folder is inside the application, so a new subreport needs a saved report.
     if (self.context.document.fileURL == nil) {
       [self complain:@"Save this report first"
                 detail:[NSString stringWithFormat:@"There is no report called \"%@\" beside this "
@@ -94,8 +85,6 @@
   [self openSubreportAtURL:url];
 }
 
-// The host opens it, however it opens files; a designer whose host does not
-// say opens it in a designer window of its own.
 - (void)openSubreportAtURL:(NSURL *)url {
   id<RDLReportDesignerDelegate> delegate = self.delegate;
   if ([delegate respondsToSelector:@selector(reportDesigner:openSubreportAtURL:)] &&
@@ -106,9 +95,6 @@
     [self complain:@"Could not open the subreport" detail:err.localizedDescription ?: @""];
 }
 
-// A subreport that has been named but not written yet. Offering to make it is
-// the difference between naming one and having one: the alternative is leaving
-// the designer and creating an empty file by hand.
 - (BOOL)offerToCreateSubreportAt:(NSURL *)url named:(NSString *)name {
   NSAlert *alert = [[NSAlert alloc] init];
   [alert setMessageText:[NSString stringWithFormat:@"There is no report called \"%@\" here yet",
@@ -139,9 +125,6 @@
 
 #pragma mark - Add / remove elements
 
-// The panel frame, its caption and its Cancel button are in
-// RDLAddElementPanel.xib; only the one button per allowed element kind, and
-// the height needed to hold them, depend on the selection.
 - (void)addElement:(id)sender {
   (void)sender;
   NSArray *kinds = [self.context allowedElementKinds];
@@ -154,19 +137,13 @@
   [self.palettePanel center];
   NSInteger code = [NSApp runModalForWindow:self.palettePanel];
   [self.palettePanel orderOut:nil];
-  // Kept, not dropped here. The modal session has only just ended and the
-  // window is still on its way out of the event loop and the theme, so
-  // releasing it inside the same turn hands back memory something else is
-  // still holding -- which on GNUstep is an abort in the allocator rather
-  // than anything that names this line. The next -addElement: loads the nib
-  // again and the outlet's old panel goes then, well clear of all that.
+  // Kept, not released: freeing it while the modal session unwinds aborts in GNUstep's allocator.
+  // The next -addElement: reloads the nib and the old panel goes then.
   if (code >= 1 && code <= (NSInteger)[kinds count])
     [self.context addItemOfKind:(RDLItemKind)[kinds[(NSUInteger)(code - 1)] integerValue]];
 }
 
-// The panel itself, from its XIB. Its own method because a check needs the
-// panel without the modal session that -addElement: runs, and because the nib
-// has to be looked for in the bundle this class was loaded from.
+// Separate so checks can load the panel without the modal session.
 - (BOOL)loadAddElementPanel {
   NSNib *nib = [[NSNib alloc] initWithNibNamed:@"RDLAddElementPanel"
                                         bundle:RDLKitUIBundle()];
@@ -176,14 +153,7 @@
   return YES;
 }
 
-// The panel is one button per allowed kind, between the caption and Cancel, so
-// its height depends on how many kinds there are. Everything is placed here
-// rather than left to the XIB's springs: the caption and the Cancel button
-// have to move with the window, and a panel that grows by seven rows while its
-// caption stays where it was is a panel whose first buttons are underneath it.
-//
-// Published so the arithmetic can be checked without a modal session -- which
-// is the only way to check it at all, since the panel runs one.
+// Laid out in code: the caption and Cancel must move as the panel grows per kind. Public for checks.
 - (void)layOutAddElementPanelForKinds:(NSArray<NSNumber *> *)kinds {
   const CGFloat margin = 12, captionHeight = 20, buttonHeight = 26, gap = 4, width = 260;
   NSUInteger count = [kinds count];
@@ -192,8 +162,7 @@
   [self.palettePanel setContentSize:NSMakeSize(width, height)];
   NSView *content = [self.palettePanel contentView];
 
-  // Anything left over from the last time this panel was laid out: the nib is
-  // instantiated afresh each time, but a check may drive this twice.
+  // A check may lay out the same panel twice.
   for (NSView *view in [[content subviews] copy])
     if (view != self.paletteInfoLabel && view != self.paletteCancelButton && view != self.paletteKindButtonPrototype)
       [view removeFromSuperview];

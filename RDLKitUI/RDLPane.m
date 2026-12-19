@@ -37,10 +37,7 @@ void RDLOwnWindow(NSWindow *window) {
 id RDLCopyOfPrototype(NSView *prototype) {
   if (prototype == nil)
     return nil;
-  // A keyed archive is how AppKit copies a view. What lies outside the view --
-  // its superview, its target, its delegate -- is not the copy's, and GNUstep
-  // archives all three outright where Cocoa does so only conditionally: the
-  // prototype is archived on its own, and the copy given them afterwards.
+  // GNUstep archives superview, target and delegate outright (Cocoa conditionally), so they're reattached after copying.
   NSView *superview = [prototype superview];
   NSControl *control = [prototype isKindOfClass:[NSControl class]] ? (NSControl *)prototype : nil;
   NSTextField *field = [prototype isKindOfClass:[NSTextField class]] ? (NSTextField *)prototype : nil;

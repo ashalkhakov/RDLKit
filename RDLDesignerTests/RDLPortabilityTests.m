@@ -9,14 +9,10 @@
 #import "RDLDatasetNavigator.h"
 #import "RDLDatasetFieldsView.h"
 
-// What only breaks on the other platform. Each of these passed on macOS while
-// being wrong on GNUstep, which is the only reason they are worth writing
-// down: the defaults differ, and the difference is invisible from here.
+// Each of these passed on macOS while being wrong on GNUstep.
 @interface RDLPortabilityTests : RDLDesignerTestCase
 @end
 
-// Every XIB in the source tree: the application's, and the components' in
-// RDLKitUI. Empty when the tree is not readable here.
 static NSArray<NSString *> *RDLSourceXIBPaths(void) {
   NSString *root = [[@(__FILE__) stringByDeletingLastPathComponent] stringByDeletingLastPathComponent];
   NSMutableArray<NSString *> *paths = [NSMutableArray array];
@@ -31,9 +27,7 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
 
 @implementation RDLPortabilityTests
 
-// An NSButton with no title has none on Cocoa and is called "Button" on
-// GNUstep. The tab bar makes its buttons from an icon alone, so every tab in
-// the designer read "Butt" beside its picture.
+// An NSButton with no title is called "Button" on GNUstep, so every icon-only tab read "Butt".
 - (void)testATabShowsItsIconAndNothingElse {
   DMTabBarItem *item = [DMTabBarItem tabBarItemWithIcon:RDLToolbarIcon(RDLToolbarGlyphAdd) tag:1];
   NSButton *button = [item valueForKey:@"tabBarItemButton"];
@@ -47,27 +41,22 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
     XCTFail(@"%@", @"a tab would draw a title if it had one");
 }
 
-// A drawn glyph is the same picture on both platforms, where a letter is a
-// title the platform draws and can decline to.
+// A letter is a title the platform draws and can decline to; a drawn glyph is the same everywhere.
 - (void)testToolbarIconsAreDrawn {
   for (RDLToolbarGlyph glyph = RDLToolbarGlyphBold; glyph <= RDLToolbarGlyphMoveRight; glyph++) {
     NSImage *icon = RDLToolbarIcon(glyph);
     if (icon == nil || NSEqualSizes([icon size], NSZeroSize))
       XCTFail(@"%@", [NSString stringWithFormat:@"glyph %ld drew nothing", (long)glyph]);
   }
-  // One image per glyph, since a button asks for its icon whenever it draws.
+  // A button asks for its icon whenever it draws.
   if (RDLToolbarIcon(RDLToolbarGlyphBold) != RDLToolbarIcon(RDLToolbarGlyphBold))
     XCTFail(@"%@", @"the icons are redrawn rather than kept");
 }
 
-// Names GNUstep's XIB reader does not know. It says so and carries on, which
-// is worse than failing: labelColor leaves a label with no colour of its own,
-// and a meta font it cannot size leaves the text whatever size it likes.
+// GNUstep's XIB reader skips names it does not know and carries on: labelColor leaves no colour, a meta font no size.
 - (void)testXIBsStayInTheVocabularyBothPlatformsRead {
   NSMutableArray<NSString *> *paths = [NSMutableArray array];
-  // From the source tree where it can be found -- on macOS the XIBs are
-  // compiled into the bundle and there is nothing there to read -- and from
-  // the bundle otherwise, which is where GNUstep keeps them as they are.
+  // On macOS the bundle holds compiled XIBs, so read the source tree; GNUstep keeps them as they are in the bundle.
   [paths addObjectsFromArray:RDLSourceXIBPaths()];
   [paths addObjectsFromArray:[[NSBundle bundleForClass:[self class]] pathsForResourcesOfType:@"xib"
                                                                                 inDirectory:nil]];
@@ -83,18 +72,14 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
       if ([xml rangeOfString:colour].location != NSNotFound)
         XCTFail(@"%@", [NSString stringWithFormat:@"%@ names %@, which is not in GNUstep's "
                                                   @"System colour list", file, colour]);
-    // A meta font with no size to fall back on. Sized ones are fine: the size
-    // is in the file whatever the name means to the reader.
+    // Sized meta fonts are fine: the size is in the file.
     if ([xml rangeOfString:@"metaFont=\"user\"/>"].location != NSNotFound)
       XCTFail(@"%@", [NSString stringWithFormat:@"%@ has a user font with no size, which "
                                                 @"GNUstep cannot size", file]);
   }
 }
 
-// A text view that says nothing about its colours takes the platform's, and
-// GNUstep's are not Cocoa's: the source pane came out black on black, which is
-// a pane that appears to be empty. Every text view in the designer says what
-// it draws in, and the two are not the same colour.
+// GNUstep's default text colours are not Cocoa's: the source pane came out black on black.
 - (void)testEveryTextViewSaysWhatItDrawsIn {
   RDLEditingContext *ctx =
       [[RDLEditingContext alloc] initWithReport:[RDLReport emptyReportNamed:@"Read"]];
@@ -113,7 +98,6 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
     XCTFail(@"%@", @"the text view should say both its colours");
     return;
   }
-  // Not the same colour, which is what "black on black" was.
   CGFloat difference = fabs([ink redComponent] - [paper redComponent]) +
                        fabs([ink greenComponent] - [paper greenComponent]) +
                        fabs([ink blueComponent] - [paper blueComponent]);
@@ -121,11 +105,7 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
     XCTFail(@"the text and its ground are the same colour: %@ on %@", ink, paper);
 }
 
-// A column nobody can take an edit from must not be editable. On Cocoa a
-// click in a table selects the row and a second one starts editing, so an
-// editable column that goes nowhere is invisible; on GNUstep the first click
-// starts editing, and clicking a problem to be taken to its cause put the row
-// into a text field instead.
+// On GNUstep the first click starts editing, so an editable column that goes nowhere swallows the row's click.
 - (void)testNoTableOffersAnEditNobodyTakes {
   NSArray<NSString *> *xibs = RDLSourceXIBPaths();
   if ([xibs count] == 0)
@@ -138,8 +118,7 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
                                                  error:NULL];
     if (xml == nil)
       continue;
-    // Only a column's data cell is typed into by clicking a row; a text field
-    // of its own is a different thing and is editable on purpose.
+    // A text field of its own is a different thing and is editable on purpose.
     NSRange editable = [xml rangeOfString:@"key=\"dataCell\""];
     BOOL offers = NO;
     while (editable.location != NSNotFound) {
@@ -157,7 +136,6 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
     if (!offers)
       continue;
     looked += 1;
-    // Whose table it is: the File's Owner, which is the pane or the panel.
     NSRange ownerClass = [xml rangeOfString:@"userLabel=\"File's Owner\" customClass=\""];
     if (ownerClass.location == NSNotFound)
       continue;
@@ -176,11 +154,7 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
     XCTFail(@"%@", @"nothing was looked at, so this checks nothing");
 }
 
-// API that only Cocoa has. The designer is one source tree for two platforms,
-// and the GNUstep job is the slowest way to find out that a file uses
-// something GNUstep never had -- it fails at the first such file and says
-// nothing about the rest. Each entry here is one that actually broke that
-// build, with what to write instead.
+// The GNUstep build stops at the first file using Cocoa-only API; each entry here once broke it.
 - (void)testTheSourcesStayInTheAPIBothPlatformsHave {
   NSString *root = [[@(__FILE__) stringByDeletingLastPathComponent] stringByDeletingLastPathComponent];
   NSArray<NSArray<NSString *> *> *banned = @[
@@ -188,8 +162,7 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
     @[ @"layoutSubtreeIfNeeded", @"Auto Layout; this designer lays out with springs and struts" ],
     @[ @"layoutIfNeeded", @"Auto Layout; ask the window to display instead" ],
   ];
-  // Cocoa-only calls that are allowed behind a -respondsToSelector: check,
-  // because the feature simply does not exist on the other platform.
+  // Allowed behind a -respondsToSelector: check, since the feature does not exist on the other platform.
   NSArray<NSString *> *guarded = @[ @"setAutomaticQuoteSubstitutionEnabled:" ];
 
   NSFileManager *fm = [NSFileManager defaultManager];
@@ -208,7 +181,6 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
       NSArray<NSString *> *lines = [text componentsSeparatedByString:@"\n"];
       for (NSUInteger i = 0; i < [lines count]; i++) {
         NSString *line = lines[i];
-        // What a comment says about the API is not a use of it.
         NSString *code = [[line componentsSeparatedByString:@"//"] firstObject] ?: @"";
         for (NSArray<NSString *> *entry in banned)
           if ([code rangeOfString:entry[0]].location != NSNotFound)
@@ -227,11 +199,7 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
   }
 }
 
-// The reported sequence, in order and through the window: a dataset added with
-// the +, two fields added with its +, then a tablix inserted. On GNUstep this
-// aborts with "corrupted double-linked list" -- a heap that has already been
-// damaged, so what shows the damage is not necessarily what did it. Reproduced
-// here so it runs under a hardened allocator on both platforms.
+// On GNUstep this sequence aborted with "corrupted double-linked list"; run under a hardened allocator on both platforms.
 - (void)testAddingADatasetThenFieldsThenATablix {
   RDLReport *report = [RDLReport emptyReportNamed:@"Fresh"];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -241,8 +209,7 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
     return;
   }
 
-  // A data source first, with its own +: a dataset is a query into one, so a
-  // fresh report cannot have datasets until it has somewhere to read from.
+  // A fresh report cannot have datasets until it has a data source.
   RDLDataSourceNavigator *sources = [wc valueForKey:@"dataSourceNavigator"];
   [sources addDataSource:nil];
   if ([report.dataSources count] == 0) {
@@ -266,7 +233,6 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
     XCTFail(@"%@", [NSString stringWithFormat:@"the dataset has %lu fields, not two",
                                               (unsigned long)[[ds fields] count]]);
 
-  // Insert into the body, which is where the panel would put it.
   [ctx.selection selectBandWithKey:@"body"];
   [ctx addItemOfKind:RDLItemKindTablix];
   RDLTablix *tablix = nil;
@@ -277,9 +243,7 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
     XCTFail(@"%@", @"no tablix was inserted");
     return;
   }
-  // Bound to the dataset that exists, with a column per field and a body to
-  // draw -- a tablix that scaffolds onto nothing is how a zero width, and a
-  // geometry the drawing code cannot use, gets made.
+  // A tablix scaffolded onto nothing is how a zero width gets made.
   if (![tablix.dataSetName isEqualToString:ds.name])
     XCTFail(@"%@", [NSString stringWithFormat:@"the tablix names %@ and the dataset is %@",
                                               tablix.dataSetName, ds.name]);
@@ -289,9 +253,7 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
     XCTFail(@"%@", [NSString stringWithFormat:@"the tablix is %g by %g", tablix.width,
                                               tablix.height]);
 
-  // A textbox after all that, which is the other thing reported dying: the
-  // same insert path, onto a report that now has a dataset nothing has ever
-  // put a row in.
+  // Onto a dataset nothing has ever put a row in: the other reported crash.
   [ctx.selection selectBandWithKey:@"body"];
   [ctx addItemOfKind:RDLItemKindTextbox];
   RDLTextbox *box = nil;
@@ -301,21 +263,17 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
   if (box == nil)
     XCTFail(@"%@", @"no textbox was inserted");
 
-  // And it renders: a dataset with fields and no rows at all is what this
-  // sequence produces, and it is the case a report never has on disk.
+  // A dataset with fields and no rows, which a report never has on disk.
   NSArray *pages = [RDLGenerator pagesForReport:report parameters:@{}];
   for (RDLLaidOutPage *p in pages)
     for (RDLLaidOutItem *it in p.items)
-      // Not a NaN and not a negative: both come out of dividing by a width
-      // nothing set, and both reach the drawing code as a size to allocate.
+      // Both come out of dividing by a width nothing set, and reach the drawing code as a size to allocate.
       if (!(it.w >= 0) || !(it.h >= 0) || !(it.x == it.x) || !(it.y == it.y))
         XCTFail(@"%@", [NSString stringWithFormat:@"%@ is laid out at %g,%g %g by %g", it.name,
                                                   it.x, it.y, it.w, it.h]);
 }
 
-// A window in a XIB that a controller holds must say it does not release
-// itself when closed. Cocoa forgives the extra release for long enough that
-// nothing shows; GNUstep aborts in the allocator, somewhere else entirely.
+// Cocoa forgives the extra release; GNUstep aborts in the allocator, somewhere else entirely.
 - (void)testXIBWindowsDoNotReleaseThemselves {
   NSUInteger windows = 0;
   for (NSString *path in RDLSourceXIBPaths()) {
@@ -342,10 +300,7 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
     XCTFail(@"%@", @"no windows were found to check");
 }
 
-// Packaging: what the About panel shows and what the window manager draws.
-// Both are plist and makefile lines that nothing else exercises, so a rename
-// or a dropped resource would only be found by launching the app -- and on the
-// platform that shipped without them, only by launching it there.
+// Plist and makefile lines nothing else exercises.
 - (void)testTheAppIsPackagedWithAnIconAndAVersion {
   NSString *dir = [RDLSourceDirectory() stringByDeletingLastPathComponent];
   NSString *(^read)(NSString *) = ^NSString *(NSString *relative) {
@@ -353,10 +308,7 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
                                      encoding:NSUTF8StringEncoding
                                         error:NULL];
   };
-  // One plist for both platforms: gnustep-make reads <App>-Info.plist and
-  // generates Info-gnustep.plist from it, so a second file of that name in
-  // the source directory is never read -- which is how the About panel came
-  // to be missing everything below.
+  // gnustep-make generates Info-gnustep.plist from <App>-Info.plist, so one plist serves both platforms.
   NSString *plist = read(@"RDLDesigner/RDLDesigner-Info.plist");
   NSString *makefile = read(@"RDLDesigner/GNUmakefile");
   NSString *project = read(@"RDLKit.xcodeproj/project.pbxproj");
@@ -365,8 +317,6 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
     return;
   }
 
-  // The icon: named by the makefile for GNUstep, by the plist for Cocoa, and
-  // present in the bundle either way.
   if ([makefile rangeOfString:@"RDLDesigner_APPLICATION_ICON = RDLDesigner.png"].location ==
       NSNotFound)
     XCTFail(@"%@", @"the GNUstep build should name the application icon");
@@ -378,30 +328,22 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
     if (![[NSFileManager defaultManager]
             fileExistsAtPath:[dir stringByAppendingPathComponent:icon]])
       XCTFail(@"%@", [NSString stringWithFormat:@"%@ is missing", icon]);
-  // Registered in the project, or Xcode builds an app with no icon in it. The
-  // test bundle is not the app -- the designer's classes are linked into this
-  // one -- so what can be checked here is the project file that puts it there.
+  // The test bundle is not the app, so the project file is what can be checked.
   if ([project rangeOfString:@"RDLDesigner.icns"].location == NSNotFound)
     XCTFail(@"%@", @"the Xcode project should build the icon into the app");
 
-  // Who wrote it and under what terms. GSInfoPanel reads exactly these keys
-  // and says "Copyright Information Not Available" when they are missing,
-  // which is what the GNUstep About panel showed; the Cocoa panel reads
-  // NSHumanReadableCopyright, which the project generates into the bundle.
+  // GSInfoPanel reads exactly these keys; Cocoa reads NSHumanReadableCopyright, generated by the project.
   for (NSString *key in @[ @"Authors", @"Copyright", @"CopyrightDescription", @"URL" ])
     if ([plist rangeOfString:key].location == NSNotFound)
       XCTFail(@"%@", [NSString stringWithFormat:@"the About panel needs %@ in "
                                                 @"RDLDesigner-Info.plist", key]);
-  // The licence is the one the repository is under, said in the panel rather
-  // than only in a file nobody opens from the app.
   if ([plist rangeOfString:@"LGPL"].location == NSNotFound)
     XCTFail(@"%@", @"CopyrightDescription should name the licence");
   if ([project rangeOfString:@"INFOPLIST_KEY_NSHumanReadableCopyright = \"\";"].location !=
       NSNotFound)
     XCTFail(@"%@", @"the Cocoa bundle should carry a copyright line too");
 
-  // The version: one value, in the three places that are read, none of them
-  // still saying 1.0. gnustep-release-actions' stamp-version.sh writes them.
+  // Written by gnustep-release-actions' stamp-version.sh.
   NSString *release = nil;
   NSTextCheckingResult *match = [[NSRegularExpression
       regularExpressionWithPattern:@"<key>ApplicationRelease</key>\\s*<string>([^<]+)</string>"
@@ -418,10 +360,7 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
   if ([plist rangeOfString:[NSString stringWithFormat:@"<key>FullVersionID</key>\n  <string>%@</string>",
                                                              release]].location == NSNotFound)
     XCTFail(@"%@", @"FullVersionID should say the same as ApplicationRelease");
-  // Apple's keys carry the leading dotted number of it and nothing more:
-  // CURRENT_PROJECT_VERSION is compiled into a generated <Target>_vers.c as a
-  // double, so a tag like v0.1.0 there stops the framework building at all,
-  // and CFBundleShortVersionString is documented as integers and periods.
+  // CURRENT_PROJECT_VERSION is compiled as a double, and CFBundleShortVersionString is integers and periods only.
   NSString *numeric = release;
   NSCharacterSet *digitsAndDots =
       [NSCharacterSet characterSetWithCharactersInString:@"0123456789."];
@@ -432,26 +371,20 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
     numeric = [numeric substringToIndex:[numeric length] - 1];
   if ([numeric length] == 0)
     numeric = @"0.0.0";
-  // The Cocoa keys are the project's, which the stamp writes and Xcode fills
-  // them from -- one place, so they cannot disagree with it.
   if ([plist rangeOfString:@"<key>CFBundleShortVersionString</key>\n  <string>$(MARKETING_VERSION)</string>"]
           .location == NSNotFound)
     XCTFail(@"%@", @"CFBundleShortVersionString should be $(MARKETING_VERSION)");
-  // And nothing named Info-gnustep.plist beside it: gnustep-make generates a
-  // file of that name into the bundle, so one in the source directory is read
-  // by nobody and silently disagrees with what ships.
+  // gnustep-make generates a file of that name, so one in the source directory silently disagrees with what ships.
   if ([[NSFileManager defaultManager]
           fileExistsAtPath:[dir stringByAppendingPathComponent:
                                     @"RDLDesigner/Info-gnustep.plist"]])
     XCTFail(@"%@", @"RDLDesigner/Info-gnustep.plist is not read by anything -- "
                    @"gnustep-make generates that file from RDLDesigner-Info.plist");
-  // Xcode generates the bundle's plist from these, so a stamp that missed them
-  // would ship a bundle still claiming whatever the project file says.
+  // Xcode generates the bundle's plist from these.
   if ([project rangeOfString:[NSString stringWithFormat:@"MARKETING_VERSION = %@;", numeric]].location ==
       NSNotFound)
     XCTFail(@"%@", [NSString stringWithFormat:@"MARKETING_VERSION should be %@", numeric]);
-  // CURRENT_PROJECT_VERSION is the build, as CFBundleVersion is: what Sparkle
-  // compares, so the two agree, and a number, since it is compiled as one.
+  // CFBundleVersion is what Sparkle compares, and is compiled as a number.
   NSString *(^valueOf)(NSString *, NSString *) = ^NSString *(NSString *text, NSString *pattern) {
     NSTextCheckingResult *found = [[NSRegularExpression regularExpressionWithPattern:pattern options:0 error:NULL]
         firstMatchInString:text options:0 range:NSMakeRange(0, [text length])];
@@ -466,15 +399,7 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
                                               bundleVersion]);
 }
 
-// The AppImage's opener (GSUnknownFileTool, under both names GNUstep asks
-// for, with the host's PATH restored) and its key map (Command on Ctrl, not
-// Alt) are gnustep-release-actions' AppRun and appimage.sh, the same for
-// every app's image: they are checked there, not here.
-
-// The samples are the only RDL files this project ships, so they are the ones
-// someone will open in Report Builder. They used to declare the 2010 namespace
-// and carry the 2008 shape -- Body, Width and Page at the root -- which is
-// exactly the file that tool refuses.
+// Report Builder refuses the 2010 namespace with the 2008 shape (Body, Width and Page at the root).
 - (void)testTheSamplesAreInTheTwentyTenShape {
   NSString *dir = [[RDLSourceDirectory() stringByDeletingLastPathComponent]
       stringByAppendingPathComponent:@"RDLDesigner/Samples"];
@@ -495,10 +420,7 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
     }
     if ([xml rangeOfString:@"<ReportSections>"].location == NSNotFound)
       XCTFail(@"%@", [NSString stringWithFormat:@"%@ has no ReportSection", file]);
-    // Children the 2010 Report type does not have. Body, Width and Page are
-    // matched at the root only -- with four spaces of indent, which is where
-    // the writer puts a child of Report -- since they are legitimate inside
-    // the section.
+    // Matched at four spaces of indent, a child of Report: they are legitimate inside the section.
     for (NSString *stray in @[ @"\n    <Body>", @"\n    <Width>", @"\n    <Page>",
                               @"\n    <PageHeader>", @"\n    <PageFooter>",
                               @"\n    <Name>" ])
@@ -508,8 +430,7 @@ static NSArray<NSString *> *RDLSourceXIBPaths(void) {
                                                       [NSCharacterSet whitespaceAndNewlineCharacterSet]]]);
     if ([xml rangeOfString:@"<TypeName>"].location != NSNotFound)
       XCTFail(@"%@", [NSString stringWithFormat:@"%@ writes TypeName unprefixed", file]);
-    // Chart names this kit once invented; the spec's are Interval and
-    // ChartMajorTickMarks.
+    // The spec's names are Interval and ChartMajorTickMarks.
     for (NSString *invented in @[ @"<MajorTickMarks>", @"<MajorInterval>" ])
       if ([xml rangeOfString:invented].location != NSNotFound)
         XCTFail(@"%@", [NSString stringWithFormat:@"%@ still says %@", file, invented]);

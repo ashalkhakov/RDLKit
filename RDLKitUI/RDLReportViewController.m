@@ -8,12 +8,11 @@
 #import "RDLKit.h"
 #import <objc/runtime.h>
 
-// The bar's height, the parameter bar's most before it scrolls, and the
-// status line's.
+// Also the parameter bar's most before it scrolls, and the status line's.
 static const CGFloat kRDLViewerToolbarHeight = 32.0;
 static const CGFloat kRDLViewerParameterBarMaximum = 132.0;
 static const CGFloat kRDLViewerStatusHeight = 20.0;
-// How deep a column of parameters may be before the next starts beside it.
+// Parameters per column before the next starts beside it.
 static const CGFloat kRDLViewerPromptColumn = 100.0;
 
 static NSArray<NSNumber *> *RDLViewerZoomStops(void) {
@@ -21,7 +20,6 @@ static NSArray<NSNumber *> *RDLViewerZoomStops(void) {
 }
 
 @interface RDLReportViewController ()
-// RDLReportViewController.xib
 @property (nonatomic, strong) IBOutlet NSView *toolbar;
 @property (nonatomic, strong) IBOutlet NSView *parameterBar;
 @property (nonatomic, strong) IBOutlet NSScrollView *scroll;
@@ -33,15 +31,11 @@ static NSArray<NSNumber *> *RDLViewerZoomStops(void) {
 @end
 
 @implementation RDLReportViewController {
-  // The report, the values given for its parameters, and its data: the
-  // designer's document, used on its own -- never shown to the document
-  // controller, never saved.
+  // Used on its own: never shown to the document controller, never saved.
   RDLDocument *_document;
   RDLParameterPrompts *_prompts;
   NSScrollView *_promptsScroll;
-  // The page being read. Remembered rather than worked out from how far down
-  // the view is: the last pages are shorter than the view, so scrolling stops
-  // with several showing.
+  // Remembered, not derived from scroll position: the last pages are shorter than the view.
   NSUInteger _page;
   BOOL _scrollingThere;
   BOOL _bound;
@@ -74,7 +68,7 @@ static NSArray<NSNumber *> *RDLViewerZoomStops(void) {
   return _document;
 }
 
-// The pages' view, which is in the nib: asking for it loads the view.
+// Asking for it loads the nib.
 - (RDLView *)reportView {
   [self view];
   return _reportView;
@@ -92,8 +86,6 @@ static NSArray<NSNumber *> *RDLViewerZoomStops(void) {
   [_zoomPop setTarget:self];
   [_zoomPop setAction:@selector(zoomChosen:)];
   [self syncZoomControl];
-  // Which page is showing follows the scrolling, so the bar keeps up with the
-  // wheel as well as with its own buttons.
   NSClipView *clip = [_scroll contentView];
   [clip setPostsBoundsChangedNotifications:YES];
   [[NSNotificationCenter defaultCenter] addObserver:self
@@ -116,9 +108,7 @@ static NSArray<NSNumber *> *RDLViewerZoomStops(void) {
   [self render];
 }
 
-// The bars stacked from the top, the status line at the bottom, the pages in
-// what is left. Worked out here because the parameter bar is as tall as the
-// report's parameters need, which no spring in the XIB knows.
+// In code because the parameter bar's height depends on the report, which no XIB spring knows.
 - (void)layOutBars {
   NSView *root = [self view];
   NSRect bounds = [root bounds];
@@ -208,8 +198,6 @@ static NSArray<NSNumber *> *RDLViewerZoomStops(void) {
   return [_document suppliedParameters];
 }
 
-// Text for a parameter of one value, text in an array for one of several, as
-// the document keeps them; anything else as the text it describes itself by.
 static NSString *RDLViewerText(id value) {
   if (value == nil || value == [NSNull null])
     return nil;
@@ -247,8 +235,7 @@ static NSString *RDLViewerText(id value) {
   return [_document workedOutParameters];
 }
 
-// A value given in the bar: rendered again, with the rows for it -- after the
-// control that gave it has finished, since the prompts are rebuilt.
+// After the control has finished, since the prompts are rebuilt.
 - (void)readerGaveValue {
   id<RDLReportViewerDelegate> delegate = self.delegate;
   if ([delegate respondsToSelector:@selector(reportViewer:didChangeParameters:)])
@@ -290,8 +277,6 @@ static NSString *RDLViewerText(id value) {
 
 #pragma mark - Rendering
 
-// The data, read: the report's own sources and subreports, and the host's
-// rows over them.
 - (void)bindData {
   NSArray<NSString *> *notes = nil;
   [_document bindDataSourcesFetchingRemote:_document.fetchesRemoteDocuments notes:&notes error:NULL];
@@ -311,13 +296,12 @@ static NSString *RDLViewerText(id value) {
 
 - (void)render {
   _renderPending = NO;
-  // Read the data each time: a parameter's new value is new rows.
+  // Each time: a parameter's new value is new rows.
   [self bindData];
   if (![self isViewLoaded])
     return;
   NSUInteger was = [self pageIndex];
   [_notesLabel setStringValue:[_notes componentsJoinedByString:@"  "]];
-  // Laid out at actual size, then scaled to the zoom.
   [_reportView setBoundsSize:[_reportView frame].size];
   _reportView.report = _document.report;
   _reportView.paramValues = [_document suppliedParameters];
@@ -352,9 +336,7 @@ static NSString *RDLViewerText(id value) {
   [self syncZoomControl];
 }
 
-// The view's frame is the pages at the zoom, its bounds the pages at actual
-// size: what it draws scales, and a page's rect stays in the units the view
-// laid it out in.
+// Frame at the zoom, bounds at actual size, so page rects stay in layout units.
 - (void)applyZoom {
   NSSize natural = [_reportView bounds].size;
   [_reportView setFrameSize:NSMakeSize(natural.width * _zoom, natural.height * _zoom)];
@@ -426,7 +408,7 @@ static NSString *RDLViewerText(id value) {
   _page = to;
   NSRect page = [_reportView rectOfPageAtIndex:to];
   _scrollingThere = YES;
-  // The top of the page at the top of the view: a page is read from its top.
+  // A page is read from its top.
   [_reportView scrollPoint:NSMakePoint(0, NSMinY(page))];
   [_scroll reflectScrolledClipView:[_scroll contentView]];
   _scrollingThere = NO;
@@ -603,8 +585,7 @@ static NSString *RDLViewerText(id value) {
 
 @end
 
-// The viewer's view: its place in the responder chain on both platforms (see
-// RDLDesignerRootView), and the bars laid out again as it is resized.
+// In the responder chain on both platforms (see RDLDesignerRootView).
 @implementation RDLViewerRootView
 
 - (BOOL)respondsToSelector:(SEL)selector {

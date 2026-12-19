@@ -9,16 +9,14 @@
 #import "RDLUpdater.h"
 #import <objc/runtime.h>
 
-// MainMenu.xib's RDLDesigner > Check for Updates…, removed where there is no
-// updater (RDLUpdater.h).
+// Check for Updates…'s tag in MainMenu.xib, removed where there is no updater.
 static const NSInteger RDLCheckForUpdatesTag = 1001;
 
 @implementation RDLAppDelegate {
   RDLUpdater *_updater;
 }
 
-// Updates, set up before the app finishes launching (as Sparkle asks), and
-// not started under XCTest, which reaches no network.
+// Sparkle wants this before launch finishes; XCTest has no network.
 - (void)applicationWillFinishLaunching:(NSNotification *)n {
   (void)n;
   BOOL testing = [[NSProcessInfo processInfo] environment][@"XCTestConfigurationFilePath"] != nil;
@@ -39,9 +37,7 @@ static const NSInteger RDLCheckForUpdatesTag = 1001;
   [self showLibrary:nil];
 }
 
-// The library is what opens at launch, not an empty report: a person arriving
-// with nothing in mind is offered the samples and the recent files rather than
-// a blank page they did not ask for.
+// The library opens at launch instead of a blank report.
 - (BOOL)applicationShouldOpenUntitledFile:(NSApplication *)app {
   (void)app;
   return NO;
@@ -51,10 +47,6 @@ static const NSInteger RDLCheckForUpdatesTag = 1001;
   [[NSNotificationCenter defaultCenter] removeObserver:self];
 }
 
-// The menu bar is MainMenu.xib. Its items are wired there: the ones this class
-// implements to File's Owner, and the editing ones (Undo, Cut, Open…, Export
-// PDF…) to First Responder, so the front window, the document, or the field
-// editor answers them before this fallback does.
 - (void)loadMenuBar {
   NSNib *nib = [[NSNib alloc] initWithNibNamed:@"MainMenu" bundle:[NSBundle mainBundle]];
   [nib instantiateWithOwner:self topLevelObjects:NULL];
@@ -91,11 +83,8 @@ static const NSInteger RDLCheckForUpdatesTag = 1001;
   NSDocument *doc = [controller currentDocument];
   if ([doc isKindOfClass:[RDLDocument class]])
     return (RDLDocument *)doc;
-  // Which report is in front is the main window's, and there are moments when
-  // nothing is in front -- a panel is up, or the window has not become key
-  // yet -- and a menu command would then do nothing at all. With one report
-  // open there is no doubt about which it is about; with several there is, and
-  // the command waits until one of them is in front.
+  // Nothing may be in front while a panel is up or before the window is key;
+  // with exactly one report open, it is the one meant.
   NSArray<NSDocument *> *open = [controller documents];
   if ([open count] == 1 && [open[0] isKindOfClass:[RDLDocument class]])
     return (RDLDocument *)open[0];
@@ -106,17 +95,13 @@ static const NSInteger RDLCheckForUpdatesTag = 1001;
   return [self currentDocument].context;
 }
 
-// A report that came from somewhere other than a file -- a sample, the new
-// report panel, an imported Word document -- still opens as a document, so it
-// saves, undoes and closes like any other.
 - (RDLDocument *)openDocumentWithReport:(RDLReport *)report {
   return [self openDocumentWithReport:report originURL:nil];
 }
 
 - (RDLDocument *)openDocumentWithReport:(RDLReport *)report originURL:(NSURL *)originURL {
   RDLDocument *doc = [[RDLDocument alloc] initWithReport:report];
-  // A sample is untitled -- Save asks where to put it -- but the documents it
-  // names are beside the file it came out of, so it remembers that folder.
+  // Untitled, but remembers its folder so the documents it names resolve.
   doc.originURL = originURL;
   [[NSDocumentController sharedDocumentController] addDocument:doc];
   [doc makeWindowControllers];
@@ -127,13 +112,6 @@ static const NSInteger RDLCheckForUpdatesTag = 1001;
 
 #pragma mark - Opening
 
-// Making a new report, from the welcome screen's Designer card and from File >
-// New Report. Both ask the same question and land in the same place, because a
-// report has to come from somewhere and "from a Word document I already have"
-// is as reasonable a starting point as an empty page.
-//
-// Cancelling leaves the user exactly where they were: nothing is opened and no
-// window is brought forward.
 - (void)newReportThenDesigner:(id)sender {
   (void)sender;
   RDLNewReportOutcome *outcome = [RDLNewReportPanel run];
@@ -142,9 +120,6 @@ static const NSInteger RDLCheckForUpdatesTag = 1001;
   [self openDocumentWithReport:outcome.report];
 }
 
-// File > New Report. It asks the same question the welcome screen does rather
-// than making a blank Letter report, since a report that has just been made
-// has nothing to run yet and a scaffolded one needs its boxes moved.
 - (void)newDocument:(id)sender {
   [self newReportThenDesigner:sender];
 }
@@ -154,10 +129,6 @@ static const NSInteger RDLCheckForUpdatesTag = 1001;
   NSInteger i = [sender tag];
   if (i < 0 || i >= (NSInteger)[cat count])
     return;
-  // A sample opens as its own document, beside whatever else is open, so
-  // looking at one does not close the report someone was working on. Opening
-  // one used to run it, which is a different thing to ask for: the generator
-  // is one window away when the answer is wanted.
   NSString *sampleId = cat[(NSUInteger)i][@"id"];
   RDLReport *report = [RDLSamples reportWithId:sampleId];
   if (report == nil) {
@@ -187,8 +158,7 @@ static const NSInteger RDLCheckForUpdatesTag = 1001;
   RDLDocument *doc = [self currentDocument];
   if (doc == nil)
     doc = [self openDocumentWithReport:[RDLSamples blankReport]];
-  // The generator follows the report in front: opening it on a different one
-  // means a different window, not a window that quietly swapped its report.
+  // A different report gets a different generator window.
   if (_generator != nil && _generator.reportDocument != doc) {
     [[_generator window] close];
     _generator = nil;
@@ -208,10 +178,7 @@ static const NSInteger RDLCheckForUpdatesTag = 1001;
 
 #pragma mark - Menu fallbacks
 
-// Reached only when no window handled them: the front designer window answers
-// these first, and File > Open, Save and Close are the document architecture's
-// own. What is left here is what to do when a report is expected and there is
-// none.
+// Reached only when no window handled them.
 
 - (void)presentError:(NSError *)error title:(NSString *)title {
   NSAlert *a = [[NSAlert alloc] init];
@@ -250,8 +217,6 @@ static const NSInteger RDLCheckForUpdatesTag = 1001;
     }
 }
 
-// The groups pane belongs to a window, so this goes to the window the way Add
-// Element does rather than through the editing session.
 - (void)toggleGroupsPane:(id)sender {
   for (NSWindowController *wc in [[self currentDocument] windowControllers])
     if ([wc isKindOfClass:[RDLDesignerWindow class]]) {
@@ -271,9 +236,6 @@ static const NSInteger RDLCheckForUpdatesTag = 1001;
     [item setState:NSOffState];
     return NO;
   }
-  // The grid is a thing that is either on or off, so its item says which, the
-  // way a Mac menu does. Without the tick the only way to know was to look at
-  // the canvas and guess.
   if (sel_isEqual([item action], @selector(toggleGrid:))) {
     RDLEditingContext *ctx = [self currentContext];
     [item setState:ctx.showsGrid ? NSOnState : NSOffState];

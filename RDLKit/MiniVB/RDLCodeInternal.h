@@ -1,22 +1,16 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// What the parts of the Code reader share: the types an As can name, the shape
-// of a statement, and the pieces a module is read into. Internal to the kit --
-// nothing outside RDLCode*.m has any use for a half-read Visual Basic module,
-// and RDLCode.h is the whole of what a report needs.
+// Shared by the Code reader's parts; internal.
 #import <Foundation/Foundation.h>
 #import "RDLExpression.h"
 
-/* RDLKit's own: exported where it is built for Windows (its GNUmakefile),
-   imported everywhere else, as FOUNDATION_EXPORT. */
+/* Exported when built for Windows (its GNUmakefile), imported elsewhere. */
 #ifndef RDLKIT_EXPORT
 #define RDLKIT_EXPORT FOUNDATION_EXPORT
 #endif
 
-// What an As names, as far as it changes a value.
 typedef NS_ENUM(NSInteger, RDLCodeType) {
-  RDLCodeTypeUnspecified = 0,  // Object, or no As at all: the value as it is
-  // VB's numbers, each converted to as its C function converts: CByte and so on.
+  RDLCodeTypeUnspecified = 0,  // Object, or no As at all
+  // Converted as VB's C functions convert: CByte and so on.
   RDLCodeTypeByte,
   RDLCodeTypeSByte,
   RDLCodeTypeShort,
@@ -39,17 +33,16 @@ typedef NS_ENUM(NSInteger, RDLCodeStatementKind) {
   RDLCodeStatementKindAssign,
   RDLCodeStatementKindReturn,
   RDLCodeStatementKindExit,
-  RDLCodeStatementKindIf,      // the first branch whose condition holds
-  RDLCodeStatementKindSelect,  // likewise, with its subject kept in a local
+  RDLCodeStatementKindIf,
+  RDLCodeStatementKindSelect,  // with its subject kept in a local
   RDLCodeStatementKindFor,
   RDLCodeStatementKindForEach,
   RDLCodeStatementKindLoop,    // While and Do
   RDLCodeStatementKindCall,
 };
 
-// What running a statement asks of whatever it is inside.
 typedef NS_ENUM(NSInteger, RDLCodeFlow) {
-  RDLCodeFlowUnspecified = 0,  // carry on with the next statement
+  RDLCodeFlowUnspecified = 0,
   RDLCodeFlowReturn,           // Return, Exit Function, Exit Sub
   RDLCodeFlowExitFor,
   RDLCodeFlowExitLoop,         // Exit Do, Exit While
@@ -66,8 +59,7 @@ typedef NS_ENUM(NSInteger, RDLCodeFlow) {
 @property (nonatomic, strong) RDLExpr *initial;
 @end
 
-// An If's or a Select's arm: the condition it runs on (nil for Else) and what
-// it runs.
+// condition is nil for Else.
 @interface RDLCodeBranch : NSObject
 @property (nonatomic, strong) RDLExpr *condition;
 @property (nonatomic, copy) NSArray<RDLCodeStatement *> *body;
@@ -76,15 +68,13 @@ typedef NS_ENUM(NSInteger, RDLCodeFlow) {
 @interface RDLCodeStatement : NSObject
 @property (nonatomic, assign) RDLCodeStatementKind kind;
 @property (nonatomic, assign) NSUInteger line;
-// The variable assigned, counted or iterated with; for a Select, the local its
-// subject is kept in.
+// For a Select, the local its subject is kept in.
 @property (nonatomic, copy) NSString *name;
 @property (nonatomic, assign) RDLCodeType type;
-// What is assigned, returned or called; a For's start; a For Each's
-// collection; a Select's subject; a loop's condition (nil for none).
+// A For's start, a For Each's collection, a Select's subject, a loop's condition (nil for none).
 @property (nonatomic, strong) RDLExpr *expression;
 @property (nonatomic, strong) RDLExpr *limit, *step;
-@property (nonatomic, assign) RDLCodeFlow flow;  // an Exit's
+@property (nonatomic, assign) RDLCodeFlow flow;
 @property (nonatomic, copy) NSArray<RDLCodeDeclarator *> *declarators;
 @property (nonatomic, copy) NSArray<RDLCodeBranch *> *branches;
 @property (nonatomic, copy) NSArray<RDLCodeStatement *> *body;
@@ -111,16 +101,11 @@ NSUInteger RDLCodeClosingBracket(NSString *text, NSUInteger open);
 NSArray<NSString *> *RDLCodeSplitList(NSString *text);
 NSString *RDLCodeWithoutComment(NSString *line);
 
-// Shared between the phases: the pieces the parser makes, and the value
-// handling the interpreter does with them.
 RDLKIT_EXPORT RDLCodeType RDLCodeTypeNamed(NSString *name);
 RDLKIT_EXPORT RDLCodeBranch *RDLCodeBranchOf(RDLExpr *condition, NSArray<RDLCodeStatement *> *body);
-// A value as a variable declared with that type holds it, and what one holds
-// before anything is put in it.
 RDLKIT_EXPORT id RDLCodeConverted(id value, RDLCodeType type);
 RDLKIT_EXPORT id RDLCodeStartingValue(RDLCodeType type);
 
-// The parser. The interpreter makes one to read a module's source.
 @interface RDLCodeReader : NSObject
 @property (nonatomic, strong) NSMutableArray<NSString *> *problems;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, RDLCodeFunction *> *functions;

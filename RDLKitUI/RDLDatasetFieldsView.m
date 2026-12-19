@@ -17,15 +17,10 @@
 @property (nonatomic, strong) IBOutlet NSButton *filtersButton;
 @property (nonatomic, strong) IBOutlet NSButton *optionsButton;
 @property (nonatomic, strong) IBOutlet NSButton *removeButton;
-// Where the rows come from. A local report viewer binds to documents, so this
-// is the whole of a data source: what kind, which document, and what to take
-// out of it.
 @property (nonatomic, strong) IBOutlet NSPopUpButton *sourcePop;
 @property (nonatomic, strong) IBOutlet NSTextField *queryField;
 @property (nonatomic, strong) IBOutlet NSButton *loadButton;
 @property (nonatomic, strong) IBOutlet NSTextField *statusLabel;
-// The dataset's own settings. Only its name so far, which is what a report
-// refers to it by and the one thing that was not editable anywhere.
 @property (nonatomic, strong) IBOutlet NSTextField *title;
 @end
 
@@ -52,7 +47,6 @@
   [self reload];
 }
 
-// The data source this dataset reads, or nil when it names none.
 - (RDLDataSource *)dataSource {
   [_context.report resolveDataSources];
   return _dataSet.dataSource;
@@ -60,8 +54,6 @@
 
 - (void)reload {
   [_title setStringValue:_dataSet.name ?: @""];
-  // The report's sources, by name. A dataset reads from one of them; what that
-  // one is made of is the data source pane's business.
   RDLDataSource *source = [self dataSource];
   [_sourcePop removeAllItems];
   for (RDLDataSource *candidate in _context.report.dataSources)
@@ -90,15 +82,11 @@
   [_table reloadData];
 }
 
-// What each kind is called, in the words Report Builder uses, so the table and
-// the inspector cannot drift apart on the vocabulary.
+// Report Builder's words, shared with the inspector.
 + (NSString *)nameOfKindCalculated:(BOOL)calculated {
   return calculated ? @"Calculated" : @"Query";
 }
 
-// What a field is read from: the column of the query, or the expression that
-// computes it. Shown in the table because a name and a type alone do not say
-// which of the two kinds a field is.
 + (NSString *)sourceOfField:(RDLField *)field {
   if ([field isCalculated])
     return [field.value source] ?: @"";
@@ -111,8 +99,6 @@
   return (row >= 0 && row < (NSInteger)[fields count]) ? fields[(NSUInteger)row] : nil;
 }
 
-// Renaming a dataset is not only a label: every tablix and chart that names it
-// would otherwise be pointing at nothing.
 - (void)renameDataSet:(id)sender {
   (void)sender;
   NSString *name = [[_title stringValue] stringByTrimmingCharactersInSet:
@@ -125,8 +111,6 @@
   [self reload];
 }
 
-// Which source, and what to take out of it. Both are the dataset's own
-// properties -- the source's settings are edited where the source is.
 - (void)sourceChanged:(id)sender {
   (void)sender;
   if (_dataSet == nil)
@@ -136,10 +120,7 @@
   [self reload];
 }
 
-// Reading the document now is what makes the rest of the designer useful: the
-// fields it discovers are what the expression editor offers and what a tablix
-// is scaffolded from. Errors are shown here rather than thrown away, because
-// "no rows" and "that file is not where you said" look identical otherwise.
+// Errors are shown: "no rows" and "file not found" otherwise look the same.
 - (void)loadData:(id)sender {
   (void)sender;
   if (_dataSet == nil)
@@ -152,8 +133,7 @@
     [_statusLabel setStringValue:[err localizedDescription] ?: @"could not read the document"];
     return;
   }
-  // -bindDataSet: wrote the rows straight onto the model; hand them through the
-  // editor so the document knows it changed and every pane reloads.
+  // -bindDataSet: wrote the rows onto the model directly; pass them through the editor so panes reload.
   NSArray *rows = _dataSet.rows;
   NSArray *fields = _dataSet.fields;
   _dataSet.rows = nil;
@@ -162,8 +142,6 @@
   [self reload];
 }
 
-// A dataset filters its own rows, before any region sees them. Same panel as
-// a region's filters and a group's, because it is the same question.
 - (void)editFilters:(id)sender {
   (void)sender;
   if (_dataSet == nil)
@@ -178,8 +156,6 @@
   [self reload];
 }
 
-// The rest of what a dataset says -- its query's parameters, how long it may
-// run, and how it compares text -- in a panel of its own.
 - (void)editOptions:(id)sender {
   (void)sender;
   if (_dataSet != nil && [RDLDatasetOptionsEditor runForDataSet:_dataSet context:_context])
@@ -193,7 +169,6 @@
 
 #pragma mark - Editing
 
-// Fields are RDLField objects. A new field is String by default.
 - (void)addField:(id)sender {
   (void)sender;
   if (_dataSet == nil)
@@ -206,11 +181,7 @@
   [self selectField:field];
 }
 
-// The other kind: a field the report computes rather than reads. It starts as
-// Nothing rather than as empty text, because a calculated field with no
-// expression is not one -- the writer would put it back as a query field --
-// and because the inspector's expression box is where it is meant to be
-// filled in, with the row selected and waiting.
+// Starts as Nothing: with an empty expression the writer would turn it back into a query field.
 - (void)addCalculatedField:(id)sender {
   (void)sender;
   if (_dataSet == nil)
@@ -223,8 +194,6 @@
   [self selectField:field];
 }
 
-// Adding one is choosing it: the inspector is where the new field is finished,
-// so the row it belongs to is selected on the way there.
 - (void)selectField:(RDLField *)field {
   NSUInteger index = [[_dataSet fields] indexOfObject:field];
   if (index == NSNotFound)
@@ -278,15 +247,13 @@
   if (row < 0 || row >= (NSInteger)[fields count])
     return;
   NSMutableArray *edited = [fields mutableCopy];
-  // A copy, edited in place of the original: the field the report holds stays
-  // as it was until the editor is told, which is what it keeps for undo.
+  // A copy, so the original stays as the editor's undo state.
   RDLField *f = [edited[(NSUInteger)row] copy];
   edited[(NSUInteger)row] = f;
   NSString *text = [value description];
   if ([[column identifier] isEqualToString:@"type"]) {
     RDLFieldDataType type = RDLFieldDataTypeFromString(text);
-    // An unrecognised type is left alone rather than silently becoming the
-    // first one in the enumeration.
+    // An unknown type is left alone rather than becoming the enum's first.
     if (type == RDLFieldDataTypeUnknown)
       return;
     f.dataType = type;
@@ -294,10 +261,7 @@
     if ([text length] == 0)
       return;
     f.name = text;
-    // The name and the column it reads are the same thing until someone says
-    // otherwise, which is what the importer does too. A calculated field has
-    // no column to name, and giving it one would turn it back into a plain one
-    // the next time the file is written.
+    // A calculated field gets no DataField, or it would be written back as a plain one.
     if (![f isCalculated] && [f.dataField length] == 0)
       f.dataField = text;
   }

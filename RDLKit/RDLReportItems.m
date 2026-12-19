@@ -3,9 +3,6 @@
 #import "RDLCode.h"
 #import "RDLReportInternal.h"
 
-// The report items: text boxes, lines, rectangles, images, subreports, data
-// regions and charts.
-
 
 @implementation RDLItem
 
@@ -22,7 +19,6 @@
   return self;
 }
 
-// Abstract: every concrete kind answers for itself.
 - (NSString *)rdlElementName {
   return NSStringFromClass([self class]);
 }
@@ -186,9 +182,7 @@
     _valueAxis = [[RDLChartAxis alloc] init];
     _secondaryValueAxes = [NSMutableArray array];
     _customPaletteColors = [NSMutableArray array];
-    // No legend Position until one is named: the parser only sets what a file
-    // says, so a default here was what every chart without one got -- the
-    // middle of the right, where the spec puts it at the top right.
+    // No default legend Position: the spec's default is top right, not the middle right.
   }
   return self;
 }
@@ -221,8 +215,7 @@ static NSArray<RDLChartMember *> *RDLChartGroupChain(NSArray<RDLChartMember *> *
   return i == NSNotFound ? NSNotFound : i + 1;
 }
 
-// A series with a type of its own has its own subtype too, none being Plain;
-// only one that follows the chart takes the chart's.
+// None means Plain for a series with its own type; only one following the chart takes the chart's.
 - (RDLChartType)typeOfSeries:(RDLChartSeries *)series {
   return series.type != RDLChartTypeUnspecified ? series.type : self.chartType;
 }
@@ -233,16 +226,11 @@ static NSArray<RDLChartMember *> *RDLChartGroupChain(NSArray<RDLChartMember *> *
 
 #pragma mark - Designer conveniences
 
-// The field a single grouping is over, so the inspector can offer a field
-// picker rather than make the user write "=Fields!X.Value" by hand. Reading
-// and writing both go through the real members, which stay the only truth.
 static NSString *RDLChartFieldOf(RDLValue *value) {
   return [value fieldRead] ?: [value source];
 }
 
-// What the outermost member of a hierarchy groups on. Only that: the groups
-// nested inside it, its name and a label of its own are the file's, and
-// rewriting the whole member is how editing one field used to drop them.
+// Only the field: the nested groups, name and label are the file's and must survive.
 static void RDLSetOutermostGroupField(NSMutableArray<RDLChartMember *> *members, NSString *field,
                                       NSString *chartName, NSString *suffix) {
   if ([field length] == 0) {
@@ -260,12 +248,10 @@ static void RDLSetOutermostGroupField(NSMutableArray<RDLChartMember *> *members,
     m.groupExpressions[0] = wanted;
   else
     [m.groupExpressions addObject:wanted];
-  // A label follows the field while it shows it, and is left alone once it
-  // says something of its own.
+  // A label follows the field until it says something of its own.
   if (m.label == nil || (was != nil && [[m.label source] isEqualToString:[was source]]))
     m.label = wanted;
-  // A group already named keeps its name: an aggregate may name it as its
-  // scope, and renaming it would leave that expression pointing at nothing.
+  // A named group keeps its name: an aggregate may name it as its scope.
   if ([m.groupName length] == 0)
     m.groupName = [NSString stringWithFormat:@"%@_%@", chartName ?: @"Chart", suffix];
 }

@@ -1,7 +1,7 @@
 #import "RDLMarkup.h"
 #import "RDLExpression.h"
 
-// The tags read. Anything else is Unspecified: the tag is dropped, its text kept.
+// Anything else is Unspecified: the tag is dropped, its text kept.
 typedef NS_ENUM(NSInteger, RDLMarkupTag) {
   RDLMarkupTagUnspecified = 0,
   RDLMarkupTagA,
@@ -32,7 +32,6 @@ static const char *const kRDLMarkupTagNames[] = {
     "p",  "div", "h1", "h2",    "h3", "h4", "h5", "h6", "ul",     "ol",   "li",
 };
 
-// The attributes read, on <a> and <font>.
 typedef NS_ENUM(NSInteger, RDLMarkupAttribute) {
   RDLMarkupAttributeUnspecified = 0,
   RDLMarkupAttributeHref,
@@ -43,15 +42,14 @@ typedef NS_ENUM(NSInteger, RDLMarkupAttribute) {
 
 static const char *const kRDLMarkupAttributeNames[] = {"", "href", "color", "face", "size"};
 
-// A heading's size as a multiple of the text's, h1 first -- a browser's defaults.
+// A browser's defaults, h1 first, as multiples of the text size.
 static const CGFloat kRDLHeadingScales[] = {2.0, 1.5, 1.17, 1.0, 0.83, 0.67};
 
-// <font size="1"> to size="7", in points -- a browser's defaults.
+// <font size="1"> to size="7", in points: a browser's defaults.
 static const CGFloat kRDLFontSizePoints[] = {7.5, 10, 12, 13.5, 18, 24, 36};
 static const NSInteger kRDLFontSizeCount =
     (NSInteger)(sizeof(kRDLFontSizePoints) / sizeof(*kRDLFontSizePoints));
 
-// The named entities read, and what each stands for.
 static const struct {
   const char *name;
   unichar character;
@@ -59,7 +57,7 @@ static const struct {
     {"amp", '&'}, {"lt", '<'}, {"gt", '>'}, {"quot", '"'}, {"apos", '\''}, {"nbsp", 0x00A0},
 };
 
-// The longest entity worth looking for a semicolon to end: "&#x10FFFF;".
+// "&#x10FFFF;"
 static const NSUInteger kRDLLongestEntity = 10;
 
 #define RDL_COUNT(array) ((NSInteger)(sizeof(array) / sizeof(*(array))))
@@ -98,8 +96,7 @@ static BOOL RDLMarkupIsNameCharacter(unichar c) {
   return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
 }
 
-// Every run of whitespace as one space, as a browser shows it. A no-break
-// space is not whitespace here, which is what it is for.
+// A no-break space is not whitespace here, which is what it is for.
 static NSString *RDLCollapseWhitespace(NSString *s) {
   NSMutableString *out = [NSMutableString stringWithCapacity:[s length]];
   BOOL inSpace = NO;
@@ -117,7 +114,6 @@ static NSString *RDLCollapseWhitespace(NSString *s) {
   return out;
 }
 
-// The character an entity's name -- what is between & and ; -- stands for, or
 // nil when it is not one this reads.
 static NSString *RDLEntityText(NSString *name) {
   if ([name hasPrefix:@"#"] && [name length] > 1) {
@@ -125,9 +121,7 @@ static NSString *RDLEntityText(NSString *name) {
     NSString *digits = [name substringFromIndex:hex ? 2 : 1];
     if ([digits length] == 0)
       return nil;
-    // scanLongLong:, not scanUnsignedLongLong: -- GNUstep's NSScanner has
-    // only the signed one, and a code point fits either way; a sign in the
-    // digits is rejected below like any other stray character.
+    // GNUstep's NSScanner has no scanUnsignedLongLong:; a sign is rejected below.
     unsigned long long code = 0;
     long long decimal = 0;
     NSScanner *scanner = [NSScanner scannerWithString:digits];
@@ -177,24 +171,22 @@ static NSString *RDLDecodeEntities(NSString *s) {
   return out;
 }
 
-// One open element: what it and everything around it say about the text in it.
 @interface RDLMarkupElement : NSObject
 @property (nonatomic, assign) RDLMarkupTag tag;
-@property (nonatomic, strong) RDLStyle *style; // sparse, this element's over its parent's
+@property (nonatomic, strong) RDLStyle *style; // sparse, over its parent's
 @property (nonatomic, copy) NSString *link;
 @end
 
 @implementation RDLMarkupElement
 @end
 
-// One reading of one run's markup.
 @interface RDLMarkupReader : NSObject
 @property (nonatomic, strong) RDLLaidOutRun *run;
 @property (nonatomic, strong) RDLLaidOutParagraph *paragraph;
 @property (nonatomic, assign) CGFloat fontSize;
 @property (nonatomic, strong) NSMutableArray<RDLLaidOutParagraph *> *paragraphs;
 @property (nonatomic, strong) NSMutableArray<RDLMarkupElement *> *open;
-// A block opened or closed since the last text: the next text starts a line.
+// The next text starts a line.
 @property (nonatomic, assign) BOOL breakPending;
 @property (nonatomic, assign) BOOL labelled;
 @end
@@ -212,8 +204,6 @@ static NSString *RDLDecodeEntities(NSString *s) {
   return [[[paragraph.runs lastObject] text] hasSuffix:@" "];
 }
 
-// A paragraph inside a list item is that item: numbered or bulleted by the
-// innermost list around it, as deep as the lists go.
 - (void)applyListTo:(RDLLaidOutParagraph *)paragraph {
   NSInteger depth = 0;
   RDLMarkupTag list = RDLMarkupTagUnspecified;
@@ -247,7 +237,7 @@ static NSString *RDLDecodeEntities(NSString *s) {
 - (void)lineBreak {
   RDLLaidOutParagraph *current = [self.paragraphs lastObject];
   if (![self paragraphHasText:current]) {
-    // An empty line: a run of nothing holds its place.
+    // A run of nothing holds an empty line's place.
     RDLLaidOutRun *empty = [[RDLLaidOutRun alloc] init];
     empty.text = @"";
     [current.runs addObject:empty];
@@ -294,8 +284,7 @@ static NSString *RDLDecodeEntities(NSString *s) {
     return;
   }
   if (RDLMarkupTagIsBlock(tag)) {
-    // A block ends an open paragraph, and an item ends the item before it, as
-    // in a browser, where neither needs closing.
+    // As in a browser, a block ends an open paragraph and an item ends the one before it.
     while ([self.open lastObject].tag == RDLMarkupTagP)
       [self.open removeLastObject];
     if (tag == RDLMarkupTagLi) {
@@ -381,8 +370,7 @@ static NSString *RDLDecodeEntities(NSString *s) {
   }
 }
 
-// Reads the tag, comment or doctype starting at `at`, and returns where it
-// ends; NSNotFound when what starts there is not one, and the "<" is text.
+// NSNotFound when what starts there is not a tag and the "<" is text.
 - (NSUInteger)readTagIn:(NSString *)html at:(NSUInteger)at pending:(NSMutableString *)pending {
   NSUInteger length = [html length], i = at + 1;
   if (i < length && [html characterAtIndex:i] == '!') {
@@ -454,7 +442,6 @@ static NSString *RDLDecodeEntities(NSString *s) {
   }
   if (!ended)
     return NSNotFound;
-  // The text so far belongs to the element it was in, not this one.
   [self emit:pending];
   [pending setString:@""];
   RDLMarkupTag tag = (RDLMarkupTag)RDLMarkupLookup(name, kRDLMarkupTagNames, RDL_COUNT(kRDLMarkupTagNames));

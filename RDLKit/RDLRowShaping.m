@@ -1,6 +1,4 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-// Rows filtered, sorted and grouped the way a dataset, a region or a group
-// asks, and the variables worked out over them.
 #import "RDLLayoutEngine.h"
 #import "RDLReport.h"
 #import "RDLExpression.h"
@@ -23,19 +21,14 @@ static double RDLAsN(id v) {
 }
 
 static NSComparisonResult RDLCmp(id a, id b, RDLTextComparer *text) {
-  // A date against anything is compared as a date. It used to fall through to
-  // the string comparison below, which puts "Sep 7, 2026" before "Oct 1, 2026"
-  // because S comes before O -- wrong for a filter and wrong for a sort, and
-  // silently so. The text is read in the POSIX locale, so "2026-09-07" means
-  // the same thing on every machine.
+  // A date against anything compares as a date, read in the POSIX locale, not as strings.
   if ([a isKindOfClass:[NSDate class]] || [b isKindOfClass:[NSDate class]]) {
     NSDate *da = RDLDateFromValue(a);
     NSDate *db = RDLDateFromValue(b);
     if (da != nil && db != nil)
       return [da compare:db];
   }
-  // Two numbers exactly, in the wider of their types; a number and anything
-  // else as Doubles.
+  // Two numbers exactly, in the wider of their types; a number and anything else as Doubles.
   RDLNumber *x = [RDLNumber numberFromValue:a], *y = [RDLNumber numberFromValue:b];
   if (x && y)
     return [x compare:y];
@@ -69,8 +62,7 @@ static BOOL RDLPassesFilter(id row, RDLFilter *f, RDLEvalScope *scope, RDLTextCo
     return RDLCmp(left, right, text) != NSOrderedDescending;
   if (op == RDLFilterOperatorContains)
     return [text text:RDLAsStr(left) contains:RDLAsStr(right)];
-  // VB's pattern language, ignoring case unless the dataset's CaseSensitivity
-  // says otherwise.
+  // Case-insensitive unless the dataset's CaseSensitivity says otherwise.
   if (op == RDLFilterOperatorLike)
     return RDLTextMatchesLikePattern(RDLAsStr(left), RDLAsStr(right), [text ignoresCase]);
   if (op == RDLFilterOperatorBetween) {
@@ -78,10 +70,7 @@ static BOOL RDLPassesFilter(id row, RDLFilter *f, RDLEvalScope *scope, RDLTextCo
     return RDLCmp(left, right, text) != NSOrderedAscending && RDLCmp(left, hi, text) != NSOrderedDescending;
   }
   if (op == RDLFilterOperatorIn) {
-    // A value that evaluates to a list counts as all of its members. That is
-    // how a multi-value parameter filters -- In with [@Categories] means "one
-    // of the categories chosen", and the parameter arrives here as an array,
-    // which compared whole never equals anything.
+    // A list counts as all its members: how a multi-value parameter filters with In.
     for (RDLValue *v in f.values) {
       id candidate = RDLEvalRow(v, row, scope);
       if ([candidate isKindOfClass:[NSArray class]]) {
@@ -98,32 +87,25 @@ static BOOL RDLPassesFilter(id row, RDLFilter *f, RDLEvalScope *scope, RDLTextCo
   return YES;
 }
 
-// TopN, BottomN, TopPercent and BottomPercent cannot be decided a row at a
-// time: which rows they keep depends on how the rest of the set ranks. So they
-// are separated from the rest and applied afterwards, over what the per-row
-// filters left.
+// Ranking filters depend on the whole set, so they run after the per-row filters.
 static BOOL RDLIsRankingFilter(RDLFilterOperator op) {
   return op == RDLFilterOperatorTopN || op == RDLFilterOperatorBottomN ||
          op == RDLFilterOperatorTopPercent || op == RDLFilterOperatorBottomPercent;
 }
 
-// The rows this filter keeps, in the order they arrived. Filtering selects; it
-// does not reorder -- that is what SortExpressions are for -- so the ranking is
-// used to choose and then thrown away.
+// Filtering does not reorder; the ranking only chooses.
 static NSArray *RDLApplyRankingFilter(NSArray *rows, RDLFilter *f, RDLEvalScope *scope) {
   NSUInteger total = [rows count];
   if (total == 0)
     return rows;
 
-  // The count, or the percentage, is one value for the whole set rather than
-  // one per row, so it is evaluated once, in the scope the first row gives it.
+  // Evaluated once for the whole set, in the first row's scope.
   double amount = [f.values count]
                       ? RDLAsN(RDLEvalRow(f.values[0], [rows firstObject], scope))
                       : 0;
   BOOL percent = f.oper == RDLFilterOperatorTopPercent ||
                  f.oper == RDLFilterOperatorBottomPercent;
-  // A percentage that does not divide evenly keeps the row it lands in: 10% of
-  // fifteen rows is two, not one and a half.
+  // A partial row counts: 10% of fifteen rows is two.
   double wanted = percent ? ceil((double)total * amount / 100.0) : floor(amount);
   if (wanted <= 0)
     return @[];
@@ -132,7 +114,6 @@ static NSArray *RDLApplyRankingFilter(NSArray *rows, RDLFilter *f, RDLEvalScope 
   NSUInteger keep = (NSUInteger)wanted;
   RDLTextComparer *text = [RDLTextComparer comparerInScope:scope];
 
-  // Evaluated once per row, not once per comparison.
   NSMutableArray *ranks = [NSMutableArray arrayWithCapacity:total];
   for (id row in rows)
     [ranks addObject:RDLEvalRow(f.expression, row, scope) ?: [NSNull null]];
@@ -148,8 +129,7 @@ static NSArray *RDLApplyRankingFilter(NSArray *rows, RDLFilter *f, RDLEvalScope 
     if (fromTop)
       c = c == NSOrderedAscending ? NSOrderedDescending
                                   : (c == NSOrderedDescending ? NSOrderedAscending : NSOrderedSame);
-    // Ties go to the earlier row, so the same report renders the same way
-    // twice: nothing above says which of two equal rows is the higher.
+    // Ties go to the earlier row, so renders are deterministic.
     if (c == NSOrderedSame)
       return i < j ? NSOrderedAscending : NSOrderedDescending;
     return c;
@@ -158,7 +138,7 @@ static NSArray *RDLApplyRankingFilter(NSArray *rows, RDLFilter *f, RDLEvalScope 
   NSMutableIndexSet *kept = [NSMutableIndexSet indexSet];
   for (NSUInteger i = 0; i < keep; i++)
     [kept addIndex:[ranked[i] unsignedIntegerValue]];
-  // -objectsAtIndexes: answers in index order, which is the order they came in.
+  // -objectsAtIndexes: answers in index order, which is the arrival order.
   return [rows objectsAtIndexes:kept];
 }
 
@@ -181,9 +161,7 @@ NSArray *RDLApplyFilters(NSArray *rows, NSArray<RDLFilter *> *filters, RDLEvalSc
       [out addObject:row];
   }
 
-  // Then the ranking ones, in the order the report wrote them: "top 10 by
-  // amount, then bottom 3 of those by date" is two filters and means what it
-  // says.
+  // In the order the report wrote them.
   NSArray *result = out;
   for (RDLFilter *f in filters)
     if (RDLIsRankingFilter(f.oper))
@@ -191,13 +169,7 @@ NSArray *RDLApplyFilters(NSArray *rows, NSArray<RDLFilter *> *filters, RDLEvalSc
   return result;
 }
 
-// `items` in SortExpressions order; items with equal keys keep the order they
-// came in. Each item's first key is worked out once before sorting -- in the
-// comparator it was worked out about 2 log n times an item, and one such as
-// CDate(Fields!Date.Value) reads a date from text each time. A later key is
-// worked out only for an item that ties with another on the keys before it,
-// as it always was, and kept once it is: one that calls into the report's
-// Code may be slow or count its calls.
+// Stable. First keys are worked out once before sorting; later keys only for ties, and kept, since Code calls may be slow or counted.
 static NSArray *RDLSortedByKeys(NSArray *items, NSArray<RDLSortExpression *> *sorts, RDLEvalScope *scope,
                                 id (^keyOf)(id item, RDLValue *expression)) {
   RDLTextComparer *text = [RDLTextComparer comparerInScope:scope];
@@ -244,9 +216,7 @@ NSArray *RDLApplySort(NSArray *rows, NSArray<RDLSortExpression *> *sorts, RDLEva
   });
 }
 
-// A group's value as a key: its text as the dataset compares it, so texts that
-// compare the same are one group, or a mark of its own for Nothing, which is a
-// group apart from "".
+// Texts that compare the same are one group; Nothing is a group apart from "".
 NSString *RDLGroupKeyOf(id value, RDLTextComparer *text) {
   return value == nil || value == [NSNull null] ? @"\x1e" : [text keyOf:RDLAsStr(value)];
 }
@@ -275,8 +245,7 @@ static NSArray *RDLPartition(NSArray *rows, NSArray<RDLValue *> *exprs, RDLEvalS
   return out;
 }
 
-// What an evaluated Hidden or Disabled says: a Boolean, or the text "true" a
-// literal leaves behind.
+// A Boolean, or the text "true" a literal leaves behind.
 BOOL RDLIsTrue(id v) {
   if ([v isKindOfClass:[RDLNumber class]])
     return ![(RDLNumber *)v isZero];
@@ -285,11 +254,7 @@ BOOL RDLIsTrue(id v) {
   return [RDLAsStr(v) caseInsensitiveCompare:@"true"] == NSOrderedSame;
 }
 
-// Runs `body` with one group instance as the scope an aggregate reads: its rows
-// as the innermost group, and under the group's name for an aggregate that
-// names it. What makes Sum(Fields!Amount.Value) in a group's sort, filter or
-// Hidden that group's total -- the same thing it means in the group's cells --
-// rather than the whole dataset's.
+// So an aggregate in a group's sort, filter or Hidden means that group's total, as in its cells.
 static id RDLInGroupScope(NSArray *rows, NSString *groupName, RDLEvalScope *scope,
                           id (^body)(RDLEvalScope *)) {
   if (scope == nil)
@@ -308,9 +273,7 @@ NSDictionary<NSString *, id> *RDLEvaluateVariables(NSArray<RDLVariable *> *varia
                                                          NSDictionary<NSString *, id> *outer,
                                                          RDLEvalScope *scope);
 
-// A group's Variables for one instance of it: worked out once, against the
-// instance's first row and with its rows as what an aggregate reads, on top of
-// the variables of the groups around it and of the report.
+// Worked out once against the instance's first row, its rows being what an aggregate reads.
 NSDictionary<NSString *, id> *RDLGroupVariables(RDLTablixMember *m, NSArray *part,
                                                       NSDictionary<NSString *, id> *outer,
                                                       RDLEvalScope *scope) {
@@ -328,10 +291,7 @@ static id RDLEvalInGroup(RDLValue *value, NSArray *rows, NSString *groupName, RD
   });
 }
 
-// Visibility/Hidden for one instance of a member: a group instance, a detail
-// row, or a static member within the group around it. With no scope -- a
-// preview with nothing bound -- an expression leaves it visible, as
-// RDLIsHiddenExpr does.
+// With no scope (a preview with nothing bound), an expression leaves it visible.
 BOOL RDLIsHiddenInGroup(RDLValue *hidden, NSArray *rows, NSString *groupName,
                                RDLEvalScope *scope) {
   if (hidden == nil)
@@ -343,8 +303,7 @@ BOOL RDLIsHiddenInGroup(RDLValue *hidden, NSArray *rows, NSString *groupName,
   return RDLIsTrue(RDLEvalInGroup(hidden, rows, groupName, scope));
 }
 
-// The instances of a group: the rows partitioned by its group expressions, each
-// instance filtered in its own scope, and those left with no rows dropped.
+// Instances left with no rows after filtering are dropped.
 NSArray<NSArray *> *RDLGroupInstances(RDLTablixMember *m, NSArray *rows, RDLEvalScope *scope) {
   NSMutableArray *kept = [NSMutableArray array];
   for (NSArray *part in RDLPartition(rows, m.groupExpressions, scope)) {
@@ -357,8 +316,7 @@ NSArray<NSArray *> *RDLGroupInstances(RDLTablixMember *m, NSArray *rows, RDLEval
   return kept;
 }
 
-// Group instances in SortExpressions order. Each key is worked out once, in its
-// instance's scope, and instances with equal keys keep the order they came in.
+// Stable; each key worked out once, in its instance's scope.
 NSArray *RDLSortParts(NSArray *parts, NSArray<RDLSortExpression *> *sorts, NSString *groupName,
                              RDLEvalScope *scope) {
   if ([sorts count] == 0 || [parts count] < 2)
@@ -368,9 +326,6 @@ NSArray *RDLSortParts(NSArray *parts, NSArray<RDLSortExpression *> *sorts, NSStr
   });
 }
 
-// HideIfNoRows on a static member -- a header, a total -- means "not when the
-// groups beside me have nothing to show". Beside no group at all, it is the
-// rows themselves that count.
 NSMapTable *RDLApplyDataSetFilters(RDLReport *report, RDLEvalScope *scope) {
   NSMapTable *saved = [NSMapTable strongToStrongObjectsMapTable];
   for (RDLDataSet *ds in report.dataSets) {
@@ -390,22 +345,14 @@ void RDLRestoreDataSetRows(NSMapTable *saved) {
     ds.rows = [saved objectForKey:ds];
 }
 
-// The scope a subreport's contents are evaluated in. A subreport is a report:
-// it sees its own datasets and its own parameters, and nothing of the row it
-// was placed in -- what crosses the boundary is exactly the values the
-// Subreport element hands over, which is what makes the pair master and
-// detail. Globals about the page carry through, because the page is the
-// parent's.
-// Works out a list of Variables in `scope`, in order, each able to read the
-// ones before it, on top of the values already in scope.
+// Each variable can read the ones before it.
 NSDictionary<NSString *, id> *RDLEvaluateVariables(NSArray<RDLVariable *> *variables,
                                                          NSDictionary<NSString *, id> *outer,
                                                          RDLEvalScope *scope) {
   if ([variables count] == 0 || scope == nil)
     return outer;
   NSMutableDictionary *values = [outer mutableCopy] ?: [NSMutableDictionary dictionary];
-  // One scope for the walk: each variable sees the ones worked out before it,
-  // and the caller's own variables are left as they were.
+  // The caller's own variables are left as they were.
   RDLEvalScope *each = [scope scopeBy:nil];
   for (RDLVariable *var in variables) {
     if ([var.name length] == 0)

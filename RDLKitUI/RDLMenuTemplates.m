@@ -20,7 +20,7 @@ void RDLMenuRemoveItemWithTag(NSMenu *menu, NSInteger tag) {
 }
 
 void RDLMenuTidySeparators(NSMenu *menu) {
-  BOOL lastWasSeparator = YES;  // none first
+  BOOL lastWasSeparator = YES;
   for (NSInteger i = 0; i < [menu numberOfItems];) {
     BOOL separator = [[menu itemAtIndex:i] isSeparatorItem];
     if (separator && lastWasSeparator) {

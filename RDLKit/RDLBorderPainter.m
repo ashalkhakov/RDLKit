@@ -33,12 +33,7 @@ static NSPoint RDLOffsetPoint(NSPoint p, NSPoint inward, CGFloat by) {
   return NSMakePoint(p.x + inward.x * by, p.y + inward.y * by);
 }
 
-// One edge of a box's border. `inward` points into the box, and `leading` is
-// YES for the top and left edges, which the three-dimensional styles shade
-// against the bottom and right: Double draws two thin lines, Groove and Ridge a
-// dark and a light half, Inset and Outset the whole edge darker or lighter.
-// Which border reaches here -- the edge's own or the default -- is the style's
-// decision, made once in -borderForEdge:.
+// `leading` is YES for the top and left edges, which the 3D styles shade against the bottom and right.
 static void RDLStrokeBorderEdge(NSPoint a, NSPoint b, NSPoint inward, BOOL leading, RDLBorder *use,
                                 CGFloat scale) {
   if (use == nil)
@@ -88,7 +83,7 @@ static void RDLStrokeBorderEdge(NSPoint a, NSPoint b, NSPoint inward, BOOL leadi
     return;
   if (scale <= 0)
     scale = 1;
-  // Flipped: the top edge is at the smaller y, and inward from it is down.
+  // Flipped: the top edge is at the smaller y.
   RDLStrokeBorderEdge(NSMakePoint(NSMinX(rect), NSMinY(rect)), NSMakePoint(NSMaxX(rect), NSMinY(rect)),
                       NSMakePoint(0, 1), YES, [style borderForEdge:RDLBoxEdgeTop], scale);
   RDLStrokeBorderEdge(NSMakePoint(NSMinX(rect), NSMaxY(rect)), NSMakePoint(NSMaxX(rect), NSMaxY(rect)),

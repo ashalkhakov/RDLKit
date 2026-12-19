@@ -11,25 +11,7 @@
 @end
 @implementation RDLCanvasTests
 
-// GNUstep asserts that the shared application exists before anything touches a
-// font -- "The shared NSApplication instance must be created before methods
-// that need the backend may be called" -- and measuring text does. Cocoa is
-// laxer and does not mind.
-//
-// Per test rather than per class: +setUp is a later addition to XCTest and
-// GNUstep's implementation does not call it, which the font assertion proved
-// by surviving one. -setUp every implementation has, and -sharedApplication
-// is idempotent.
-// Where the text sits inside a text box on the canvas, in model space: the
-// canvas's own inset plus all four sides of Padding. The zoom is not in it --
-// that is the view transform's job -- and the bottom side used to be left out,
-// so text ran to the bottom edge on the canvas and stopped short of it
-// everywhere else.
-// The samples' rules are rules, not slopes. Every one of them was written
-// 0.02in high -- 1.4 points of drop across 7.5 inches -- which the painter
-// draws as the slope it is, faithfully and wrongly.
-// Edit's items are validated by their actions' names: a XIB's action, made
-// from a name, is not always == the compiler's @selector() on GNUstep.
+// A XIB's action, made from a name, is not always == the compiler's @selector() on GNUstep.
 - (void)testTheEditItemsAreValidatedByTheirActionsNames {
   RDLReport *report = [RDLSamples atelierInvoice];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -58,8 +40,7 @@
     for (RDLItem *item in [report allItemsIncludingNested]) {
       if (![item isKindOfClass:[RDLLine class]])
         continue;
-      // A line is a rule one way or the other: across, or down. Both at once
-      // is a diagonal, which no sample means to draw.
+      // Both at once is a diagonal, which no sample means to draw.
       if (item.width > 0.001 && item.height > 0.001)
         XCTFail(@"%@'s %@ is %gin by %gin, which is a slope", entry[@"id"], item.name, item.width,
                 item.height);
@@ -67,10 +48,7 @@
   }
 }
 
-// A line runs from one corner of its box to the other, so a box with any
-// height at all is a slope. One inserted from the menu was given a height of
-// 0.02 -- a slight diagonal -- and the resize floor of 0.05 meant dragging
-// could only make it worse: there was no way to get a level line.
+// A line runs corner to corner of its box, so any height is a slope; the resize floor used to stop it lying flat.
 - (void)testALineIsFlatAndCanBeDraggedFlat {
   RDLReport *report = [RDLReport emptyReportNamed:@"Ruled"];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -88,8 +66,6 @@
   if (line.width <= 0)
     XCTFail(@"%@", @"and long enough to be a rule across the page");
 
-  // Sloped by hand, then dragged level again: the floor that stops a box from
-  // shrinking away must not stop a line from lying flat.
   [ctx.editor resizeItem:line toWidth:3 height:0.6];
   if (fabs(line.height - 0.6) > 0.001) {
     XCTFail(@"the line should have taken the slope, it is %g high", line.height);
@@ -100,16 +76,13 @@
   if (NSHeight(flat) > 0.0001)
     XCTFail(@"dragging the bottom up to the top should leave no height, it leaves %g",
             NSHeight(flat));
-  // The floor still holds for everything else: a box no one can grab is worse
-  // than a short one.
+  // A box no one can grab is worse than a short one.
   NSRect box = RDLRectResizedByHandle(was, RDLHandleSouth, NSMakeSize(0, -0.6), 0.05);
   if (NSHeight(box) < 0.05 - 0.0001)
     XCTFail(@"a box should keep its least size, this one is %g high", NSHeight(box));
 }
 
-// A flat line is something a hand can hit. Its box has no height, so the hit
-// test is given a few points either side of it -- selection only: the line's
-// own box, and where its handles are drawn, are unchanged.
+// The hit test is given a few points either side of a flat line; its box and handles are unchanged.
 - (void)testAFlatLineCanStillBeClicked {
   RDLReport *report = [RDLReport emptyReportNamed:@"Rules"];
   RDLLine *rule = [[RDLLine alloc] init];
@@ -160,17 +133,12 @@
   if (!NSEqualRects(text, want))
     XCTFail(@"the text rect is %@, expected %@", NSStringFromRect(text), NSStringFromRect(want));
 
-  // A style that asks for no padding still gets the canvas's own inset.
   NSRect bare = [RDLCanvasRenderer textRectForStyle:[[RDLStyle alloc] init]
                                              inRect:NSMakeRect(0, 0, 200, 100)];
   if (!NSEqualRects(bare, NSMakeRect(2, 1, 196, 98)))
     XCTFail(@"an unpadded text rect is %@", NSStringFromRect(bare));
 }
 
-// Zooming is one transform over model space rather than a number threaded
-// through every measurement. Everything the canvas draws goes through it, and
-// every point arriving from the mouse comes back the other way, so the two
-// cannot drift apart -- which is what they used to do.
 - (void)testTheViewTransformScalesAndInvertsExactly {
   NSAffineTransform *xf = RDLCanvasViewTransform(2.0);
   NSPoint scaled = [xf transformPoint:NSMakePoint(30, 40)];
@@ -180,7 +148,6 @@
   if (!NSEqualSizes(size, NSMakeSize(20, 10)))
     XCTFail(@"at 200%% the size drew as %@", NSStringFromSize(size));
 
-  // The mouse comes back the other way, exactly.
   NSPoint back = RDLModelPointFromView(scaled, 2.0);
   if (!NSEqualPoints(back, NSMakePoint(30, 40)))
     XCTFail(@"the point came back as %@", NSStringFromPoint(back));
@@ -192,15 +159,8 @@
     XCTFail(@"%@", @"a zoom of nothing should leave a point where it is");
 }
 
-// That the canvas really does draw through the view transform, rather than
-// merely owning one. Everything else here checks the geometry, which is model
-// space and says nothing about the zoom; without this, taking the transform
-// out of the drawing broke nothing that anyone could see.
-//
-// The paper's top-left is RDLPageGeometry's default origin in model space, so
-// on screen its left edge belongs at that many points times the zoom. The edge
-// is a hard step from the dark backdrop to the pale paper, which is why it can
-// be found by looking rather than by arithmetic on a rect.
+// Without this, taking the transform out of the drawing broke nothing anyone could see.
+// The paper's left edge is a hard step from the dark backdrop, so it can be found by looking.
 - (void)testTheCanvasDrawsThroughTheViewTransform {
   RDLReport *report = [RDLReport emptyReportNamed:@"Transform"];
   NSPoint origin = [RDLPageGeometry defaultPaperOrigin];
@@ -214,11 +174,8 @@
         [[RDLCanvasView alloc] initWithFrame:NSMakeRect(0, 0, size.width, size.height) context:ctx];
     [view setFrameSize:size];
 
-    // A thin strip a little way down the paper, so the scan crosses its left
-    // edge rather than the empty canvas above it.
+    // A little way down the paper, so the scan crosses its left edge rather than the empty canvas above it.
     NSRect strip = NSMakeRect(0, origin.y * zoom + 20, MIN(400.0, size.width), 4);
-    // Renders `strip` of the view to a bitmap, the same on Cocoa and GNUstep;
-    // see RDLRenderViewRegion for why the two platforms take different routes.
     NSBitmapImageRep *rep = RDLRenderViewRegion(view, strip);
 
     NSInteger edge = -1;
@@ -235,16 +192,8 @@
   }
 }
 
-// That the canvas draws a line the way the engine does. The painter knowing
-// the rule is not enough: the canvas has to hand it the item's own width and
-// height, since a line's rect alone cannot say which way it runs -- a vertical
-// line's rect is no points wide.
-//
-// The line is given a colour nothing else on the canvas draws in, and the
-// check counts that colour rather than dark pixels. Counting dark ones proved
-// useless: the hairline this replaced drew in the default ink, so the strip was
-// full of dark pixels whichever way the line went, and the check passed even
-// with the painter taken out.
+// A line's rect alone cannot say which way it runs, so the canvas must pass its width and height.
+// Counts a colour nothing else draws in: counting dark pixels passed even with the painter taken out.
 - (void)testTheCanvasDrawsALineTheWayItsBoxSaysItRuns {
   for (NSNumber *vertical in @[ @YES, @NO ]) {
     BOOL down = [vertical boolValue];
@@ -265,7 +214,6 @@
         [[RDLCanvasView alloc] initWithFrame:NSMakeRect(0, 0, size.width, size.height) context:ctx];
     [view setFrameSize:size];
 
-    // Where the line is, asked of the geometry rather than worked out again.
     RDLPageGeometry *g = [RDLPageGeometry geometryForReport:report
                                                 paperOrigin:[RDLPageGeometry defaultPaperOrigin]];
     NSRect lineRect = NSZeroRect;
@@ -274,8 +222,7 @@
       return;
     }
 
-    // A tall, narrow strip down from the line's top-left. A line running down
-    // inks nearly every row of it; one running across inks only the first few.
+    // A line running down inks nearly every row of the strip; one running across only the first few.
     NSRect strip = NSMakeRect(NSMinX(lineRect) - 6, NSMinY(lineRect), 12, 60);
     NSBitmapImageRep *rep = RDLRenderViewRegion(view, strip);
 
@@ -338,7 +285,6 @@ paperOrigin:NSMakePoint(0, 0)];
   if (fabs(NSWidth(g.paperRect) - 8.5 * 72) > 0.01)
     XCTFail(@"%@", @"paper width should be the page width in points");
 
-  // Bands stack in render order, each starting where the last ended.
   if ([g.bandFrames count] != 3)
     XCTFail(@"%@", [NSString stringWithFormat:@"expected 3 band frames, got %lu",
                                                (unsigned long)[g.bandFrames count]]);
@@ -359,7 +305,6 @@ paperOrigin:NSMakePoint(0, 0)];
       XCTFail(@"%@", @"a band frame should carry its band");
   }
 
-  // An item's rect is measured from the origin it is positioned against.
   NSRect hr;
   if (![g findRectOfItem:header rect:&hr])
     XCTFail(@"%@", @"should find an item in the page header");
@@ -370,7 +315,6 @@ paperOrigin:NSMakePoint(0, 0)];
       XCTFail(@"%@", @"item y = band top + item top");
   }
 
-  // A nested child is positioned against its Rectangle, not the band.
   NSRect ir;
   if (![g findRectOfItem:inner rect:&ir])
     XCTFail(@"%@", @"should find an item nested in a Rectangle");
@@ -387,17 +331,13 @@ paperOrigin:NSMakePoint(0, 0)];
   if ([g findRectOfItem:orphan rect:NULL])
     XCTFail(@"%@", @"an item not in the report should not be found");
 
-  // The geometry is the same whatever the canvas is zoomed to: it is model
-  // space, and the zoom is the view transform's. What used to be checked here
-  // by building a second geometry at 200% is now the transform's own business,
-  // so it is checked by scaling the rect this one gives.
+  // The geometry is model space; the zoom is the view transform's.
   NSAffineTransform *at200 = RDLCanvasViewTransform(2.0);
   NSPoint drawnAt = [at200 transformPoint:NSMakePoint(NSMinX(hr), NSMinY(hr))];
   NSSize drawnSize = [at200 transformSize:NSMakeSize(NSWidth(hr), NSHeight(hr))];
   if (fabs(drawnAt.x - 2 * NSMinX(hr)) > 0.01 || fabs(drawnSize.width - 2 * NSWidth(hr)) > 0.01)
     XCTFail(@"%@", @"at 200% the same rect should be drawn twice as far out and twice as wide");
 
-  // Hit testing: body, handles, and nesting.
   NSString *kind = nil, *bandKey = nil;
   RDLItem *hit = [g itemAtPoint:NSMakePoint(NSMidX(hr), NSMidY(hr))
                            kind:&kind
@@ -410,9 +350,7 @@ paperOrigin:NSMakePoint(0, 0)];
   if (![bandKey isEqualToString:@"pageHeader"])
     XCTFail(@"%@", @"hit testing should report the band");
 
-  // Grips belong to the item showing them: on anything else that corner is
-  // just the item, since a grip straddles the edge and would take clicks from
-  // whatever lies beside it.
+  // A grip straddles the edge and would take clicks from whatever lies beside it.
   hit = [g itemAtPoint:NSMakePoint(NSMaxX(hr) - 1, NSMaxY(hr) - 1) kind:&kind bandKey:NULL rect:NULL];
   if (hit != header || ![kind isEqualToString:RDLHandleMove])
     XCTFail(@"an item with no grips shown offers none, offers %@", kind);
@@ -427,11 +365,9 @@ paperOrigin:NSMakePoint(0, 0)];
   if (hit != header || ![kind isEqualToString:RDLHandleSouth])
     XCTFail(@"%@", @"the bottom edge is the south handle");
 
-  // A child inside a Rectangle wins over the Rectangle itself.
   hit = [g itemAtPoint:NSMakePoint(NSMidX(ir), NSMidY(ir)) kind:NULL bandKey:NULL rect:NULL];
   if (hit != inner)
     XCTFail(@"%@", @"a nested child should be hit before its container");
-  // Elsewhere in the Rectangle, the Rectangle itself is hit.
   NSRect br;
   [g findRectOfItem:box rect:&br];
   hit = [g itemAtPoint:NSMakePoint(NSMaxX(br) - 4, NSMinY(br) + 2) kind:NULL bandKey:NULL rect:NULL];
@@ -441,15 +377,12 @@ paperOrigin:NSMakePoint(0, 0)];
   if ([g itemAtPoint:NSMakePoint(2, 2) kind:NULL bandKey:NULL rect:NULL] != nil)
     XCTFail(@"%@", @"a point outside the bands should hit nothing");
 
-  // Band hit testing.
   if (![[g bandKeyAtPoint:NSMakePoint(100, 80)] isEqualToString:@"pageHeader"])
     XCTFail(@"%@", @"a point in the header band should report pageHeader");
   if ([g bandKeyAtPoint:NSMakePoint(2, 2)] != nil)
     XCTFail(@"%@", @"a point in the margin should report no band");
 
-  // Tablix enumeration must reach one nested in a Rectangle. The old
-  // per-band scan only looked at top-level items, so a nested tablix got no
-  // hover highlight and no resize cursor.
+  // The old per-band scan missed a tablix nested in a Rectangle.
   RDLTablix *nestedTablix = [[RDLTablix alloc] init];
   nestedTablix.name = @"NestedTable";
   nestedTablix.columnSpecs = @[ RDLTestColumn(1.0, @"H", @"", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
@@ -484,7 +417,6 @@ paperOrigin:NSMakePoint(0, 0)];
   [t rebuildTablix];
   NSRect r = NSMakeRect(100, 200, 3.0 * 72, 60);
 
-  // The grid is the body: its rows and its columns.
   if ([RDLTablixGeometry rowCountOf:t] != [t.tablixBody.rows count] || [RDLTablixGeometry columnCountOf:t] != 2)
     XCTFail(@"%@", @"a plain table's grid is its body's rows and columns");
   NSRect c0 = [RDLTablixGeometry cellRectOf:t itemRect:r row:0 column:0];
@@ -496,14 +428,12 @@ paperOrigin:NSMakePoint(0, 0)];
   if (fabs(NSMinX(c1) - (100 + 144)) > 0.01 || fabs(NSMinY(c1) - (200 + 36)) > 0.01 ||
       fabs(NSHeight(c1) - 18) > 0.01)
     XCTFail(@"%@", @"the second row's second cell comes after the first column, below the heading");
-  // A very short row still gets a clickable height.
   CGFloat was = t.tablixBody.rows[1].height;
   t.tablixBody.rows[1].height = 0.001;
   if ([RDLTablixGeometry heightOfRow:1 of:t] < 8.0)
     XCTFail(@"%@", @"a very short row should still get a clickable minimum");
   t.tablixBody.rows[1].height = was;
 
-  // Hit testing.
   NSUInteger row = 99, column = 99;
   if (![RDLTablixGeometry tablix:t itemRect:r point:NSMakePoint(110, 210) row:&row column:&column] ||
       row != 0 || column != 0)
@@ -516,8 +446,7 @@ paperOrigin:NSMakePoint(0, 0)];
   if ([RDLTablixGeometry tablix:t itemRect:r point:NSMakePoint(10, 10) row:NULL column:NULL])
     XCTFail(@"%@", @"a point outside the item should not be a cell");
 
-  // Borders between body columns only. The last column's right edge belongs
-  // to the item's east resize handle, so dragging there must resize the item.
+  // The last column's right edge belongs to the item's east resize handle.
   NSUInteger border = 99;
   if (![RDLTablixGeometry tablix:t itemRect:r columnBorderAtPoint:NSMakePoint(244, 210) column:&border] ||
       border != 0)
@@ -529,7 +458,6 @@ paperOrigin:NSMakePoint(0, 0)];
   [one rebuildTablix];
   if ([RDLTablixGeometry tablix:one itemRect:r columnBorderAtPoint:NSMakePoint(244, 210) column:NULL])
     XCTFail(@"%@", @"a single-column tablix has no internal border");
-  // A grouped table's row-header column is its group's, not a column to drag.
   RDLTablix *grouped = [[RDLTablix alloc] init];
   grouped.name = @"Jobs";
   grouped.headerHeight = 0.5;
@@ -549,17 +477,12 @@ paperOrigin:NSMakePoint(0, 0)];
       border != 0)
     XCTFail(@"%@", @"the border after a grouped table's first body column is that column's");
 
-  // The grid is model space too: one cell is the same size whatever the canvas
-  // is zoomed to, and the transform is what makes it bigger on screen.
   NSRect cell = [RDLTablixGeometry cellRectOf:t itemRect:r row:0 column:0];
   NSSize at200 = [RDLCanvasViewTransform(2.0) transformSize:cell.size];
   if (fabs(at200.width - 2 * NSWidth(cell)) > 0.01 || fabs(at200.height - 2 * NSHeight(cell)) > 0.01)
     XCTFail(@"%@", @"at 200% a cell should be drawn twice the size it is measured");
 }
 
-// A header is its member's: drawn beside the first row that member spans --
-// every group's, not only the first one found -- and the cell a group command
-// is asked from names the member it acts on.
 - (void)testHeaderCellsBelongToTheirMembers {
   RDLTablix *grouped = [[RDLTablix alloc] init];
   grouped.name = @"Jobs";
@@ -595,7 +518,6 @@ paperOrigin:NSMakePoint(0, 0)];
   RDLTablixCell *corner = [grouped.cornerRows.firstObject firstObject];
   if (corner.item == nil || [RDLTablixGeometry itemOf:grouped inRow:0 column:0] != corner.item)
     XCTFail(@"%@", @"beside the heading row, where no member has a header, the corner");
-  // The brackets say what the groups group on, a level of nesting each.
   NSArray<NSString *> *labels = [RDLTablixGeometry groupBracketLabelsOf:grouped axis:RDLTablixAxisRows];
   if (![labels isEqualToArray:@[ @"Finish / Job" ]] ||
       [[RDLTablixGeometry groupBracketLabelsOf:grouped axis:RDLTablixAxisColumns] count])
@@ -614,14 +536,12 @@ paperOrigin:NSMakePoint(0, 0)];
           grouped.columnHierarchy.members[0] ||
       [RDLTablixGeometry groupMemberOf:grouped gridRow:detailRow gridColumn:0 axis:RDLTablixAxisColumns] != nil)
     XCTFail(@"%@", @"along the columns, a body cell names its column's member, and a row header none");
-  // A subtotal row is the group's, though its own member groups nothing.
   RDLTablixMember *subtotal = finish.members[1];
   NSUInteger subtotalRow = [RDLTablixGeometry gridRowOf:grouped
                                              forBodyRow:[grouped.rowHierarchy leafRangeOfMember:subtotal].location];
   if ([RDLTablixGeometry groupMemberOf:grouped gridRow:subtotalRow gridColumn:bodyColumn axis:RDLTablixAxisRows] != finish)
     XCTFail(@"%@", @"a cell of a group's subtotal row should name the group around it");
 
-  // A column group heads its column in a heading row above the body.
   RDLTablixMember *amount = grouped.columnHierarchy.members[1];
   RDLTablixMember *across = [RDLTablixStructure addGroupWithExpression:@"=Fields!Finish.Value"
                                                              placement:RDLGroupPlacementParent
@@ -639,9 +559,6 @@ paperOrigin:NSMakePoint(0, 0)];
 }
 
 
-// Several items at once: Shift-clicking adds and removes, a box drawn across
-// the paper takes hold of what it touches, dragging one of them moves them
-// all, and Delete removes the lot in one step.
 - (void)testSeveralItemsAreSelectedTogether {
   RDLReport *report = [RDLReport emptyReportNamed:@"Several"];
   NSMutableArray<RDLTextbox *> *boxes = [NSMutableArray array];
@@ -690,13 +607,11 @@ paperOrigin:NSMakePoint(0, 0)];
       ![ctx.selection isSelectedItem:boxes[1]])
     XCTFail(@"shift-clicking should add the second, keeping the first as the one shown: %@",
             [ctx.selection.items valueForKey:@"name"]);
-  // And again takes it back out.
   [canvas mouseDown:click(middleOf(boxes[1]), NSEventTypeLeftMouseDown, NSShiftKeyMask)];
   [canvas mouseUp:click(middleOf(boxes[1]), NSEventTypeLeftMouseUp, NSShiftKeyMask)];
   if ([ctx.selection.items count] != 1 || [ctx.selection isSelectedItem:boxes[1]])
     XCTFail(@"%@", @"shift-clicking it again should take it out");
 
-  // A box drawn from bare paper across all three.
   NSRect first = NSZeroRect, last = NSZeroRect;
   [[canvas geometry] findRectOfItem:boxes[0] rect:&first];
   [[canvas geometry] findRectOfItem:boxes[2] rect:&last];
@@ -708,7 +623,6 @@ paperOrigin:NSMakePoint(0, 0)];
   if ([ctx.selection.items count] != 3)
     XCTFail(@"the box should take hold of all three, took %@", [ctx.selection.items valueForKey:@"name"]);
 
-  // Dragging one of them moves them all, as one step.
   CGFloat wasTop = boxes[2].top;
   NSPoint grab = middleOf(boxes[1]);
   [canvas mouseDown:click(grab, NSEventTypeLeftMouseDown, 0)];
@@ -721,7 +635,6 @@ paperOrigin:NSMakePoint(0, 0)];
   if (fabs(boxes[0].left - 0.5) > 0.001 || fabs(boxes[2].left - 0.5) > 0.001)
     XCTFail(@"%@", @"one undo should put them all back");
 
-  // Delete takes them all, and one undo brings them back.
   [ctx deleteSelectedItem];
   if ([report.body.items count] != 0)
     XCTFail(@"deleting should remove all three, %lu left", (unsigned long)[report.body.items count]);
@@ -731,10 +644,7 @@ paperOrigin:NSMakePoint(0, 0)];
 }
 
 
-// What fills a tablix cell is sized and placed by its row and its column, so
-// lining it up or sizing it like something else says nothing the report can
-// mean: those commands are not offered over one, as Report Builder does not
-// offer them. An image is a box like any other and is arranged like one.
+// Report Builder does not offer arranging commands over cell contents either.
 - (void)testACellsContentsAreNotArrangedLikeItemsOnThePage {
   RDLReport *report = [RDLSamples atelierInvoice];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -762,7 +672,6 @@ paperOrigin:NSMakePoint(0, 0)];
   if (fabs(inACellToo.width - was) > 0.001)
     XCTFail(@"%@", @"and the command does nothing if it is reached another way");
 
-  // An image on the page is arranged like any other box.
   RDLImage *picture = [[RDLImage alloc] init];
   picture.name = @"Picture";
   picture.left = 4;
@@ -785,8 +694,6 @@ paperOrigin:NSMakePoint(0, 0)];
     XCTFail(@"the image should take the first's size: %g x %g", picture.width, picture.height);
 }
 
-// Lined up, sized and spread out: each follows the first item selected, each
-// is one undo step, and the commands are off until enough is selected.
 - (void)testSelectedItemsAreAlignedSizedAndSpread {
   RDLReport *report = [RDLReport emptyReportNamed:@"Arranged"];
   NSMutableArray<RDLTextbox *> *boxes = [NSMutableArray array];
@@ -809,7 +716,6 @@ paperOrigin:NSMakePoint(0, 0)];
     return [[NSMenuItem alloc] initWithTitle:@"x" action:action keyEquivalent:@""];
   };
 
-  // Nothing to arrange with one selected.
   [ctx.selection selectItem:boxes[0] inBandWithKey:@"body"];
   if ([canvas validateMenuItem:menuItem(@selector(alignLeftEdges:))])
     XCTFail(@"%@", @"one item alone has nothing to line up with");
@@ -833,7 +739,6 @@ paperOrigin:NSMakePoint(0, 0)];
     XCTFail(@"all three should take the first's width and keep their height: %g %g", boxes[1].width,
             boxes[2].width);
 
-  // Spread out: the ends stay, and the gaps between the three are equal.
   [ctx.selection selectItems:boxes inBandWithKey:@"body"];
   [canvas distributeHorizontally:nil];
   CGFloat gapLeft = boxes[1].left - (boxes[0].left + boxes[0].width);
@@ -846,7 +751,6 @@ paperOrigin:NSMakePoint(0, 0)];
   if (fabs(boxes[1].left - 2.0) > 0.001)
     XCTFail(@"%@", @"one undo should put the middle one back");
 
-  // Aligning to the right edge moves the others' right edges to the first's.
   [ctx.selection selectItems:@[ boxes[2], boxes[0] ] inBandWithKey:@"body"];
   [canvas alignRightEdges:nil];
   if (fabs((boxes[0].left + boxes[0].width) - (boxes[2].left + boxes[2].width)) > 0.001)
@@ -854,13 +758,10 @@ paperOrigin:NSMakePoint(0, 0)];
 }
 
 
-// Eight grips, not three: a corner moves two edges, a side one, and the ones
-// on the top and the left move the item as they resize it.
 - (void)testAnItemIsResizedFromAnyOfItsEightHandles {
   if ([RDLHandleKinds() count] != 8)
     XCTFail(@"there should be eight grips, there are %lu", (unsigned long)[RDLHandleKinds() count]);
   NSRect box = NSMakeRect(2, 2, 4, 3);
-  // Each grip sits where its name says.
   NSDictionary<NSString *, NSValue *> *middles = @{
     RDLHandleNorthWest : [NSValue valueWithPoint:NSMakePoint(2, 2)],
     RDLHandleNorth : [NSValue valueWithPoint:NSMakePoint(4, 2)],
@@ -878,25 +779,19 @@ paperOrigin:NSMakePoint(0, 0)];
       XCTFail(@"the %@ grip should sit at %@, sits at %@", kind, NSStringFromPoint(want),
               NSStringFromPoint(NSMakePoint(NSMidX(grip), NSMidY(grip))));
   }
-  // Dragging the north-west corner up and left grows the box both ways and
-  // moves its origin; the south-east one only grows it.
   NSRect nw = RDLRectResizedByHandle(box, RDLHandleNorthWest, NSMakeSize(-1, -1), 0.05);
   if (!NSEqualRects(nw, NSMakeRect(1, 1, 5, 4)))
     XCTFail(@"the north-west corner should give (1,1,5,4), gives %@", NSStringFromRect(nw));
   NSRect se = RDLRectResizedByHandle(box, RDLHandleSouthEast, NSMakeSize(1, 1), 0.05);
   if (!NSEqualRects(se, NSMakeRect(2, 2, 5, 4)))
     XCTFail(@"the south-east corner should give (2,2,5,4), gives %@", NSStringFromRect(se));
-  // A side moves one edge only.
   NSRect west = RDLRectResizedByHandle(box, RDLHandleWest, NSMakeSize(1, 5), 0.05);
   if (!NSEqualRects(west, NSMakeRect(3, 2, 3, 3)))
     XCTFail(@"the west side should give (3,2,3,3), gives %@", NSStringFromRect(west));
-  // And a box is never dragged inside out.
   NSRect squashed = RDLRectResizedByHandle(box, RDLHandleNorthWest, NSMakeSize(99, 99), 0.05);
   if (NSWidth(squashed) <= 0 || NSHeight(squashed) <= 0 || NSMaxX(squashed) != NSMaxX(box))
     XCTFail(@"a squashed box should keep its far edges and a size: %@", NSStringFromRect(squashed));
 
-  // On the canvas: a drag from the north-west grip moves and resizes in one
-  // undo step.
   RDLReport *report = [RDLReport emptyReportNamed:@"Handles"];
   RDLTextbox *item = [[RDLTextbox alloc] init];
   item.name = @"Box";
@@ -942,14 +837,11 @@ paperOrigin:NSMakePoint(0, 0)];
 }
 
 
-// Smart guides: a box dragged near another's edge or middle lines up with it,
-// and a box sized near another's size takes that size.
 - (void)testDragsLineUpWithWhatIsNearThem {
   NSArray<NSValue *> *others = @[
     [NSValue valueWithRect:NSMakeRect(100, 100, 80, 40)],   // left 100, middle 140, right 180
-    [NSValue valueWithRect:NSMakeRect(300, 400, 120, 60)],  // a second box, further off
+    [NSValue valueWithRect:NSMakeRect(300, 400, 120, 60)],
   ];
-  // Near the first box's left edge: it takes it, and says so with a line.
   RDLSnapResult *left = RDLSnapMovedRect(NSMakeRect(103, 250, 50, 20), others, 5);
   if (!left.snapped || fabs(NSMinX(left.rect) - 100) > 0.001 || [left.guides count] != 1)
     XCTFail(@"the box should line up with the left edge, sits at %g with %lu lines",
@@ -957,39 +849,30 @@ paperOrigin:NSMakePoint(0, 0)];
   NSRect line = [[left.guides firstObject] rectValue];
   if (fabs(NSMinX(line) - 100) > 0.001 || NSHeight(line) < 100)
     XCTFail(@"the line should run down the edge they share: %@", NSStringFromRect(line));
-  // Its size is not changed by lining it up.
   if (fabs(NSWidth(left.rect) - 50) > 0.001 || fabs(NSHeight(left.rect) - 20) > 0.001)
     XCTFail(@"%@", @"lining up should not resize the box");
-  // Middles line up too, and the nearer line wins.
   RDLSnapResult *middle = RDLSnapMovedRect(NSMakeRect(113, 250, 50, 20), others, 5);
   if (fabs(NSMidX(middle.rect) - 140) > 0.001)
     XCTFail(@"the middles should meet, sits at %g", NSMidX(middle.rect));
-  // Too farAway off, and nothing moves.
   RDLSnapResult *farAway = RDLSnapMovedRect(NSMakeRect(200, 250, 50, 20), others, 5);
   if (farAway.snapped || fabs(NSMinX(farAway.rect) - 200) > 0.001 || [farAway.guides count])
     XCTFail(@"%@", @"a box away from everything should be left where it is");
-  // Both axes at once.
   RDLSnapResult *both = RDLSnapMovedRect(NSMakeRect(102, 98, 50, 20), others, 5);
   if (fabs(NSMinX(both.rect) - 100) > 0.001 || fabs(NSMinY(both.rect) - 100) > 0.001 ||
       [both.guides count] != 2)
     XCTFail(@"%@", @"a corner should line up both ways, with a line each");
 
-  // Sizing: the dragged edge meets the edge beside it.
   RDLSnapResult *edge = RDLSnapSizedRect(NSMakeRect(20, 100, 78, 40), RDLHandleEast, others, 5);
   if (fabs(NSMaxX(edge.rect) - 100) > 0.001 || fabs(NSMinX(edge.rect) - 20) > 0.001)
     XCTFail(@"the right edge should meet the box beside it: %@", NSStringFromRect(edge.rect));
-  // Or, with no edge near, the size matches a neighbour's: 82 wide is near 80.
   RDLSnapResult *size = RDLSnapSizedRect(NSMakeRect(500, 600, 82, 40), RDLHandleEast, others, 5);
   if (!size.snapped || fabs(NSWidth(size.rect) - 80) > 0.001 || fabs(NSMinX(size.rect) - 500) > 0.001)
     XCTFail(@"the box should take the neighbour's width: %@", NSStringFromRect(size.rect));
-  // A west drag that matches a size moves the left edge, not the right.
   RDLSnapResult *west = RDLSnapSizedRect(NSMakeRect(500, 600, 82, 40), RDLHandleWest, others, 5);
   if (fabs(NSWidth(west.rect) - 80) > 0.001 || fabs(NSMaxX(west.rect) - 582) > 0.001)
     XCTFail(@"a west drag should keep the right edge: %@", NSStringFromRect(west.rect));
 }
 
-// On the canvas: dragging one box past another's left edge lines the two up,
-// and the guide is shown while the mouse is down and gone when it is up.
 - (void)testDraggingOnTheCanvasLinesUpWithNeighbours {
   RDLReport *report = [RDLReport emptyReportNamed:@"Guides"];
   RDLTextbox *fixed = [[RDLTextbox alloc] init];
@@ -1026,7 +909,7 @@ paperOrigin:NSMakePoint(0, 0)];
   NSRect rect = NSZeroRect;
   [[canvas geometry] findRectOfItem:moving rect:&rect];
   NSPoint grab = NSMakePoint(NSMidX(rect), NSMidY(rect));
-  // A hair short of lining the two up: 1.47in across, not 1.5.
+  // A hair short of lining the two up.
   CGFloat nearly = 1.47 * RDLPointsPerInch;
   [canvas mouseDown:at(grab, NSEventTypeLeftMouseDown)];
   [canvas mouseDragged:at(NSMakePoint(grab.x + nearly, grab.y), NSEventTypeLeftMouseDragged)];
@@ -1040,7 +923,6 @@ paperOrigin:NSMakePoint(0, 0)];
     XCTFail(@"%@", @"the lines should go when the mouse comes up");
 }
 
-// A key event as a keyboard sends one, for the two keys that mean delete.
 static NSEvent *RDLKeyDownEvent(unichar c) {
   NSString *text = [NSString stringWithFormat:@"%C", c];
   return [NSEvent keyEventWithType:NSKeyDown
@@ -1055,9 +937,7 @@ static NSEvent *RDLKeyDownEvent(unichar c) {
                            keyCode:0];
 }
 
-// Both keys that say delete delete. The canvas answered the key most Mac
-// keyboards mark "delete" -- backspace -- and not the forward-delete key a
-// full keyboard marks "Delete", so on one keyboard the key did nothing.
+// The canvas once answered backspace but not forward delete.
 - (void)testBothDeleteKeysDeleteWhatIsSelected {
   RDLReport *report = [RDLReport emptyReportNamed:@"Keys"];
   RDLTextbox * (^box)(NSString *, CGFloat) = ^RDLTextbox *(NSString *name, CGFloat top) {
@@ -1084,7 +964,6 @@ static NSEvent *RDLKeyDownEvent(unichar c) {
   [canvas keyDown:RDLKeyDownEvent(NSDeleteFunctionKey)];
   if ([report.body.items containsObject:second])
     XCTFail(@"%@", @"the key marked Delete should delete it too");
-  // A key that is not a delete key still does not.
   RDLTextbox *third = box(@"Third", 3);
   [ctx.selection selectItem:third inBandWithKey:@"body"];
   [canvas keyDown:RDLKeyDownEvent('x')];
@@ -1092,11 +971,7 @@ static NSEvent *RDLKeyDownEvent(unichar c) {
     XCTFail(@"%@", @"typing x is not deleting");
 }
 
-// Holding an arrow key moves the item every repeat, and the panes are told
-// once, when it is let go. Telling them every time meant every pane read the
-// report again -- the inspector filling fifty controls among them -- which on
-// GNUstep is slower than the key repeats: nothing moved until the key was
-// released and then the whole burst arrived at once.
+// Telling the panes on every repeat is slower than key repeat on GNUstep, so the burst arrived all at once.
 - (void)testABurstOfNudgesTellsThePanesOnce {
   RDLReport *report = [RDLReport emptyReportNamed:@"Nudged"];
   RDLTextbox *box = [[RDLTextbox alloc] init];
@@ -1123,18 +998,15 @@ static NSEvent *RDLKeyDownEvent(unichar c) {
   CGFloat was = box.left;
   for (NSUInteger i = 0; i < 6; i++)
     [canvas keyDown:RDLKeyDownEvent(NSRightArrowFunctionKey)];
-  // Every press moved it, whatever the panes have been told.
   if (box.left <= was + 0.2)
     XCTFail(@"six presses should have moved it, it went from %g to %g", was, box.left);
   if (told != 0)
     XCTFail(@"the panes should not have been told yet, they were told %lu times",
             (unsigned long)told);
 
-  // Let go: told once, about where it ended up.
   [[canvas valueForKey:@"interaction"] performSelector:@selector(endNudge)];
   if (told != 1)
     XCTFail(@"letting go should tell them once, it told them %lu times", (unsigned long)told);
-  // And the whole burst is one undo step.
   [[ctx.document undoManager] undo];
   if (fabs(box.left - was) > 0.001)
     XCTFail(@"one undo should put it back where it started: %g against %g", box.left, was);

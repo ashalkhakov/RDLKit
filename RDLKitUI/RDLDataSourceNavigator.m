@@ -15,8 +15,7 @@
 
 @implementation RDLDataSourceNavigator {
   RDLEditingContext *_context;
-  // Set while this pane is putting the selection back after a reload; see the
-  // dataset navigator, which guards its reselection for the same reason.
+  // Guards reselection after a reload, as the dataset navigator does.
   BOOL _reselecting;
 }
 
@@ -68,8 +67,7 @@
   }
 }
 
-// Removing one leaves the datasets that named it pointing at nothing, which is
-// what the dataset pane then says: a dataset with no source reads no document.
+// Datasets naming it are left pointing at nothing, which the dataset pane reports.
 - (void)removeDataSource:(id)sender {
   (void)sender;
   RDLDataSource *source = [self selectedDataSource];

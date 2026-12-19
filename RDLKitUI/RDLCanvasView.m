@@ -18,10 +18,7 @@
 #import "RDLKitUIBundle.h"
 #import <objc/runtime.h>  // sel_isEqual
 
-// What a command in the tablix menu acts on, carried by its menu item: the
-// tablix, the body column, row and cell clicked, and for a group command the
-// member and what to do to it. Built when the menu is, and done at once, so
-// it is still the tablix's own.
+// What a tablix menu command acts on, carried by its menu item.
 @interface RDLTablixCommand : NSObject
 @property (nonatomic, strong) RDLTablix *tablix;
 @property (nonatomic, assign) NSUInteger column;
@@ -31,12 +28,11 @@
 @property (nonatomic, strong) RDLTablixMember *member;
 @property (nonatomic, assign) RDLTablixAxis axis;
 @property (nonatomic, assign) RDLGroupPlacement placement;
-// What a new group groups on; nil to ask.
+// nil to ask.
 @property (nonatomic, copy) NSString *expression;
 // A total's side, and whether a deleted group's rows or columns go with it.
 @property (nonatomic, assign) BOOL after;
 @property (nonatomic, assign) BOOL withLines;
-// A setting of the member's own, and what it is to become.
 @property (nonatomic, copy) NSString *settingKey;
 @property (nonatomic, strong) id settingValue;
 @end
@@ -62,7 +58,7 @@
 }
 @end
 
-// The tablix menu's items, by the tags RDLCanvasMenus.xib gives them.
+// Tags as RDLCanvasMenus.xib gives them.
 typedef NS_ENUM(NSInteger, RDLTablixMenuTag) {
   RDLTablixMenuInsertColumnBefore = 1,
   RDLTablixMenuInsertColumnAfter = 2,
@@ -100,20 +96,16 @@ typedef NS_ENUM(NSInteger, RDLTablixMenuTag) {
 };
 
 @interface RDLCanvasView () <RDLInPlaceEditorHost, RDLCanvasInteractionHost>
-// Rebuilt on demand from the report, zoom and view origin. All five of the
-// canvas's former band traversals now go through this.
 @property (nonatomic, strong) RDLPageGeometry *geometry;
 @property (nonatomic, strong) RDLCanvasRenderer *renderer;
 @property (nonatomic, strong) RDLCanvasOverlay *overlay;
 @property (nonatomic, strong) RDLInPlaceEditor *inPlaceEditor;
 @property (nonatomic, strong) RDLCanvasInteraction *interaction;
-// RDLCanvasMenus.xib's menu, which every tablix menu is a copy of.
 @property (nonatomic, strong) IBOutlet NSMenu *tablixMenuTemplate;
 @end
 
 @implementation RDLCanvasView {
-  // Genuine view state: GNUstep has no NSTrackingArea, so hover uses the
-  // classic tracking rect, which must be re-registered when the frame changes.
+  // GNUstep has no NSTrackingArea; the classic tracking rect must be re-registered when the frame changes.
   NSTrackingRectTag _hoverTrackingTag;
 }
 
@@ -128,9 +120,7 @@ typedef NS_ENUM(NSInteger, RDLTablixMenuTag) {
   [self registerForPaletteDrops];
   if (_context == context)
     return;
-  // Only what this pane observes: a blanket removal also takes the
-  // registrations its text views and fields made for it as their
-  // delegate, and their -textDidChange: and -controlText... never came.
+  // Only this name: a blanket removal also drops what its text views registered for it as delegate.
   [[NSNotificationCenter defaultCenter] removeObserver:self name:RDLDocumentDidChangeNotification object:nil];
   [[NSNotificationCenter defaultCenter] removeObserver:self name:RDLSelectionDidChangeNotification object:nil];
   [[NSNotificationCenter defaultCenter] removeObserver:self name:RDLViewStateDidChangeNotification object:nil];
@@ -153,7 +143,6 @@ typedef NS_ENUM(NSInteger, RDLTablixMenuTag) {
          selector:@selector(selectionDidChange:)
              name:RDLSelectionDidChangeNotification
            object:context.selection];
-  // Zoom and grid have their own channel: they are not document edits.
   [nc addObserver:self
          selector:@selector(viewStateDidChange:)
              name:RDLViewStateDidChangeNotification
@@ -166,12 +155,10 @@ typedef NS_ENUM(NSInteger, RDLTablixMenuTag) {
   [[NSNotificationCenter defaultCenter] removeObserver:self];
 }
 
-// A property edit only needs a redraw; anything that can move things about
-// needs the frame re-measured against the page first.
 - (void)documentDidChange:(NSNotification *)note {
   RDLChange *change = [note userInfo][RDLChangeKey];
   if ([change affectsLayout])
-    [self sizeToPage]; // also invalidates the geometry
+    [self sizeToPage];
   else
     [self invalidateGeometry];
   [self setNeedsDisplay:YES];
@@ -179,22 +166,17 @@ typedef NS_ENUM(NSInteger, RDLTablixMenuTag) {
 
 - (void)selectionDidChange:(NSNotification *)note {
   RDL_UNUSED(note);
-  // A selection change never moves anything, so no re-measure.
   [self setNeedsDisplay:YES];
 }
 
 - (void)viewStateDidChange:(NSNotification *)note {
   RDL_UNUSED(note);
-  [self sizeToPage]; // zoom changed
+  [self sizeToPage];
   [self setNeedsDisplay:YES];
 }
 
 #pragma mark - Dropping a binding from the palette
 
-// The palette drags a binding; the canvas turns it into a textbox already
-// showing it. Registered here rather than in the palette because the drop is
-// what needs the geometry: where the pointer is decides which band the item
-// lands in and where inside it.
 - (void)registerForPaletteDrops {
   [self registerForDraggedTypes:@[ RDLPaletteDragType ]];
 }
@@ -214,9 +196,6 @@ typedef NS_ENUM(NSInteger, RDLTablixMenuTag) {
                    atPoint:[self convertPoint:[info draggingLocation] fromView:nil]];
 }
 
-// The drop itself, apart from the drag that delivered it: where the pointer is
-// decides the band and the position inside it -- or the cell of a tablix, when
-// that is what the pointer is over.
 - (BOOL)dropBinding:(NSDictionary *)binding atPoint:(NSPoint)p {
   NSString *expression = binding[RDLPaletteExpressionKey];
   if ([expression length] == 0)
@@ -224,8 +203,7 @@ typedef NS_ENUM(NSInteger, RDLTablixMenuTag) {
   if ([self dropBinding:binding intoCellAtPoint:p])
     return YES;
 
-  // Which band, and where inside it. A drop outside every band has nowhere to
-  // go, so it is refused rather than guessed at.
+  // A drop outside every band is refused rather than guessed at.
   RDLPageGeometry *geometry = [self geometry];
   RDLBandFrame *target = nil;
   for (RDLBandFrame *frame in geometry.bandFrames)
@@ -234,16 +212,12 @@ typedef NS_ENUM(NSInteger, RDLTablixMenuTag) {
   if (target == nil)
     return NO;
 
-  // Into inches, which is what an item's position is in. `p` is already in
-  // model space, so only the points in an inch are left to divide by -- the
-  // zoom came off when the point did.
+  // `p` is already in model space, so only points per inch remain.
   CGFloat left = (p.x - NSMinX(target.frame)) / RDLPointsPerInch;
   CGFloat top = (p.y - NSMinY(target.frame)) / RDLPointsPerInch;
 
   RDLTextbox *box = [[RDLTextbox alloc] init];
   box.name = [_context.report itemNameWithPrefix:binding[RDLPaletteLabelKey] ?: @"Field" besides:nil];
-  // The same size and style an inserted textbox gets, so a dropped one is not
-  // a differently shaped kind of textbox.
   [RDLItemFactory applyDefaultsTo:box report:_context.report];
   box.value = [RDLValue valueWithSource:expression];
   box.left = MAX(0, [RDLEditor snap:left]);
@@ -253,10 +227,7 @@ typedef NS_ENUM(NSInteger, RDLTablixMenuTag) {
   return YES;
 }
 
-// A field dropped on a tablix belongs in the cell it was dropped on, not on
-// top of the region: that is what a tablix is for, and dropping a field into a
-// table is how Report Builder fills one in. NO when the pointer is not over a
-// cell that can take it, so the drop falls back to landing in the band.
+// NO when no cell under the pointer can take it, so the drop lands in the band.
 - (BOOL)dropBinding:(NSDictionary *)binding intoCellAtPoint:(NSPoint)p {
   RDLPageGeometry *geometry = [self geometry];
   NSArray<NSValue *> *rects = nil;
@@ -281,18 +252,15 @@ typedef NS_ENUM(NSInteger, RDLTablixMenuTag) {
        ofTablix:(RDLTablix *)tablix {
   RDLTablixCell *cell = [RDLTablixGeometry cellOf:tablix inRow:row column:column];
   if (cell == nil)
-    return NO;  // a row-header column or the corner: the row hierarchy's, not the body's
+    return NO;
   NSString *expression = binding[RDLPaletteExpressionKey];
   NSString *label = binding[RDLPaletteLabelKey] ?: @"Field";
   RDLItem *held = cell.item;
-  // A list is a tablix of one cell holding a rectangle, and what is dropped on
-  // a list belongs in that rectangle -- which is the thing the list repeats.
-  // Dropping it in the band instead put a text box on top of the region, where
-  // it drew nothing of the data.
+  // A list is a one-cell tablix holding the rectangle it repeats; drops belong in that rectangle.
   if ([held isKindOfClass:[RDLRectangle class]])
     return [self bind:binding intoRectangle:(RDLRectangle *)held];
   if (held != nil && ![held isKindOfClass:[RDLTextbox class]])
-    return NO;  // something that is not text: let the drop land in the band instead
+    return NO;
 
   [_context.editor beginGroup:@"Bind Cell"];
   if (held == nil) {
@@ -311,8 +279,6 @@ typedef NS_ENUM(NSInteger, RDLTablixMenuTag) {
   return YES;
 }
 
-// A bound text box inside a rectangle -- a list's repeated contents, or a cell
-// that holds several things -- under whatever is already in it.
 - (BOOL)bind:(NSDictionary *)binding intoRectangle:(RDLRectangle *)box {
   NSString *expression = binding[RDLPaletteExpressionKey];
   NSString *label = binding[RDLPaletteLabelKey] ?: @"Field";
@@ -334,11 +300,7 @@ typedef NS_ENUM(NSInteger, RDLTablixMenuTag) {
   return YES;
 }
 
-// The heading a bound cell should have: the cell above it, when that one is an
-// empty text box waiting to be given a name. A table scaffolded here already
-// names its columns, and a heading someone has written is theirs -- neither is
-// overwritten. Inside the same undo step as the binding, since naming the
-// column is part of dropping the field rather than an edit of its own.
+// Only an empty heading is named, in the same undo step as the binding.
 - (void)nameColumnAbove:(NSUInteger)row column:(NSUInteger)column ofTablix:(RDLTablix *)tablix as:(NSString *)label {
   if (row == 0)
     return;
@@ -348,8 +310,7 @@ typedef NS_ENUM(NSInteger, RDLTablixMenuTag) {
   NSString *heading = [(RDLTextbox *)above textAsWritten];
   if ([[heading stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] length])
     return;
-  // The field's own name, not the expression: a heading is a caption. The
-  // palette marks a calculated field, and that mark is not part of the name.
+  // The palette's mark on a calculated field is not part of the name.
   NSString *name = [[label componentsSeparatedByString:@"  "] firstObject];
   [_context.editor setPlainValue:name ofItem:above];
 }
@@ -367,22 +328,16 @@ typedef NS_ENUM(NSInteger, RDLTablixMenuTag) {
 }
 
 - (void)sizeToPage {
-  _geometry = nil; // the page changed shape
-  // The view's own frame is the one thing still measured in view points: it is
-  // what the scroll view scrolls, so it has to grow with the zoom even though
-  // everything drawn inside it is model space.
+  _geometry = nil;
+  // The frame is in view points: the scroll view scrolls it, so it grows with the zoom.
   [self setFrameSize:[RDLPageGeometry canvasSizeForReport:_context.report zoom:_context.zoom]];
 }
 
-// One snapshot per draw or event, cached until something invalidates it. It
-// holds no model state, so rebuilding is cheap and always current.
 - (RDLPageGeometry *)geometry {
   if (_geometry == nil)
     _geometry = [RDLPageGeometry geometryForReport:_context.report
                                        paperOrigin:[RDLPageGeometry defaultPaperOrigin]];
-  // Set on the way out rather than at build time: which tablix is being worked
-  // in changes with the selection, which does not invalidate the geometry --
-  // nothing about the page has moved.
+  // Set on the way out: the engaged tablix changes with the selection, which doesn't invalidate the geometry.
   _geometry.engagedTablix = [_context engagedTablix];
   _geometry.itemWithHandles = [_context selectedItem];
   return _geometry;
@@ -393,8 +348,7 @@ typedef NS_ENUM(NSInteger, RDLTablixMenuTag) {
 }
 
 #pragma mark - Events
-// These have to be on the view -- they are responder callbacks -- but the
-// gesture state behind them lives in RDLCanvasInteraction.
+// Responder callbacks; the gesture state lives in RDLCanvasInteraction.
 
 - (void)mouseDown:(NSEvent *)event {
   [_interaction mouseDown:event];
@@ -492,11 +446,7 @@ typedef NS_ENUM(NSInteger, RDLTablixMenuTag) {
   [_context deleteSelectedItem];
 }
 
-// Arrange: which way each command moves the selection among what it is
-// stacked with.
-// sel_isEqual, not ==: a method's own _cmd is a typed selector on GNUstep and
-// an @selector() literal is untyped, so pointer comparison misses even when the
-// names match. sel_isEqual compares by name and is correct on both runtimes.
+// sel_isEqual, not ==: on GNUstep _cmd is a typed selector and @selector() untyped.
 static RDLStackingMove RDLStackingMoveForAction(SEL action) {
   if (sel_isEqual(action, @selector(bringToFront:)))
     return RDLStackingMoveToFront;
@@ -529,8 +479,6 @@ static RDLStackingMove RDLStackingMoveForAction(SEL action) {
   [_context moveSelectedItemInStacking:RDLStackingMoveToBack];
 }
 
-// Lining up, sizing and spreading out what is selected: which command means
-// which, in one place, so the actions below and the menu validation agree.
 static RDLAlignEdge RDLAlignEdgeForAction(SEL action) {
   if (sel_isEqual(action, @selector(alignLeftEdges:)))
     return RDLAlignEdgeLeft;
@@ -565,8 +513,6 @@ static RDLDistributeAxis RDLDistributeAxisForAction(SEL action) {
   return RDLDistributeAxisUnspecified;
 }
 
-// One method for each, since a menu item names an action: each says which
-// arrangement it is and leaves the work to the editor.
 - (void)arrange:(SEL)action {
   NSArray<RDLItem *> *items = _context.selection.items;
   RDLAlignEdge edge = RDLAlignEdgeForAction(action);
@@ -637,11 +583,8 @@ static RDLDistributeAxis RDLDistributeAxisForAction(SEL action) {
   [self arrange:_cmd];
 }
 
-// Select All on the canvas widens the selection to the current band instead
-// of beeping (item → its band, otherwise → body).
 - (void)selectAll:(id)sender {
   RDL_UNUSED(sender);
-  // Select All on the canvas widens to the current band rather than beeping.
   [_context.selection selectBandWithKey:_context.selection.bandKey];
 }
 
@@ -655,13 +598,10 @@ static RDLDistributeAxis RDLDistributeAxisForAction(SEL action) {
   RDLStackingMove move = RDLStackingMoveForAction(a);
   if (move != RDLStackingMoveUnspecified)
     return [_context canMoveSelectedItemInStacking:move];
-  // Two items to line up or size alike; three to spread out, since the two at
-  // the ends stay where they are.
+  // Three to spread out, since the two at the ends stay put.
   NSArray<RDLItem *> *chosen = _context.selection.items;
   NSUInteger selected = [chosen count];
-  // What fills a tablix cell is sized and placed by its row and its column,
-  // so these say nothing there and are not offered, as Report Builder does not
-  // offer them.
+  // Cell contents are placed by their row and column, so these aren't offered (as in Report Builder).
   BOOL arrangeable = [_context.editor canArrangeItems:chosen];
   if (RDLAlignEdgeForAction(a) != RDLAlignEdgeUnspecified ||
       RDLSizeMatchForAction(a) != RDLSizeMatchUnspecified)
@@ -673,7 +613,6 @@ static RDLDistributeAxis RDLDistributeAxisForAction(SEL action) {
 
 // --- Tablix context menu -----------------------------------------------------
 
-// The template, loaded once; each menu shown is a copy of it.
 - (NSMenu *)tablixMenuCopy {
   if (_tablixMenuTemplate == nil) {
     NSNib *nib = [[NSNib alloc] initWithNibNamed:@"RDLCanvasMenus" bundle:RDLKitUIBundle()];
@@ -693,8 +632,6 @@ static RDLDistributeAxis RDLDistributeAxisForAction(SEL action) {
     return nil;
   [_context.selection selectItem:hit inBandWithKey:bandKey];
   NSMenu *m = [self tablixMenuCopy];
-  // The tablix clicked, or the one whose cell or header holds what was: its
-  // commands for the grid cell under the pointer, and then the item's own.
   RDLTablix *owner = [hit isKindOfClass:[RDLTablix class]] ? (RDLTablix *)hit : [_context.report tablixHoldingItem:hit];
   NSRect ownerRect = itemRect;
   NSUInteger row = 0, gridColumn = 0;
@@ -719,8 +656,7 @@ static RDLDistributeAxis RDLDistributeAxisForAction(SEL action) {
   return [m numberOfItems] ? m : nil;
 }
 
-// The tablix's own menu for a grid cell: -1 for the row or column when the
-// pointer is on neither.
+// -1 for the row or column when the pointer is on neither.
 - (NSMenu *)tablixMenuForGridRow:(NSInteger)gridRow gridColumn:(NSInteger)gridColumn item:(RDLTablix *)tab {
   NSMenu *m = [self tablixMenuCopy];
   [self trimTablixMenu:m forGridRow:gridRow gridColumn:gridColumn tablix:tab];
@@ -729,8 +665,6 @@ static RDLDistributeAxis RDLDistributeAxisForAction(SEL action) {
   return m;
 }
 
-// The template trimmed to what applies to the grid cell clicked, each command
-// carrying the tablix and the cell it is for.
 - (void)trimTablixMenu:(NSMenu *)m
             forGridRow:(NSInteger)gridRow
             gridColumn:(NSInteger)gridColumn
@@ -754,7 +688,6 @@ static RDLDistributeAxis RDLDistributeAxisForAction(SEL action) {
                     tablix:tab];
 
   NSInteger bodyRow = gridRow >= 0 ? [RDLTablixGeometry bodyRowOf:tab forGridRow:(NSUInteger)gridRow] : -1;
-  // The cell clicked, as the merge it is part of: the cell the merge starts at.
   NSUInteger mergeRow = 0, mergeColumn = 0;
   BOOL onCell = bodyRow >= 0 && col >= 0 &&
                 [tab cellCoveringRow:(NSUInteger)bodyRow column:(NSUInteger)col originRow:&mergeRow originColumn:&mergeColumn];
@@ -798,8 +731,6 @@ static RDLDistributeAxis RDLDistributeAxisForAction(SEL action) {
   }
   RDLMenuRemoveItemWithTag(m, [RDLTablixStructure tablixHasTotalRow:tab] ? RDLTablixMenuShowGrandTotal
                                                                           : RDLTablixMenuHideGrandTotal);
-  // What is selected may be an item in one of its cells: the tablix and the
-  // cell go with the command.
   for (NSMenuItem *mi in [m itemArray])
     if (![mi hasSubmenu] && ![mi isSeparatorItem])
       [mi setRepresentedObject:here];
@@ -813,9 +744,7 @@ static RDLDistributeAxis RDLDistributeAxisForAction(SEL action) {
   return command;
 }
 
-// What a row or column that is no group's does, as Report Builder's Advanced
-// Mode sets it: repeat on each page, stay with its group, hide when the group
-// is empty, stay in view when scrolled. Each item shows what it does now.
+// Report Builder's Advanced Mode settings for a non-group member; each item shows the current state.
 - (void)trimMemberMenuItem:(NSMenuItem *)item
                  forMember:(RDLTablixMember *)member
                       axis:(RDLTablixAxis)axis
@@ -871,10 +800,6 @@ static RDLDistributeAxis RDLDistributeAxisForAction(SEL action) {
   }
 }
 
-// Report Builder's Row Group and Column Group commands, for the member the
-// cell belongs to: a group around it, inside it or beside it on any field of
-// the dataset or on an expression; a total beside it; and, for a group,
-// deleting it and its properties.
 - (void)trimGroupMenuItem:(NSMenuItem *)item
                 forMember:(RDLTablixMember *)member
                      axis:(RDLTablixAxis)axis
@@ -887,8 +812,6 @@ static RDLDistributeAxis RDLDistributeAxisForAction(SEL action) {
   }
   NSMenu *sub = [item submenu];
   BOOL grouping = [member.groupExpressions count] > 0;
-  // Inside a static member or the details there is nothing grouped to go
-  // around, and nothing to total.
   if (!grouping) {
     RDLMenuRemoveItemWithTag(sub, RDLTablixMenuAddChildGroup);
     RDLMenuRemoveItemWithTag(sub, RDLTablixMenuAddTotalBefore);
@@ -929,8 +852,7 @@ static RDLDistributeAxis RDLDistributeAxisForAction(SEL action) {
   }
 }
 
-// A placement's submenu: one item a field of the dataset, copied from the
-// template's "Expression…", which stays last and asks.
+// The template's "Expression…" stays last.
 - (void)fillPlacementMenu:(NSMenu *)on fields:(NSArray<NSString *> *)fields command:(RDLTablixCommand *)command {
   NSMenuItem *asked = [on itemAtIndex:[on numberOfItems] - 1];
   NSArray<NSMenuItem *> *made = RDLMenuInsertCopies(asked, fields);
@@ -1056,8 +978,7 @@ static RDLDistributeAxis RDLDistributeAxisForAction(SEL action) {
 
 // --- Hover tracking (tablix cell highlight + column-resize cursor) ----------
 
-// GNUstep has no NSTrackingArea; use the classic tracking rect plus
-// window-level mouse-moved events (the canvas is usually first responder).
+// GNUstep has no NSTrackingArea: tracking rect plus window-level mouse-moved events.
 - (void)viewDidMoveToWindow {
   [[self window] setAcceptsMouseMovedEvents:YES];
   [self resetHoverTracking];

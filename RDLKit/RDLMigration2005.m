@@ -1,18 +1,11 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-// RDL 2005 to RDL 2008, where the grammar changed most: Table, Matrix and
-// List became Tablix, the chart was redesigned, the page setup moved under
-// <Page>, and hyperlinks, page breaks and writing modes are said differently.
+// RDL 2005 to 2008: Table, Matrix and List become Tablix, the chart is redesigned, page setup moves under <Page>.
 #import "RDLUpgraderSupport.h"
 #import "RDLReport.h" // RDLLength, so measurements are parsed in one place
 
 #pragma mark - Style
 
-// 2005 groups border properties by property, with a Default plus a per-edge
-// override:  <BorderStyle><Default>Solid</Default><Left>None</Left></...>
-// 2010 groups them by edge, each edge carrying all three properties:
-//        <Border><Style>Solid</Style></Border><LeftBorder><Style>None</Style>…
-// So this is a transpose. Every edge that any of the three properties mentions
-// gets an element; the Default lands on the unqualified <Border>.
+// 2005 groups border properties by property with a Default; 2010 by edge. A transpose; the Default lands on <Border>.
 static void RDLUpgradeBorders(NSXMLElement *style) {
   NSDictionary *sources = @{
     @"BorderStyle" : @"Style",
@@ -49,7 +42,7 @@ static void RDLUpgradeBorders(NSXMLElement *style) {
   }
   if (!sawAny)
     return;
-  // Order the edges so the output reads the way 2010 documents do.
+  // In the order 2010 documents write them.
   for (NSString *edge in @[ @"Border", @"LeftBorder", @"RightBorder", @"TopBorder", @"BottomBorder" ]) {
     NSDictionary *props = edges[edge];
     if (props == nil)
@@ -64,12 +57,7 @@ static void RDLUpgradeBorders(NSXMLElement *style) {
 
 #pragma mark - Rows and cells
 
-// A 2005 row is a TableRow/MatrixRow whose cells hold <ReportItems>; a 2010
-// row is a TablixRow whose cells hold <CellContents>. Same shape, different
-// names, with one real difference: 2005 omits the cells a ColSpan covers and
-// 2010 keeps them as placeholders. RDLKit's reader indexes cells by column, so
-// the placeholders have to be put back or every cell after a span lands in the
-// wrong column.
+// 2005 omits the cells a ColSpan covers; 2010 keeps placeholders, which the reader's column indexing needs.
 static NSXMLElement *RDLUpgradeRow(NSXMLElement *row, NSString *cellsName, NSString *cellName) {
   NSXMLElement *out = RDLNew(@"TablixRow");
   NSXMLElement *height = RDLKid(row, @"Height");
@@ -93,7 +81,6 @@ static NSXMLElement *RDLUpgradeRow(NSXMLElement *row, NSString *cellsName, NSStr
     NSXMLElement *outCell = RDLNew(@"TablixCell");
     [outCell addChild:contents];
     [cells addChild:outCell];
-    // The columns this one covers, which 2005 left out.
     for (NSInteger i = 1; i < span; i++)
       [cells addChild:RDLNew(@"TablixCell")];
   }
@@ -101,12 +88,7 @@ static NSXMLElement *RDLUpgradeRow(NSXMLElement *row, NSString *cellsName, NSStr
   return out;
 }
 
-// A leaf in the row hierarchy: one body row that is not a group.
-// A 2005 section -- Details, or a group's Header or Footer -- can be hidden,
-// and hidden with a ToggleItem naming the textbox that expands it: that is how
-// a 2005 report spells a drill-down. In 2010 that Visibility sits on the
-// TablixMember the section becomes. Dropping it does not merely lose the
-// toggle, it renders rows that were meant to start collapsed.
+// A hidden section with a ToggleItem is a 2005 drill-down; 2010 puts its Visibility on the TablixMember.
 static void RDLCarryVisibility(NSXMLElement *section, NSXMLElement *member) {
   NSXMLElement *vis = RDLKid(section, @"Visibility");
   if (vis != nil)
@@ -122,10 +104,7 @@ static NSXMLElement *RDLStaticMember(BOOL repeatOnNewPage, NSString *keepWithGro
   return m;
 }
 
-// 2005: <Sorting><SortBy><SortExpression>…</SortExpression><Direction>…
-// 2010: <SortExpressions><SortExpression><Value>…</Value><Direction>…
-// Returns nil when there is nothing to sort by. Its own function because a
-// List sorts as a whole, beside its grouping rather than inside it.
+// nil when there is nothing to sort by. Separate because a List sorts beside its grouping, not inside it.
 static NSXMLElement *RDLSortExpressionsFrom(NSXMLElement *sorting) {
   if (sorting == nil)
     return nil;
@@ -142,8 +121,6 @@ static NSXMLElement *RDLSortExpressionsFrom(NSXMLElement *sorting) {
   return [RDLElems(out) count] ? out : nil;
 }
 
-// <Grouping Name="g"><GroupExpressions>… plus the 2005 Sorting that sits
-// beside it, into the 2010 <Group> / <SortExpressions> pair.
 static void RDLAddGroup(NSXMLElement *member, NSXMLElement *grouping, NSXMLElement *sorting) {
   if (grouping != nil) {
     NSXMLElement *group = RDLNew(@"Group");
@@ -168,10 +145,7 @@ static void RDLAddGroup(NSXMLElement *member, NSXMLElement *grouping, NSXMLEleme
 
 #pragma mark - Table
 
-// Rows and hierarchy members are produced together and in step, because 2010
-// requires the hierarchy's leaves to line up one-for-one with the body rows in
-// order. `rows` collects the body; the return value is the members for this
-// level.
+// In step: 2010 requires the hierarchy's leaves to match the body rows one for one, in order.
 static NSArray<NSXMLElement *> *RDLTableSectionMembers(NSXMLElement *section, NSMutableArray *rows,
                                                         NSString *keepWithGroup) {
   NSMutableArray *members = [NSMutableArray array];
@@ -187,7 +161,7 @@ static NSArray<NSXMLElement *> *RDLTableSectionMembers(NSXMLElement *section, NS
   return members;
 }
 
-// The group chain, outermost first, with the detail rows at the bottom.
+// Outermost first, the detail rows at the bottom.
 static NSArray<NSXMLElement *> *RDLTableGroupChain(NSArray<NSXMLElement *> *groups, NSUInteger index,
                                                     NSXMLElement *details, NSMutableArray *rows) {
   if (index >= [groups count]) {
@@ -198,8 +172,7 @@ static NSArray<NSXMLElement *> *RDLTableGroupChain(NSArray<NSXMLElement *> *grou
     for (NSXMLElement *row in detailRows) {
       [rows addObject:RDLUpgradeRow(row, @"TableCells", @"TableCell")];
       NSXMLElement *m = RDLNew(@"TablixMember");
-      // The detail level carries the grouping and sorting once, on its first
-      // row; the rest are plain leaves.
+      // Grouping and sorting go once, on the detail level's first row.
       if ([members count] == 0)
         RDLAddGroup(m, grouping, sorting);
       RDLCarryVisibility(details, m);
@@ -211,8 +184,7 @@ static NSArray<NSXMLElement *> *RDLTableGroupChain(NSArray<NSXMLElement *> *grou
   NSXMLElement *member = RDLNew(@"TablixMember");
   RDLAddGroup(member, RDLKid(g, @"Grouping"), RDLKid(g, @"Sorting"));
   NSXMLElement *kids = RDLNew(@"TablixMembers");
-  // A group's header keeps company with what follows it, its footer with what
-  // came before -- which is what KeepWithGroup says in 2010.
+  // KeepWithGroup: a header keeps with what follows, a footer with what came before.
   for (NSXMLElement *m in RDLTableSectionMembers(RDLKid(g, @"Header"), rows, @"After"))
     [kids addChild:m];
   for (NSXMLElement *m in RDLTableGroupChain(groups, index + 1, details, rows))
@@ -253,8 +225,7 @@ static void RDLUpgradeTable(NSXMLElement *table) {
     [rowMembers addChild:m];
   [rowHierarchy addChild:rowMembers];
 
-  // 2010 wants one column-hierarchy member per column; a table has no column
-  // groups, so they are all static.
+  // 2010 wants one column member per column; a table's are all static.
   NSXMLElement *colHierarchy = RDLNew(@"TablixColumnHierarchy");
   NSXMLElement *colMembers = RDLNew(@"TablixMembers");
   for (NSUInteger i = 0; i < [RDLElems(columns) count]; i++)
@@ -276,16 +247,7 @@ static void RDLUpgradeTable(NSXMLElement *table) {
 
 #pragma mark - Matrix
 
-// One axis of a matrix. 2005 lists the groupings outermost-first as siblings
-// under RowGroupings / ColumnGroupings; 2010 wants them *nested*, because the
-// leaves of the hierarchy are what the body grid is indexed by. So this
-// recurses: grouping i holds grouping i+1, and the innermost one is the leaf
-// that the single 2005 measure cell belongs to.
-//
-// A Subtotal is a sibling of the group it totals, at the same level, and adds
-// a leaf. 2005 had no body row or column for it -- the subtotal reused the
-// matrix's measure cell -- while 2010 matches every leaf to one, so
-// RDLGiveEveryLeafItsOwnLine adds them once the hierarchies are built.
+// 2005 lists groupings as siblings; 2010 nests them, the innermost being the leaf of the measure cell. Subtotals get body lines in RDLGiveEveryLeafItsOwnLine.
 static NSXMLElement *RDLMatrixMember(NSXMLElement *grouping, NSString *dynamicName,
                                       NSString *sizeName, NSArray<NSXMLElement *> *nested) {
   NSXMLElement *dynamic = RDLKid(grouping, dynamicName);
@@ -346,8 +308,6 @@ static NSXMLElement *RDLMatrixHierarchy(NSXMLElement *matrix, NSString *hierarch
   return hierarchy;
 }
 
-// Every Name a report item carries in the document, so copies can be named
-// apart from them.
 static void RDLCollectNames(NSXMLElement *el, NSMutableSet<NSString *> *names) {
   NSString *name = [[el attributeForName:@"Name"] stringValue];
   if ([name length])
@@ -356,9 +316,7 @@ static void RDLCollectNames(NSXMLElement *el, NSMutableSet<NSString *> *names) {
     RDLCollectNames(kid, names);
 }
 
-// A copy of an element whose named descendants -- the report items in cells --
-// are renamed apart from every name already in use, as a report item's name
-// must be unique in the report.
+// A report item's name must be unique in the report.
 static NSXMLElement *RDLRenamedCopy(NSXMLElement *el, NSMutableSet<NSString *> *names) {
   NSXMLElement *copy = [el copy];
   NSMutableArray<NSXMLElement *> *pending = [NSMutableArray arrayWithObject:copy];
@@ -379,8 +337,7 @@ static NSXMLElement *RDLRenamedCopy(NSXMLElement *el, NSMutableSet<NSString *> *
   return copy;
 }
 
-// How many members of a 2010 hierarchy own a body row or column: those with no
-// members of their own.
+// Leaves: members with no members of their own.
 static NSUInteger RDLLeafMemberCount(NSXMLElement *parent) {
   NSUInteger count = 0;
   for (NSXMLElement *member in RDLKids(RDLKid(parent, @"TablixMembers"), @"TablixMember")) {
@@ -390,12 +347,7 @@ static NSUInteger RDLLeafMemberCount(NSXMLElement *parent) {
   return count;
 }
 
-// A 2005 matrix with subtotals has fewer body rows and columns than its 2010
-// hierarchies have leaves: every subtotal reused the measure cell. When there
-// is one measure row (or column) to reuse, each leaf gets its own copy of it,
-// which is what the subtotal showed, and the tablix is one 2010 accepts. A
-// matrix with several static rows or columns cannot be matched up this way and
-// is left as it is.
+// 2005 subtotals reused the measure cell; each leaf gets a copy when there is one to copy, else the matrix is left as it is.
 static void RDLGiveEveryLeafItsOwnLine(NSXMLElement *body, NSXMLElement *columnHierarchy,
                                         NSXMLElement *rowHierarchy, NSMutableSet<NSString *> *names) {
   NSXMLElement *columns = RDLKid(body, @"TablixColumns");
@@ -463,8 +415,7 @@ static void RDLUpgradeMatrix(NSXMLElement *matrix) {
     [tablixCorner addChild:cornerRows];
   }
 
-  // Measure before the old elements go: the row-group headers form a column of
-  // their own down the left, and they are part of the matrix's width.
+  // Measured before the old elements go: the row-group headers are part of the width.
   NSString *width = nil, *height = nil;
   if (RDLKid(matrix, @"Width") == nil) {
     CGFloat body_ = [RDLSumExtent(RDLElems(columns), @"Width") doubleValue];
@@ -476,8 +427,7 @@ static void RDLUpgradeMatrix(NSXMLElement *matrix) {
     height = RDLSumExtent(RDLElems(rowsEl), @"Height");
   RDLFillDataSetName(matrix, RDLRootOf(matrix));
 
-  // After measuring: the copies are what 2010 needs to match its leaves, not
-  // rows and columns the 2005 matrix was drawn with.
+  // After measuring: the copies are not part of the 2005 drawn size.
   RDLGiveEveryLeafItsOwnLine(body, colHierarchy, rowHierarchy, names);
 
   for (NSString *gone in @[ @"MatrixColumns", @"MatrixRows", @"ColumnGroupings", @"RowGroupings", @"Corner" ])
@@ -496,11 +446,7 @@ static void RDLUpgradeMatrix(NSXMLElement *matrix) {
 
 #pragma mark - Chart
 
-// 2005 described a chart with the type on the chart, one implicit series, and
-// CategoryGroupings / SeriesGroupings beside it. 2008 moved the type onto the
-// series, gave the groupings a ChartMember shape shared with everything else,
-// and put the axes inside a ChartArea. The pieces all correspond; this is a
-// rearrangement, not a reinterpretation.
+// 2008 moved the chart type onto the series, groupings into ChartMembers and axes into a ChartArea: a rearrangement only.
 
 // <CategoryGrouping><DynamicCategories><Grouping>… -> <ChartMember><Group>…
 static NSXMLElement *RDLChartMemberFrom(NSXMLElement *grouping, NSString *dynamicName) {
@@ -518,9 +464,7 @@ static NSXMLElement *RDLChartMemberFrom(NSXMLElement *grouping, NSString *dynami
 static NSXMLElement *RDLChartHierarchy(NSXMLElement *chart, NSString *hierarchyName,
                                         NSString *groupingsName, NSString *groupingName,
                                         NSString *dynamicName) {
-  // Each grouping is a level of categories or series, the first the outermost,
-  // so each becomes a member inside the one before it. They used to become
-  // siblings, and everything past the first was lost.
+  // Each grouping nests inside the one before it.
   NSXMLElement *members = RDLNew(@"ChartMembers");
   NSXMLElement *innermost = nil;
   for (NSXMLElement *g in RDLKids(RDLKid(chart, groupingsName), groupingName)) {
@@ -559,7 +503,7 @@ static NSXMLElement *RDLChartAxisFrom(NSXMLElement *chart, NSString *outerName) 
   if (caption) {
     NSXMLElement *axisTitle = RDLNew(@"ChartAxisTitle");
     [axisTitle addChild:RDLNewText(@"Caption", RDLTrimmed(caption))];
-    // Center, Near and Far keep their names; so does the Style.
+    // Center, Near and Far keep their names.
     NSXMLElement *titlePosition = RDLKid(title, @"Position");
     if ([RDLTrimmed(titlePosition) length])
       [axisTitle addChild:RDLNewText(@"Position", RDLTrimmed(titlePosition))];
@@ -568,12 +512,10 @@ static NSXMLElement *RDLChartAxisFrom(NSXMLElement *chart, NSString *outerName) 
       [axisTitle addChild:[titleStyle copy]];
     [out addChild:axisTitle];
   }
-  // The axis' own Style: its labels' font and colour, and its numbers' Format.
   NSXMLElement *axisStyle = RDLKid(axis, @"Style");
   if (axisStyle)
     [out addChild:[axisStyle copy]];
-  // 2005 said "show these gridlines"; 2008 says whether they are enabled, and
-  // a 2005 axis that said nothing had none. Their Style draws them.
+  // A 2005 axis that said nothing had no gridlines; 2008 says whether they are enabled.
   NSXMLElement *major = RDLKid(axis, @"MajorGridLines");
   NSXMLElement *show = RDLKid(major, @"ShowGridLines");
   NSXMLElement *grid = RDLNew(@"ChartMajorGridLines");
@@ -584,8 +526,7 @@ static NSXMLElement *RDLChartAxisFrom(NSXMLElement *chart, NSString *outerName) 
   if (majorStyle)
     [grid addChild:[majorStyle copy]];
   [out addChild:grid];
-  // Minor grid lines, spaced by 2005's MinorInterval, which spaces the minor
-  // tick marks too.
+  // 2005's MinorInterval spaces the minor tick marks too.
   NSString *minorInterval = RDLTrimmed(RDLKid(axis, @"MinorInterval"));
   NSXMLElement *minor = RDLKid(axis, @"MinorGridLines");
   if ([[RDLTrimmed(RDLKid(minor, @"ShowGridLines")) lowercaseString] isEqualToString:@"true"]) {
@@ -598,8 +539,7 @@ static NSXMLElement *RDLChartAxisFrom(NSXMLElement *chart, NSString *outerName) 
       [minorGrid addChild:[minorStyle copy]];
     [out addChild:minorGrid];
   }
-  // A 2005 axis has no tick marks unless it says which; from 2008 one that
-  // says nothing has them outside, so the "none" is written out.
+  // A 2005 axis has no tick marks unless it says; 2008's default is outside, so "None" is written out.
   NSString *ticks = RDLTrimmed(RDLKid(axis, @"MajorTickMarks"));
   NSXMLElement *marks = RDLNew(@"ChartMajorTickMarks");
   [marks addChild:[ticks length] ? RDLNewText(@"Type", ticks) : RDLNewText(@"Enabled", @"False")];
@@ -619,8 +559,7 @@ static NSXMLElement *RDLChartAxisFrom(NSXMLElement *chart, NSString *outerName) 
   NSXMLElement *interval = RDLKid(axis, @"MajorInterval");
   if (interval)
     [out addChild:RDLNewText(@"Interval", RDLTrimmed(interval))];
-  // 2005 calls the ends of the scale Min and Max; they used to be looked for
-  // under the 2008 names, which a 2005 axis never has, and lost.
+  // 2005 calls the scale's ends Min and Max.
   NSDictionary<NSString *, NSString *> *renamed =
       @{@"Min" : @"Minimum", @"Max" : @"Maximum", @"Minimum" : @"Minimum", @"Maximum" : @"Maximum", @"Scalar" : @"Scalar"};
   for (NSString *name in @[ @"Min", @"Max", @"Minimum", @"Maximum", @"Scalar" ]) {
@@ -631,13 +570,7 @@ static NSXMLElement *RDLChartAxisFrom(NSXMLElement *chart, NSString *outerName) 
   return out;
 }
 
-// Whether a chart is already in the 2008-and-later shape. The upgrade runs for
-// every document older than 2010, and 2008 is one of those -- but its charts
-// need nothing done to them. Run anyway, the rewrite found no 2005 series
-// (they are one level deeper, under ChartSeriesCollection), detached the real
-// ChartData and installed an empty collection in its place: every 2008 chart
-// drew an empty plot. Shape rather than version, because a file with no
-// namespace at all is upgraded too and can carry either.
+// A 2008 document is upgraded too, and its charts must be left alone; judged by shape, as an unnamespaced file can carry either.
 static BOOL RDLChartIsAlreadyUpgraded(NSXMLElement *chart) {
   return RDLKid(RDLKid(chart, @"ChartData"), @"ChartSeriesCollection") != nil ||
          RDLKid(chart, @"ChartAreas") != nil ||
@@ -647,8 +580,7 @@ static BOOL RDLChartIsAlreadyUpgraded(NSXMLElement *chart) {
 
 static void RDLUpgradeChart(NSXMLElement *chart) {
   if (RDLChartIsAlreadyUpgraded(chart)) {
-    // Still worth naming the dataset: a 2008 chart that omitted DataSetName in
-    // a one-dataset report is as ambiguous as a 2005 one.
+    // A 2008 chart without DataSetName in a one-dataset report is as ambiguous as a 2005 one.
     RDLFillDataSetName(chart, RDLRootOf(chart));
     return;
   }
@@ -662,21 +594,14 @@ static void RDLUpgradeChart(NSXMLElement *chart) {
                                                      @"SeriesGroupings", @"SeriesGrouping",
                                                      @"DynamicSeries");
 
-  // ChartData/ChartSeries/DataPoints/DataPoint/DataValues/DataValue/Value
-  //   -> ChartData/ChartSeriesCollection/ChartSeries/ChartDataPoints/
-  //      ChartDataPoint/ChartDataPointValues/Y
+  // DataPoints/DataPoint/DataValues/DataValue/Value -> ChartSeriesCollection/ChartSeries/ChartDataPoints/ChartDataPoint/ChartDataPointValues/Y
   NSXMLElement *collection = RDLNew(@"ChartSeriesCollection");
   NSInteger index = 0;
   for (NSXMLElement *oldSeries in RDLKids(RDLKid(chart, @"ChartData"), @"ChartSeries")) {
     NSXMLElement *point = [RDLKids(RDLKid(oldSeries, @"DataPoints"), @"DataPoint") firstObject];
     NSXMLElement *dataValues = RDLKid(point, @"DataValues");
     NSXMLElement *outValues = RDLNew(@"ChartDataPointValues");
-    // A 2005 data value may say by its Name which it is. One that does not is
-    // placed by its order: the value, then on a scatter or bubble chart its X,
-    // then a bubble's Size -- the order a bubble chart with a year for X and
-    // a sum for its size writes them in. A stock chart's are its high, low,
-    // open and close, or high, low and close, in the order the chart control
-    // under SSRS takes them; 2005 does not say.
+    // Unnamed values go by order: Y, then X (scatter, bubble), then Size; a stock's are high, low, [open,] close, as SSRS's chart control takes them.
     BOOL xy = [type isEqualToString:@"Scatter"] || [type isEqualToString:@"Bubble"];
     BOOL stock = [type isEqualToString:@"Stock"];
     NSArray<NSString *> *order = stock && [subtype isEqualToString:@"HighLowClose"] ? @[ @"High", @"Low", @"End" ]
@@ -709,8 +634,7 @@ static void RDLUpgradeChart(NSXMLElement *chart) {
     }
     NSXMLElement *outPoint = RDLNew(@"ChartDataPoint");
     [outPoint addChild:outValues];
-    // A 2005 data point is filled by its Style's BackgroundColor, Color being
-    // ignored there; from 2008 its fill is its Color.
+    // A 2005 point is filled by its BackgroundColor, ignoring Color; from 2008 its fill is its Color.
     NSXMLElement *pointStyle = RDLKid(point, @"Style");
     if (pointStyle) {
       NSXMLElement *style = [pointStyle copy];
@@ -720,10 +644,7 @@ static void RDLUpgradeChart(NSXMLElement *chart) {
         [background setName:@"Color"];
       [outPoint addChild:style];
     }
-    // A 2005 data label says what a 2008 one does, its Value being the Label.
-    // It is hidden unless it says Visible, an omitted Boolean being false; it
-    // used to be shown, which put numbers on a chart whose label only set the
-    // Format they would have had.
+    // Hidden unless it says Visible: an omitted Boolean is false.
     NSXMLElement *oldLabel = RDLKid(point, @"DataLabel");
     if (oldLabel != nil) {
       NSXMLElement *label = RDLNew(@"ChartDataLabel");
@@ -744,8 +665,7 @@ static void RDLUpgradeChart(NSXMLElement *chart) {
       }
       [outPoint addChild:label];
     }
-    // A 2005 marker is None unless it names a Type, and is not drawn without a
-    // Size; an empty one used to become Auto, which put markers on every line.
+    // A 2005 marker is None unless it names a Type, and not drawn without a Size.
     NSXMLElement *oldMarker = RDLKid(point, @"Marker");
     if (oldMarker != nil) {
       NSXMLElement *marker = RDLNew(@"ChartMarker");
@@ -766,9 +686,7 @@ static void RDLUpgradeChart(NSXMLElement *chart) {
                                              stringValue:[NSString stringWithFormat:@"Series%ld",
                                                                                     (long)++index]]];
     [outSeries addChild:points];
-    // The type moved from the chart onto each series in 2008, which is what
-    // lets one chart mix bars and a line.
-    // A 2005 stock chart is a 2008 range chart: a stock chart, or a candlestick.
+    // A 2005 stock chart is a 2008 range chart.
     NSString *seriesType = stock ? @"Range" : type;
     NSString *seriesSubtype = !stock                                    ? subtype
                               : [subtype isEqualToString:@"Candlestick"] ? @"Candlestick"
@@ -802,8 +720,7 @@ static void RDLUpgradeChart(NSXMLElement *chart) {
   if (position)
     [legend addChild:RDLNewText(@"Position", RDLTrimmed(position))];
   if (oldLegend != nil) {
-    // 2005's Table is a table fitted to the room, which 2008 calls AutoTable;
-    // Column -- 2005's default, which 2008's is not -- and Row keep their names.
+    // 2005's Table is 2008's AutoTable; Column was 2005's default and is not 2008's.
     NSString *layout = RDLTrimmed(RDLKid(oldLegend, @"Layout"));
     [legend addChild:RDLNewText(@"Layout", [layout isEqualToString:@"Table"] ? @"AutoTable"
                                             : [layout length]                 ? layout
@@ -845,7 +762,6 @@ static void RDLUpgradeChart(NSXMLElement *chart) {
 
 #pragma mark - Renamed elements
 
-// Elements that only changed spelling between the schemas.
 static void RDLUpgradeSpellings(NSXMLElement *el) {
   NSString *name = RDLLN(el);
   if ([name isEqualToString:@"NoRows"]) {
@@ -861,7 +777,6 @@ static void RDLUpgradeSpellings(NSXMLElement *el) {
       return;
     NSString *want = atStart ? @"Start" : @"End";
     if (existing != nil) {
-      // Both ends set: the two booleans collapse into StartAndEnd.
       NSXMLElement *loc = RDLKid(existing, @"BreakLocation");
       if (loc && ![[RDLTrimmed(loc) lowercaseString] isEqualToString:[want lowercaseString]])
         [loc setStringValue:@"StartAndEnd"];
@@ -875,9 +790,7 @@ static void RDLUpgradeSpellings(NSXMLElement *el) {
 
 #pragma mark - Page setup
 
-// Through 2005 the page description sat directly on <Report>; 2008 gathered it
-// under a <Page> element. Without this every upgraded report lays out onto a
-// zero-sized page, which is a blank file rather than an error.
+// Without this every upgraded report lays out onto a zero-sized page.
 static void RDLUpgradePage(NSXMLElement *root) {
   NSArray *moves = @[
     @"PageWidth", @"PageHeight", @"TopMargin", @"BottomMargin", @"LeftMargin", @"RightMargin",
@@ -901,9 +814,7 @@ static void RDLUpgradePage(NSXMLElement *root) {
     [page addChild:RDLTake(e)];
 }
 
-// 2005 allowed <Action> directly on an item; 2008 wraps it in
-// <ActionInfo><Actions>. Left alone, a 2005 hyperlink is simply not there:
-// the parser looks under ActionInfo and finds nothing.
+// 2005 allowed <Action> directly on an item; 2008 wraps it in <ActionInfo><Actions>.
 static void RDLUpgradeAction(NSXMLElement *el) {
   if ([RDLLN(el) isEqualToString:@"Actions"])
     return;  // an Action here is already where it belongs
@@ -919,14 +830,7 @@ static void RDLUpgradeAction(NSXMLElement *el) {
 
 #pragma mark - List
 
-// A List is a Tablix with one column and one details row, whose single cell
-// holds a Rectangle with the list's contents -- which is exactly what SSRS
-// makes of one, and what the reader used to build by hand from a List element.
-// Doing it here instead keeps the reader on one grammar.
-//
-// Its <Sorting> is its own, beside the grouping rather than inside it, which
-// is why the group upgrade never saw it and a sorted 2005 list arrived
-// unsorted.
+// A List is a one-column Tablix with a Rectangle in its single cell, as SSRS makes it; its <Sorting> sits beside the grouping.
 static void RDLUpgradeList(NSXMLElement *list) {
   NSString *name = [[list attributeForName:@"Name"] stringValue] ?: @"List";
   NSString *width = RDLTrimmed(RDLKid(list, @"Width"));
@@ -949,8 +853,7 @@ static void RDLUpgradeList(NSXMLElement *list) {
   NSXMLElement *cells = RDLNew(@"TablixCells");
   [cells addChild:cell];
   NSXMLElement *row = RDLNew(@"TablixRow");
-  // A row of nothing is a list that renders nothing, so an unstated height
-  // falls back to one line rather than to zero.
+  // An unstated height falls back to one line rather than to zero.
   [row addChild:RDLNewText(@"Height", [height length] ? height : @"0.28in")];
   [row addChild:cells];
   NSXMLElement *rows = RDLNew(@"TablixRows");
@@ -965,8 +868,7 @@ static void RDLUpgradeList(NSXMLElement *list) {
   [body addChild:columns];
   [body addChild:rows];
 
-  // The list's own Grouping is the details group: one instance of the
-  // rectangle per group, or per row when it groups by nothing.
+  // One rectangle per group, or per row when it groups by nothing.
   NSXMLElement *grouping = RDLKid(list, @"Grouping");
   NSXMLElement *group = RDLNew(@"Group");
   NSString *groupName = [[grouping attributeForName:@"Name"] stringValue];
@@ -1001,9 +903,7 @@ static void RDLUpgradeList(NSXMLElement *list) {
   [list setName:@"Tablix"];
 }
 
-// Every List in the document, whatever version the file claims to be: List is
-// a 2005 element, and a file that carries one is a 2005-shaped file however it
-// is labelled.
+// A file with a List is 2005-shaped whatever it claims.
 static void RDLUpgradeLists(NSXMLElement *el) {
   for (NSXMLElement *child in RDLElems(el))
     RDLUpgradeLists(child);
@@ -1013,10 +913,7 @@ static void RDLUpgradeLists(NSXMLElement *el) {
 
 #pragma mark - Style values
 
-// The 2005 WritingMode values -- lr-tb, tb-rl and rl-tb -- where 2008 and later
-// say Horizontal and Vertical, and say right-to-left with Direction. None of
-// the old values is valid in a later schema, so finding one is what says a file
-// is in the old shape, whatever it declares; this runs for every document.
+// None of lr-tb, tb-rl, rl-tb is valid later, so these run for every document whatever it declares.
 static void RDLUpgradeStyleValues(NSXMLElement *el) {
   if ([RDLLN(el) isEqualToString:@"Style"]) {
     NSXMLElement *mode = RDLKid(el, @"WritingMode");
@@ -1038,8 +935,7 @@ static void RDLUpgradeStyleValues(NSXMLElement *el) {
 #pragma mark - The walk
 
 static void RDLUpgradeElement(NSXMLElement *el) {
-  // Depth first: an inner Table inside a Rectangle is converted before the
-  // outer one moves it, and a converted subtree is never revisited.
+  // Depth first: inner tables are converted before the outer one moves them.
   for (NSXMLElement *child in RDLElems(el))
     RDLUpgradeElement(child);
 
@@ -1062,8 +958,7 @@ void RDLMigrate2005To2008(NSXMLElement *root) {
   RDLUpgradeLists(root);
   RDLUpgradePage(root);
   RDLUpgradeStyleValues(root);
-  // 2005 put the report's name in an attribute on <Report>. Later schemas have
-  // no such attribute, so it goes where the writer puts it.
+  // 2005 put the report's name in an attribute on <Report>; later schemas have none.
   NSString *name = [[root attributeForName:@"Name"] stringValue];
   if ([name length] && RDLKid(root, @"ReportName") == nil)
     [root insertChild:RDLNewText(@"ReportName", name) atIndex:0];

@@ -21,11 +21,9 @@
   RDLOwnWindow(ed.window);
   if ([title length])
     [ed.window setTitle:title];
-  // Code is read in columns, so it is written in them.
   NSFont *font = [NSFont userFixedPitchFontOfSize:12] ?: [NSFont systemFontOfSize:12];
   [ed.codeText setFont:font];
-  // Straight quotes and dashes, which is what the language reads. Not every
-  // platform substitutes them, or has the switches.
+  // Straight quotes and dashes, which the language reads; not every platform has the switches.
   if ([ed.codeText respondsToSelector:@selector(setAutomaticQuoteSubstitutionEnabled:)])
     [ed.codeText setAutomaticQuoteSubstitutionEnabled:NO];
   if ([ed.codeText respondsToSelector:@selector(setAutomaticDashSubstitutionEnabled:)])
@@ -63,7 +61,7 @@
   return [_problemsLabel stringValue];
 }
 
-// Read by a report of its own, so what is said is what the report will say.
+// Checked by a report of its own, so the messages match a real render.
 - (void)check {
   RDLReport *scratch = [RDLReport emptyReportNamed:@"Code"];
   scratch.code = [self code];

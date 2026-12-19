@@ -15,19 +15,7 @@
 
 #pragma mark - The type language
 
-// A small type language, rather than a flat enum plus two lookup tables.
-//
-// RDL needs composites: a dataset row is a *record* (field name -> type), a
-// dataset is a *table* of those, and a function has a *type* of its own. Once
-// functions have types, arity and result type stop being two separate
-// dictionaries that can disagree, and the aggregate rule -- "takes a value
-// and optionally the name of a scope" -- is written once in the signature
-// instead of in two places.
-//
-// Unknown is the top type and never provokes a complaint. RDL is dynamically
-// typed underneath: a field with no declared TypeName, a parameter's value
-// arriving as text, and `+` meaning either addition or concatenation all mean
-// the checker has to stay quiet unless it is sure.
+// Unknown is the top type and never provokes a complaint: RDL is dynamically typed underneath, so the checker stays quiet unless sure.
 typedef NS_ENUM(NSInteger, RDLTypeTag) {
   RDLTagUnknown = 0,
   RDLTagNumber,
@@ -42,12 +30,9 @@ typedef NS_ENUM(NSInteger, RDLTypeTag) {
 
 @interface RDLType : NSObject
 @property (nonatomic, assign) RDLTypeTag tag;
-// Record: field name (lowercased) -> RDLType.
+// Keys lower-cased.
 @property (nonatomic, strong) NSDictionary<NSString *, RDLType *> *fields;
-// Table: the record each row has.
 @property (nonatomic, strong) RDLType *element;
-// Function: what it takes, what it gives back, how few arguments will do, and
-// whether it will take any number more.
 @property (nonatomic, strong) NSArray<RDLType *> *params;
 @property (nonatomic, strong) RDLType *result;
 @property (nonatomic, assign) NSInteger minimum;
@@ -87,8 +72,7 @@ static RDLType *RDLTableType(RDLType *element) {
   return t;
 }
 
-// A function type: `params` positionally, the first `minimum` of them
-// required. `variadic` means the last parameter type repeats.
+// The first `minimum` params are required; `variadic` means the last one repeats.
 static RDLType *RDLFunctionType(NSArray<RDLType *> *params, NSInteger minimum, BOOL variadic,
                                   RDLType *result) {
   RDLType *t = RDLSimple(RDLTagFunction);
@@ -122,8 +106,7 @@ static NSString *RDLTypeDescription(RDLType *t) {
   }
 }
 
-// Can a value of `given` be used where `wanted` is expected? Unknown goes
-// either way, and a number stands in for a boolean as VB allows.
+// Unknown goes either way, and a number stands in for a boolean as VB allows.
 static BOOL RDLTypeAccepts(RDLType *wanted, RDLType *given) {
   if (wanted == nil || given == nil)
     return YES;
@@ -135,11 +118,9 @@ static BOOL RDLTypeAccepts(RDLType *wanted, RDLType *given) {
     return YES;
   if (wanted.tag == RDLTagNumber && given.tag == RDLTagBoolean)
     return YES;
-  // Anything can be made into text, and RDL does so freely.
   if (wanted.tag == RDLTagString)
     return YES;
-  // A single value stands in for a set of one, which is how Union and Join
-  // are used in practice.
+  // A single value stands in for a set of one, as Union and Join are used in practice.
   if (wanted.tag == RDLTagSet && given.tag != RDLTagTable && given.tag != RDLTagFunction)
     return YES;
   return NO;
@@ -165,7 +146,6 @@ static RDLType *RDLTypeOfFieldDeclaration(RDLFieldDataType t) {
   }
 }
 
-// The record a dataset's rows have, built from what the report declared.
 static RDLType *RDLRecordOfDataSet(RDLDataSet *ds) {
   NSMutableDictionary *fields = [NSMutableDictionary dictionary];
   for (id f in ds.fields) {
@@ -174,7 +154,6 @@ static RDLType *RDLRecordOfDataSet(RDLDataSet *ds) {
       if ([fld.name length])
         fields[[fld.name lowercaseString]] = RDLTypeOfFieldDeclaration(fld.dataType);
     } else if ([f isKindOfClass:[NSString class]] && [(NSString *)f length]) {
-      // A bare name: it exists, and nothing is known about what it holds.
       fields[[(NSString *)f lowercaseString]] = RDLUnknownType();
     }
   }
@@ -183,9 +162,7 @@ static RDLType *RDLRecordOfDataSet(RDLDataSet *ds) {
 
 #pragma mark - What the functions are
 
-// One table, keyed by lowercased name. `scopeName` marks the aggregates,
-// whose optional trailing argument names the dataset or group to summarise --
-// which is also what makes them legal outside a data region.
+// Keyed by lower-cased name. `scopeName` marks aggregates, whose optional trailing scope argument also makes them legal outside a data region.
 @interface RDLFunctionEntry : NSObject
 @property (nonatomic, strong) RDLType *type;
 @property (nonatomic, assign) BOOL aggregate;
@@ -207,8 +184,6 @@ static NSDictionary<NSString *, RDLFunctionEntry *> *RDLFunctions(void) {
   dispatch_once(&once, ^{
     RDLType *N = RDLNumberType(), *S = RDLStringType(), *B = RDLBooleanType();
     RDLType *D = RDLDateType(), *A = RDLUnknownType();
-    // An aggregate takes the thing to summarise, then optionally the scope
-    // name and a recursive flag. Written once, here.
     NSArray *aggParams = @[ A, S, A ];
     NSMutableDictionary *t = [NSMutableDictionary dictionary];
     void (^put)(NSString *, RDLFunctionEntry *) = ^(NSString *name, RDLFunctionEntry *e) {
@@ -233,13 +208,11 @@ static NSDictionary<NSString *, RDLFunctionEntry *> *RDLFunctions(void) {
     RDLType *SET = RDLSetType(A);
     put(@"lookupset", RDLFn(@[ A, A, A, S ], 4, NO, SET, NO));
     put(@"multilookup", RDLFn(@[ A, A, A, S ], 4, NO, SET, NO));
-    // Union takes sets and gives one back; two or more of them.
     put(@"union", RDLFn(@[ SET ], 2, YES, SET, NO));
 
     for (NSString *name in @[ @"isnothing", @"isdate", @"isnumeric", @"isarray", @"iserror", @"isdbnull" ])
       put(name, RDLFn(@[ A ], 1, NO, B, NO));
 
-    // Conversions.
     put(@"cstr", RDLFn(@[ A ], 1, NO, S, NO));
     put(@"str", RDLFn(@[ A ], 1, NO, S, NO));
     for (NSString *name in @[ @"cbyte", @"csbyte", @"cshort", @"cushort", @"cint", @"cuint", @"clng", @"culng",
@@ -250,7 +223,6 @@ static NSDictionary<NSString *, RDLFunctionEntry *> *RDLFunctions(void) {
     put(@"cchar", RDLFn(@[ A ], 1, NO, S, NO));
     put(@"ctype", RDLFn(@[ A, A ], 2, NO, A, NO));
 
-    // Text.
     put(@"len", RDLFn(@[ S ], 1, NO, N, NO));
     put(@"left", RDLFn(@[ S, N ], 2, NO, S, NO));
     put(@"right", RDLFn(@[ S, N ], 2, NO, S, NO));
@@ -259,7 +231,7 @@ static NSDictionary<NSString *, RDLFunctionEntry *> *RDLFunctions(void) {
       put(name, RDLFn(@[ S ], 1, NO, S, NO));
     // The start, a count, and a CompareMethod.
     put(@"replace", RDLFn(@[ S, S, S, N, N, N ], 3, NO, S, NO));
-    // InStr's start comes first when it is given, so any of the first three may be it.
+    // InStr's start comes first when given, so any of the first three may be it.
     put(@"instr", RDLFn(@[ A, A, A, N ], 2, NO, N, NO));
     put(@"instrrev", RDLFn(@[ S, S, N, N ], 2, NO, N, NO));
     put(@"split", RDLFn(@[ S, S ], 1, NO, A, NO));
@@ -289,7 +261,6 @@ static NSDictionary<NSString *, RDLFunctionEntry *> *RDLFunctions(void) {
       put(name, RDLFn(@[ A, N, A, A, A ], 1, NO, S, NO));
     put(@"formatdatetime", RDLFn(@[ A, N ], 1, NO, S, NO));
 
-    // Arithmetic.
     for (NSString *name in @[ @"abs", @"sign", @"int", @"fix", @"ceiling", @"floor", @"sqrt",
                               @"exp", @"sin", @"cos", @"tan", @"atan", @"log10" ])
       put(name, RDLFn(@[ N ], 1, NO, N, NO));
@@ -299,7 +270,6 @@ static NSDictionary<NSString *, RDLFunctionEntry *> *RDLFunctions(void) {
     put(@"pow", RDLFn(@[ N, N ], 2, NO, N, NO));
     put(@"rgb", RDLFn(@[ N, N, N ], 3, NO, S, NO));
 
-    // Dates.
     put(@"now", RDLFn(@[], 0, NO, D, NO));
     put(@"today", RDLFn(@[], 0, NO, D, NO));
     for (NSString *name in @[ @"year", @"month", @"day", @"hour", @"minute", @"second" ])
@@ -315,10 +285,8 @@ static NSDictionary<NSString *, RDLFunctionEntry *> *RDLFunctions(void) {
     put(@"timeserial", RDLFn(@[ N, N, N ], 3, NO, D, NO));
     put(@"datevalue", RDLFn(@[ A ], 1, NO, D, NO));
 
-    // Row position within a scope.
     put(@"rownumber", RDLFn(@[ S ], 0, NO, N, YES));
-    // Where in the scope chain we are. Neither needs a data region: asking
-    // whether you are inside a scope is meaningful anywhere.
+    // Neither needs a data region: asking whether you are inside a scope is meaningful anywhere.
     put(@"inscope", RDLFn(@[ S ], 1, NO, B, NO));
     put(@"level", RDLFn(@[ S ], 0, NO, N, NO));
     table = t;
@@ -326,8 +294,7 @@ static NSDictionary<NSString *, RDLFunctionEntry *> *RDLFunctions(void) {
   return table;
 }
 
-// The shared .NET and Visual Basic runtime members SSRS offers every
-// expression, by their dotted name without the namespace, and what they take.
+// By dotted name without the namespace.
 static NSDictionary<NSString *, RDLFunctionEntry *> *RDLStaticMembers(void) {
   static NSDictionary *table = nil;
   static dispatch_once_t once;
@@ -389,7 +356,6 @@ static NSDictionary<NSString *, RDLFunctionEntry *> *RDLStaticMembers(void) {
   return table;
 }
 
-// The members .NET gives a value, which an expression may read from one.
 static NSSet<NSString *> *RDLValueMembers(void) {
   static NSSet *set = nil;
   static dispatch_once_t once;
@@ -405,14 +371,11 @@ static NSSet<NSString *> *RDLValueMembers(void) {
   return set;
 }
 
-// MS-RDL functions this kit still cannot execute, and why they are not simply
-// missing from the table above: calling one is not a typo.
+// Listed so calling one reads as a limitation rather than a typo; currently empty.
 static NSSet *RDLUnimplementedFunctions(void) {
   static NSSet *set = nil;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    // Nothing at present. The list stays because an RDL function this kit
-    // cannot execute should read as a limitation rather than as a typo.
     set = [NSSet set];
   });
   return set;
@@ -432,23 +395,17 @@ static NSSet *RDLKnownGlobals(void) {
 
 #pragma mark - Checking one expression
 
-// What is in scope where an expression sits. `table` is the dataset's rows;
-// nil means there is no set of rows here, which is what makes Fields! and the
-// aggregates unavailable in a page header.
+// `table` nil means no rows here, so Fields! and aggregates are unavailable (a page header).
 @interface RDLScope : NSObject
 @property (nonatomic, strong) RDLReport *report;
 @property (nonatomic, strong) RDLDataSet *dataSet;
 @property (nonatomic, strong) RDLType *table; // table of the row record
 @property (nonatomic, copy) NSString *path;
-// The body, rather than a page header or footer. RDL lets an expression in the
-// body read the report's dataset when there is only one of them; a page header
-// or footer may not read dataset fields at all, whatever the count.
+// RDL lets the body read the only dataset by default; a page header or footer may not read fields at all.
 @property (nonatomic, assign) BOOL insideBody;
-// The parameters an expression may read, by lower-cased name; nil for all. A
-// parameter's default and valid values are worked out in the order the
-// parameters are declared, so they see only those before it.
+// Lower-cased; nil for all. Defaults and valid values see only parameters declared before.
 @property (nonatomic, copy) NSSet<NSString *> *parametersDeclaredBefore;
-// The innermost report item being checked, by name; nil outside one.
+// nil outside one.
 @property (nonatomic, copy) NSString *itemName;
 @end
 @implementation RDLScope
@@ -459,8 +416,7 @@ static NSSet *RDLKnownGlobals(void) {
 
 @interface RDLCheckRun : NSObject
 @property (nonatomic, strong) NSMutableArray<RDLDiagnostic *> *out;
-// The report's localized text, when the caller has it: what a lookup of the
-// Strings dataset by a literal key is checked against.
+// What a lookup of the Strings dataset by a literal key is checked against.
 @property (nonatomic, strong) RDLStringTable *stringTable;
 @end
 @implementation RDLCheckRun
@@ -478,8 +434,6 @@ static void RDLReportDiagnostic(RDLCheckRun *run, RDLDiagnosticSeverity sev, NSS
   [run.out addObject:d];
 }
 
-// One dataset seen as a scope, which is what an aggregate summarises and what
-// Fields! reads from.
 static RDLScope *RDLScopeOfDataSet(RDLDataSet *dataSet, RDLScope *outer) {
   RDLScope *s = [[RDLScope alloc] init];
   s.report = outer.report;
@@ -491,10 +445,7 @@ static RDLScope *RDLScopeOfDataSet(RDLDataSet *dataSet, RDLScope *outer) {
   return s;
 }
 
-// The default scope RDL gives an expression that names none: the report's only
-// dataset, and only in the body. A page header or footer is rendered per page
-// rather than per row, so a field there has nothing to read whatever the
-// report holds -- which is why this asks where it is as well as how many.
+// The report's only dataset, and only in the body: headers and footers render per page, not per row.
 static RDLDataSet *RDLDefaultDataSet(RDLScope *scope) {
   if (!scope.insideBody || [scope.report.dataSets count] != 1)
     return nil;
@@ -529,8 +480,7 @@ static RDLType *RDLCheckOp(RDLExprNode *node, RDLScope *scope, NSString *source,
   case RDLExprOperatorGreater:
   case RDLExprOperatorLessOrEqual:
   case RDLExprOperatorGreaterOrEqual:
-    // Comparing text with a number is nearly always a mistake, and RDL will
-    // not do what the author expects with it.
+    // Comparing text with a number is nearly always a mistake.
     if (a.tag != RDLTagUnknown && b.tag != RDLTagUnknown && a.tag != b.tag &&
         !RDLTypeAccepts(a, b) && !RDLTypeAccepts(b, a))
       RDLReportDiagnostic(run, RDLDiagnosticSeverityWarning, @"type", scope, source,
@@ -541,8 +491,7 @@ static RDLType *RDLCheckOp(RDLExprNode *node, RDLScope *scope, NSString *source,
     return RDLBooleanType();
   case RDLExprOperatorIs:
   case RDLExprOperatorIsNot:
-    // Is compares references, and VB will not compile it on a value that is not
-    // one: a number, a Boolean or a date written as a literal.
+    // VB will not compile Is on a value that is not a reference: a literal number, Boolean or date.
     for (NSUInteger i = 0; i < [node.args count] && i < [types count]; i++)
       if (node.args[i].kind == RDLExprNodeKindLiteral &&
           (types[i].tag == RDLTagNumber || types[i].tag == RDLTagBoolean || types[i].tag == RDLTagDate))
@@ -551,8 +500,7 @@ static RDLType *RDLCheckOp(RDLExprNode *node, RDLScope *scope, NSString *source,
                                               RDLTypeDescription(types[i])]);
     return RDLBooleanType();
   case RDLExprOperatorAdd:
-    // "+" is addition or concatenation depending on its operands, so there is
-    // nothing here to complain about.
+    // "+" is addition or concatenation depending on its operands.
     return (a.tag == RDLTagString || b.tag == RDLTagString) ? RDLStringType()
                                                               : RDLNumberType();
   case RDLExprOperatorSubtract:
@@ -577,14 +525,11 @@ static RDLType *RDLCheckOp(RDLExprNode *node, RDLScope *scope, NSString *source,
   return RDLUnknownType();
 }
 
-// A call, checked against the function's type: how many arguments, of what,
-// and what comes back.
 static RDLType *RDLCheckCall(RDLExprNode *node, RDLScope *scope, NSString *source,
                                RDLCheckRun *run) {
   NSString *fn = [(node.name ?: @"") lowercaseString];
   RDLFunctionEntry *entry = RDLFunctions()[fn];
-  // Math's and Financial's members, which SSRS makes available by their names
-  // alone; Max and Min are the aggregates, found above.
+  // Math's and Financial's members by name alone, as SSRS allows; Max and Min are the aggregates.
   if (entry == nil)
     entry = RDLStaticMembers()[[@"math." stringByAppendingString:fn]]
                 ?: RDLStaticMembers()[[@"financial." stringByAppendingString:fn]];
@@ -615,12 +560,9 @@ static RDLType *RDLCheckCall(RDLExprNode *node, RDLScope *scope, NSString *sourc
                                           (long)given]);
   }
 
-  // An aggregate may name the scope it summarises -- Sum(x, "Sales") -- and
-  // that is legal wherever it appears, including a page header. Resolve it and
-  // use it for the arguments, or a perfectly good expression reads as an error.
+  // A named scope (Sum(x, "Sales")) is legal anywhere, including a page header.
   RDLScope *inner = scope;
-  // Any argument that names a dataset is the scope, however many there are:
-  // CountRows("Jobs") is the whole call, and RowNumber("Group") likewise.
+  // Any argument naming a dataset is the scope: CountRows("Jobs"), RowNumber("Group").
   if (entry.aggregate && given >= 1) {
     for (RDLExprNode *arg in node.args) {
       if (arg.kind != RDLExprNodeKindLiteral || ![arg.value isKindOfClass:[NSString class]])
@@ -632,10 +574,7 @@ static RDLType *RDLCheckCall(RDLExprNode *node, RDLScope *scope, NSString *sourc
       break;
     }
   }
-  // A report with one dataset needs no scope named: that dataset is the scope,
-  // which is what RDL means by the default and what every report with a total
-  // in its body relies on. With two datasets there is nothing to default to,
-  // and the aggregate has to say which -- that is the error worth reporting.
+  // With one dataset that is the default scope; with two the aggregate must name one, which is the error worth reporting.
   RDLDataSet *fallback = RDLDefaultDataSet(scope);
   if (entry.aggregate && inner.table == nil && fallback != nil)
     inner = RDLScopeOfDataSet(fallback, scope);
@@ -644,10 +583,7 @@ static RDLType *RDLCheckCall(RDLExprNode *node, RDLScope *scope, NSString *sourc
                [NSString stringWithFormat:@"%@ summarises rows, but no dataset is in scope here",
                                           node.name]);
 
-  // Lookup(source, destination, result, "DataSet") reads its third expression
-  // in the dataset it looks into, not in the one the report is standing in --
-  // that is the whole point of a lookup, and checking it here means a correct
-  // one is not reported as a field the current dataset does not have.
+  // Lookup's result expression reads the dataset it looks into, not the current one.
   RDLScope *lookupScope = nil;
   NSString *called = [node.name lowercaseString];
   if (([called isEqualToString:@"lookup"] || [called isEqualToString:@"lookupset"] ||
@@ -658,8 +594,7 @@ static RDLType *RDLCheckCall(RDLExprNode *node, RDLScope *scope, NSString *sourc
       RDLDataSet *into = [scope.report dataSetNamed:target.value];
       if (into != nil)
         lookupScope = RDLScopeOfDataSet(into, scope);
-      // A key of the report's text that the text does not have: every reader
-      // whose language falls back to the development language sees nothing.
+      // A missing key shows nothing to every reader falling back to the development language.
       RDLExprNode *key = node.args[0];
       if (run.stringTable != nil && [called isEqualToString:@"lookup"] &&
           [target.value caseInsensitiveCompare:RDLStringTableDataSetName] == NSOrderedSame &&
@@ -671,8 +606,7 @@ static RDLType *RDLCheckCall(RDLExprNode *node, RDLScope *scope, NSString *sourc
     }
   }
 
-  // Each argument against the parameter it fills. The last parameter repeats
-  // for a variadic function.
+  // The last parameter repeats for a variadic function.
   for (NSInteger i = 0; i < given; i++) {
     RDLScope *argScope = (lookupScope != nil && i == 2) ? lookupScope : inner;
     RDLType *actual = RDLCheckNode(node.args[(NSUInteger)i], argScope, source, run);
@@ -713,9 +647,7 @@ static RDLType *RDLCheckNode(RDLExprNode *node, RDLScope *scope, NSString *sourc
 
   case RDLExprNodeKindField: {
     RDLType *record = [scope record];
-    // The same default an aggregate gets: with one dataset in the report,
-    // Fields! reads from it wherever it is written -- a total in the body of a
-    // single-dataset report is ordinary RDL, not a mistake.
+    // As for aggregates, Fields! in a single-dataset report reads that dataset anywhere.
     RDLDataSet *only = record == nil ? RDLDefaultDataSet(scope) : nil;
     if (only != nil) {
       scope = RDLScopeOfDataSet(only, scope);
@@ -805,8 +737,6 @@ static RDLType *RDLCheckNode(RDLExprNode *node, RDLScope *scope, NSString *sourc
     for (NSString *space in @[ @"system.", @"microsoft.visualbasic." ])
       if ([dotted hasPrefix:space])
         dotted = [dotted substringFromIndex:space.length];
-    // Code.Fn(...): one of the report's own functions, given as many arguments
-    // as it takes.
     if ([dotted hasPrefix:@"code."]) {
       NSString *function = [node.name substringFromIndex:[node.name length] - ([dotted length] - [@"code." length])];
       NSUInteger least = 0, most = 0;
@@ -824,8 +754,7 @@ static RDLType *RDLCheckNode(RDLExprNode *node, RDLScope *scope, NSString *sourc
                                                        (unsigned long)given]);
       return RDLUnknownType();
     }
-    // Fields.Name.Value and the like: a collection written with a dot, which is
-    // not RDL -- say how RDL writes it rather than calling it an assembly.
+    // Fields.Name.Value is not RDL; say how RDL writes it rather than calling it an assembly.
     NSArray<NSString *> *parts = [node.name componentsSeparatedByString:@"."];
     if ([@[ @"fields", @"parameters", @"globals", @"user", @"reportitems", @"variables" ]
             containsObject:[parts[0] lowercaseString]]) {
@@ -857,7 +786,6 @@ static RDLType *RDLCheckNode(RDLExprNode *node, RDLScope *scope, NSString *sourc
       RDLReportDiagnostic(run, RDLDiagnosticSeverityError, @"unknown-member", scope, source,
                           [NSString stringWithFormat:@"no member named '%@'", node.name]);
     else
-      // Instance.Method(...) from a custom assembly, which this kit cannot load.
       RDLReportDiagnostic(run, RDLDiagnosticSeverityWarning, @"unimplemented", scope, source,
                           [NSString stringWithFormat:@"%@ is in an assembly this kit cannot run", node.name]);
     return RDLUnknownType();
@@ -872,28 +800,20 @@ static RDLType *RDLCheckNode(RDLExprNode *node, RDLScope *scope, NSString *sourc
     return RDLUnknownType();
 
   case RDLExprNodeKindVariable:
-    // A variable's type is whatever its own expression yields.
     return RDLUnknownType();
 
   case RDLExprNodeKindReportItem:
-    // Another textbox's value: its type is whatever that textbox yields, which
-    // is not known until the layout has placed it.
+    // Not known until the layout has placed it.
     return RDLUnknownType();
 
   case RDLExprNodeKindIdentifier:
-    // The evaluator resolves a few (True, False, Nothing) and treats the rest
-    // as text.
+    // The evaluator resolves a few (True, False, Nothing) and treats the rest as text.
     return RDLUnknownType();
   }
   return RDLUnknownType();
 }
 
-// Why an expression ends early, when the reason is one worth naming: in
-// Visual Basic a single quote begins a comment, so `=Globals!PageNumber + ' of
-// ' + Globals!TotalPages` -- which other reporting tools accept as text --
-// stops at the first quote and everything after it is a comment. That is what
-// SSRS does with it too, and it is not what the author meant, so the checker
-// says which quote did it rather than only that something is missing.
+// In VB a single quote begins a comment, so `=Globals!PageNumber + ' of ' + ...` stops at the first quote, in SSRS too; name that quote.
 static BOOL RDLEndsInAComment(NSString *source) {
   for (RDLExprToken *token in [RDLExpr tokensForSource:source])
     if (token.kind == RDLExprTokenKindTrivia && [token.text rangeOfString:@"'"].location != NSNotFound)
@@ -911,9 +831,7 @@ static void RDLCheckValue(RDLValue *value, RDLScope *scope, RDLCheckRun *run) {
     return;
   }
   if (![expr parsedCompletely]) {
-    // Whatever is wrong, the tree is not the whole expression, so checking it
-    // further would complain about the wrong things -- an IIf that looks as
-    // though it were given one argument, say.
+    // The tree is not the whole expression, so checking further would complain about the wrong things.
     RDLReportDiagnostic(run, RDLDiagnosticSeverityError, @"syntax", scope, [expr source],
                expr.completeness != RDLExprCompletenessMissing
                    ? @"this expression is only partly understood; the rest is ignored"
@@ -926,7 +844,6 @@ static void RDLCheckValue(RDLValue *value, RDLScope *scope, RDLCheckRun *run) {
   RDLCheckNode(expr.root, scope, [expr source], run);
 }
 
-// A plain string property that RDL allows to be an expression.
 static void RDLCheckSource(NSString *source, RDLScope *scope, RDLCheckRun *run) {
   RDLCheckValue([RDLValue valueWithSource:source], scope, run);
 }
@@ -947,10 +864,7 @@ static RDLScope *RDLSubScope(RDLScope *outer, NSString *step, RDLDataSet *ds) {
 
 static void RDLCheckItem(RDLItem *item, RDLScope *outer, RDLCheckRun *run);
 
-// What a QueryParameter's value may not read, because the query runs before
-// there is any of it: a field, a report item, a variable, an aggregate,
-// RunningValue, RowNumber or Previous (MS-RDL's rsFieldInQueryParameterExpression
-// and its kin). How the first one found is written, or nil.
+// The query runs before any of these exist (MS-RDL's rsFieldInQueryParameterExpression and kin). Returns how the first is written, or nil.
 static NSString *RDLForbiddenInQueryParameter(RDLExprNode *node) {
   if (node == nil)
     return nil;
@@ -978,10 +892,7 @@ static BOOL RDLValueIsNothingLiteral(RDLValue *value) {
   return root.kind == RDLExprNodeKindLiteral && root.value == [NSNull null];
 }
 
-// A parameter's own settings, as MS-RDL requires them: a DataSetReference names
-// a dataset and fields it has (rsInvalidDataSetReferenceField), a value written
-// in it is not one the parameter refuses (rsParameterValueNullOrBlank), and a
-// parameter nobody is asked for has a value to have.
+// As MS-RDL requires: rsInvalidDataSetReferenceField, rsParameterValueNullOrBlank, and a value for a parameter nobody is prompted for.
 static void RDLCheckParameterDefinition(RDLParameter *p, RDLReport *report, RDLScope *scope, RDLCheckRun *run) {
   NSString *name = p.name ?: @"?";
   for (RDLDataSetReference *ref in @[ p.defaultValuesReference ?: (id)[NSNull null], p.validValuesReference ?: (id)[NSNull null] ]) {
@@ -1004,8 +915,7 @@ static void RDLCheckParameterDefinition(RDLParameter *p, RDLReport *report, RDLS
         RDLReportDiagnostic(run, RDLDiagnosticSeverityError, @"unknown-field", scope, nil,
                    [NSString stringWithFormat:@"dataset '%@' has no field '%@'", ds.name ?: @"?", field]);
   }
-  // AllowBlank is for String parameters only; for another type "" is not a
-  // blank but not a value at all.
+  // AllowBlank is for String parameters only; for another type "" is not a value at all.
   BOOL text = p.dataType == RDLParameterDataTypeString || p.dataType == RDLParameterDataTypeUnspecified;
   NSArray<RDLValue *> *defaults = p.defaultValues;
   for (RDLValue *v in [defaults arrayByAddingObjectsFromArray:p.validValues]) {
@@ -1029,11 +939,7 @@ static void RDLCheckParameterDefinition(RDLParameter *p, RDLReport *report, RDLS
                [NSString stringWithFormat:@"'%@' is not asked for and has no default, so it can have no value", name]);
 }
 
-// Language, wherever it is written. A code is checked against the cultures
-// this machine knows, because "en-UK" and "de_DE " format as if they were
-// English and say nothing about it -- the report just quietly comes out wrong.
-// An expression is checked as an expression instead; what it yields is only
-// known when the report runs.
+// Checked against known cultures: "en-UK" silently formats as English. Expressions are only known at run time.
 static void RDLCheckLanguage(RDLValue *language, RDLScope *scope, RDLCheckRun *run) {
   if (language == nil)
     return;
@@ -1098,7 +1004,6 @@ static void RDLCheckTablixMembers(NSArray<RDLTablixMember *> *members, RDLScope 
   }
 }
 
-// A chart hierarchy's members, and the members nested inside them.
 static void RDLCheckChartMembers(NSArray<RDLChartMember *> *members, NSString *what, RDLScope *scope,
                                  RDLCheckRun *run) {
   for (RDLChartMember *m in members) {
@@ -1139,9 +1044,7 @@ static void RDLCheckItem(RDLItem *item, RDLScope *outer, RDLCheckRun *run) {
   RDLCheckStyle(item.style, scope, run);
 
   if ([item isKindOfClass:[RDLUnsupportedItem class]]) {
-    // Opened, and kept on save, but not drawn: said here as well as in the
-    // report's warnings, because --check is where someone looks before
-    // trusting a render.
+    // Also said here because --check is where someone looks before trusting a render.
     RDLUnsupportedItem *u = (RDLUnsupportedItem *)item;
     RDLReportDiagnostic(run, RDLDiagnosticSeverityWarning, @"unsupported-report-item", scope, nil,
                         u.altItem
@@ -1167,8 +1070,7 @@ static void RDLCheckItem(RDLItem *item, RDLScope *outer, RDLCheckRun *run) {
   } else if ([item isKindOfClass:[RDLImage class]]) {
     RDLImage *image = (RDLImage *)item;
     RDLCheckValue(image.value, RDLSubScope(scope, @"Value", nil), run);
-    // A Database image is bytes and nothing else, so what they are has to be
-    // said: MS-RDL requires MIMEType there, from the five it names.
+    // MS-RDL requires MIMEType for a Database image.
     if (image.source == RDLImageSourceDatabase && [image.mimeType length] == 0)
       RDLReportDiagnostic(run, RDLDiagnosticSeverityError, @"image-mime-type", scope, nil,
                  @"an image read from data must say its MIMEType");
@@ -1197,8 +1099,7 @@ static void RDLCheckItem(RDLItem *item, RDLScope *outer, RDLCheckRun *run) {
       RDLCheckStyle(s.marker.style, RDLSubScope(scope, @"Marker style", nil), run);
       RDLCheckValue(s.seriesMarker.size, RDLSubScope(scope, @"Series marker size", nil), run);
       RDLCheckStyle(s.seriesMarker.style, RDLSubScope(scope, @"Series marker style", nil), run);
-      // rsValueAxisNameNotFound: SSRS refuses a series plotted against an axis
-      // the chart does not have.
+      // rsValueAxisNameNotFound: SSRS refuses a series plotted against an axis the chart does not have.
       if ([chart indexOfValueAxisNamed:s.valueAxisName] == NSNotFound)
         RDLReportDiagnostic(run, RDLDiagnosticSeverityError, @"value-axis-name-not-found", scope, nil,
                             [NSString stringWithFormat:@"series '%@' is plotted against a value axis named '%@', "
@@ -1212,10 +1113,7 @@ static void RDLCheckItem(RDLItem *item, RDLScope *outer, RDLCheckRun *run) {
     }
   } else if ([item isKindOfClass:[RDLSubreport class]]) {
     RDLSubreport *sub = (RDLSubreport *)item;
-    // A page section is drawn once per page, out of any data scope, and SSRS
-    // refuses a subreport there outright -- the schema allows one, the product
-    // does not, and a report written that way will not open in Report Builder.
-    // A warning rather than an error: this kit will render it.
+    // SSRS refuses a subreport in a page section though the schema allows it; a warning, as this kit renders it.
     if (!outer.insideBody)
       RDLReportDiagnostic(run, RDLDiagnosticSeverityWarning, @"subreport-in-page-section", scope,
                  nil,
@@ -1225,16 +1123,13 @@ static void RDLCheckItem(RDLItem *item, RDLScope *outer, RDLCheckRun *run) {
       RDLReportDiagnostic(run, RDLDiagnosticSeverityError, @"subreport-report-name", scope, nil,
                  @"a subreport must name the report to show");
     for (RDLSubreportParameter *p in sub.parameters) {
-      // Evaluated out here, where the item is: a subreport in a detail row
-      // reads the row's fields, and that is the whole of master-detail.
+      // Evaluated in the item's scope: a subreport in a detail row reads the row's fields.
       RDLScope *ps = RDLSubScope(scope, [NSString stringWithFormat:@"Parameter '%@'",
                                                                      p.name ?: @"(unnamed)"],
                                    nil);
       RDLCheckValue(p.value, ps, run);
       RDLCheckValue(p.omit, ps, run);
-      // Only when the definition is at hand. Whether a name is a parameter of
-      // the subreport is a fact about a file this checker did not open, and
-      // guessing at it would be the false accusation this checker avoids.
+      // Only when the definition is at hand; guessing about an unopened file would be a false accusation.
       if (sub.definition != nil && [sub.definition parameterNamed:p.name] == nil)
         RDLReportDiagnostic(run, RDLDiagnosticSeverityError, @"unknown-subreport-parameter", ps, nil,
                    [NSString stringWithFormat:@"'%@' declares no parameter '%@'",
@@ -1300,24 +1195,15 @@ static void RDLCheckItem(RDLItem *item, RDLScope *outer, RDLCheckRun *run) {
   root.path = @"";
 
   RDLCheckLanguage(report.language, RDLSubScope(root, @"Language", nil), run);
-  // The report's code: whatever in it is not part of what this kit runs.
+  // Whatever in it is not part of what this kit runs.
   for (NSString *problem in report.codeModule.problems)
     RDLReportDiagnostic(run, RDLDiagnosticSeverityError, @"code", RDLSubScope(root, @"Code", nil), nil, problem);
 
-  // Calculated fields are expressions over their own dataset.
   for (RDLDataSet *ds in report.dataSets) {
     RDLScope *dscope = RDLSubScope(root, [NSString stringWithFormat:@"DataSet '%@'",
                                                                       ds.name ?: @"(unnamed)"],
                                      ds);
-    // A dataset names its data source, the way the file does. That link is a
-    // name and not a pointer -- it has to survive a copied item, an undone
-    // removal, and a file naming a source that is not there -- so this is
-    // where a name that resolves to nothing is caught.
-    //
-    // Naming none at all is an error too: MS-RDL requires Query/DataSourceName,
-    // and a dataset with nowhere to read from is a table that will be empty
-    // wherever this report is opened. Rows handed to a dataset in code are a
-    // run-time binding and do not change that.
+    // The link is a name, not a pointer, so an unresolved name is caught here. MS-RDL requires Query/DataSourceName, so none at all is an error too.
     if ([ds.dataSourceName length] == 0)
       RDLReportDiagnostic(run, RDLDiagnosticSeverityError, @"no-data-source", dscope, nil,
                  @"a dataset must name the data source it reads from");
@@ -1396,13 +1282,7 @@ static void RDLCheckItem(RDLItem *item, RDLScope *outer, RDLCheckRun *run) {
 
 #pragma mark - Data contract
 
-// The contract speaks Objective-C, not .NET. Whoever binds data to a report
-// is writing Objective-C and wants to know what to put in the dictionary, so
-// RDLKit keeps the knowledge of .NET type names to itself.
-//
-// `objcClass` is what the value should be; `objcType` is the primitive it
-// wraps, where there is one, so a caller can see that Integer and Float are
-// both NSNumber but not the same NSNumber.
+// In Objective-C terms, not .NET's: `objcClass` is the value's class, `objcType` the primitive it wraps where there is one.
 static NSDictionary *RDLObjCTypeFor(RDLFieldDataType t) {
   switch (t) {
   case RDLFieldDataTypeBoolean:
@@ -1458,19 +1338,16 @@ static NSDictionary *RDLObjCTypeForParameter(RDLParameterDataType t) {
       NSMutableDictionary *entry = [NSMutableDictionary dictionary];
       entry[@"name"] = name;
       [entry addEntriesFromDictionary:RDLObjCTypeFor(fld.dataType)];
-      // What the report itself declared, kept for reference rather than for
-      // the caller to act on.
+      // For reference, not for the caller to act on.
       entry[@"rdlType"] = RDLStringFromFieldDataType(fld.dataType) ?: @"Unknown";
-      // A calculated field is produced by the report, not supplied by the
-      // caller, so say so rather than asking for it.
+      // A calculated field is produced by the report, not supplied by the caller.
       if ([fld isCalculated]) {
         entry[@"computed"] = @YES;
         entry[@"expression"] = [fld.value source] ?: @"";
       }
       [fields addObject:entry];
     }
-    // Rows arrive as an NSArray of NSDictionary keyed by field name, which is
-    // the shape RDLDataSet.rows already takes.
+    // An NSArray of NSDictionary keyed by field name, as RDLDataSet.rows takes.
     [sets addObject:@{
       @"name" : ds.name ?: @"",
       @"objcClass" : @"NSArray<NSDictionary<NSString *, id> *>",

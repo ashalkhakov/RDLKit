@@ -1,5 +1,4 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-// A chart laid out for its data: its groups, series, labels and axes.
 #import "RDLLayoutEngine.h"
 #import "RDLReport.h"
 #import "RDLExpression.h"
@@ -11,10 +10,7 @@
 #import "RDLDataProvider.h"
 #import "RDLLayoutInternal.h"
 
-// Group `rows` by one chart hierarchy's groups, outermost first: a bucket for
-// each inner group within each outer one, in the order the rows first bring
-// them, labelled with each level's label. With no grouping there is a single
-// bucket holding everything, which is what an ungrouped series wants.
+// Buckets in the order the rows first bring them; with no grouping, one bucket holding everything.
 static void RDLGroupChartLevel(NSArray *rows, NSArray<RDLChartMember *> *members, NSUInteger level, NSString *key,
                                NSArray<NSString *> *path, RDLChartBuckets *out, RDLEvalScope *scope) {
   if (level == [members count]) {
@@ -40,14 +36,12 @@ static void RDLGroupChartLevel(NSArray *rows, NSArray<RDLChartMember *> *members
       bucket = [NSMutableArray array];
       groups[groupKey] = bucket;
       [order addObject:groupKey];
-      // The label is whatever the report asked for, or the group value itself.
       RDLValue *label = member.label ?: member.groupExpressions[0];
       labels[groupKey] = RDLAsStr(RDLEvalRow(label, row, scope));
     }
     [bucket addObject:row];
   }
-  // The member's SortExpressions put its instances in their order, each key
-  // worked out in the instance's scope, as a tablix group's are.
+  // Sort keys are worked out in each instance's scope, as a tablix group's are.
   if ([member.sortExpressions count] && [order count] > 1) {
     NSMutableArray *parts = [NSMutableArray array];
     for (NSString *groupKey in order)
@@ -68,8 +62,7 @@ static RDLChartBuckets *RDLGroupForChart(NSArray *rows, NSArray<RDLChartMember *
   return out;
 }
 
-// Evaluate one series expression over the rows of a single bucket. The rows go
-// into the scope as a group so Sum/Avg/Count aggregate over exactly them.
+// The rows go in as a group so aggregates cover exactly them.
 static id RDLChartAggregate(RDLValue *value, NSArray *rows, RDLEvalScope *scope) {
   if (value == nil || [rows count] == 0)
     return [NSNull null];
@@ -85,8 +78,7 @@ static id RDLChartAggregate(RDLValue *value, NSArray *rows, RDLEvalScope *scope)
   return [text length] ? @([text doubleValue]) : [NSNull null];
 }
 
-// A readable axis step: 1, 2 or 5 times a power of ten, whichever gives
-// roughly the number of gridlines asked for.
+// 1, 2 or 5 times a power of ten.
 static double RDLNiceInterval(double span, NSInteger want) {
   if (span <= 0 || want <= 0)
     return 1;
@@ -97,7 +89,6 @@ static double RDLNiceInterval(double span, NSInteger want) {
   return step * mag;
 }
 
-// Text evaluated over the rows of one data point.
 static NSString *RDLChartText(RDLValue *value, NSArray *rows, RDLEvalScope *scope) {
   NSString *text = [value evaluateTextInScope:[scope scopeBy:^(RDLEvalScope *in) {
     in.row = [rows firstObject];
@@ -106,8 +97,7 @@ static NSString *RDLChartText(RDLValue *value, NSArray *rows, RDLEvalScope *scop
   return text ?: @"";
 }
 
-// The chart keywords a label, tooltip or legend text may say, without the #.
-// Case matters, as it does in SSRS.
+// Without the #. Case matters, as in SSRS.
 typedef NS_ENUM(NSInteger, RDLChartKeyword) {
   RDLChartKeywordUnspecified = 0,
   RDLChartKeywordValY,
@@ -135,9 +125,7 @@ static RDLChartKeyword RDLChartKeywordNamed(NSString *name) {
   return RDLChartKeywordUnspecified;
 }
 
-// Replaces each chart keyword in `text` -- #VALY, or #PERCENT{P0} with a
-// format after it -- by what `valueFor` says it is, formatted by the braces or
-// by the keyword's own default. A # that starts no keyword is left as it is.
+// #VALY, or #PERCENT{P0} with a format; a # that starts no keyword is left as it is.
 static NSString *RDLExpandChartKeywords(NSString *text, NSString *language,
                                         id (^valueFor)(RDLChartKeyword keyword, NSString **format)) {
   if ([text rangeOfString:@"#"].location == NSNotFound)
@@ -182,13 +170,10 @@ static NSString *RDLExpandChartKeywords(NSString *text, NSString *language,
   return out;
 }
 
-// The size RDL gives text that names none, which a label's FontSize is
-// measured against.
+// RDL's default text size, which a label's FontSize is measured against.
 static const CGFloat kRDLChartLabelDefaultPoints = 10.0;
 
-// Each point's label for a series whose label is Visible: its Label evaluated
-// over the point's rows with the keywords in it filled in, or its value in the
-// label's Format. A point with no value has no label.
+// A point with no value has no label.
 static void RDLLabelChartSeries(RDLLaidOutChartSeries *series, RDLChartDataLabel *label,
                                 NSArray<NSString *> *categories, NSArray<NSArray *> *cellRows,
                                 RDLEvalScope *scope) {
@@ -243,7 +228,7 @@ static void RDLLabelChartSeries(RDLLaidOutChartSeries *series, RDLChartDataLabel
             case RDLChartKeywordIndex:
               return @(i);
             case RDLChartKeywordPercent:
-              // A percentage with two decimals, as FormatPercent writes one.
+              // As FormatPercent writes one.
               *format = @"P2";
               return @(total != 0 ? [value doubleValue] / total : 0);
             case RDLChartKeywordTotal:
@@ -268,7 +253,6 @@ static void RDLLabelChartSeries(RDLLaidOutChartSeries *series, RDLChartDataLabel
   series.labels = labels;
 }
 
-// Chart text in a style, resolved for this chart.
 static RDLChartTextStyle *RDLChartTextStyleFrom(RDLStyle *style, RDLEvalScope *scope) {
   RDLChartTextStyle *text = [[RDLChartTextStyle alloc] init];
   RDLStyle *s = RDLResolveStyle(style, scope);
@@ -282,7 +266,7 @@ static RDLChartTextStyle *RDLChartTextStyleFrom(RDLStyle *style, RDLEvalScope *s
   return text;
 }
 
-// A chart box's background and border colour in a style, nil where there is none.
+// nil where there is none.
 static void RDLChartBoxColors(RDLStyle *style, RDLEvalScope *scope, NSString **fill, NSString **border) {
   RDLStyle *s = RDLResolveStyle(style, scope);
   *fill = [s.backgroundColor length] && !RDLColorIsTransparent(s.backgroundColor)
@@ -294,12 +278,11 @@ static void RDLChartBoxColors(RDLStyle *style, RDLEvalScope *scope, NSString **f
                 : nil;
 }
 
-// A colour as the chart renderer takes one, "#rrggbb"; nil for none or Transparent.
+// "#rrggbb"; nil for none or Transparent.
 static NSString *RDLChartColorHex(NSString *color) {
   return [color length] && !RDLColorIsTransparent(color) ? RDLHexFromColor(RDLColorFromHex(color)) : nil;
 }
 
-// A data point's Color, worked out over the point's own rows.
 static NSString *RDLChartPointColor(RDLStyle *style, NSArray *rows, RDLEvalScope *scope) {
   RDLEvalScope *pointScope = [scope scopeBy:^(RDLEvalScope *in) {
     in.row = [rows firstObject];
@@ -308,7 +291,6 @@ static NSString *RDLChartPointColor(RDLStyle *style, NSArray *rows, RDLEvalScope
   return RDLChartColorHex(RDLResolveStyle(style, pointScope).color);
 }
 
-// The shapes Auto gives the series in turn.
 static const RDLChartMarkerType kRDLChartAutoMarkers[] = {
     RDLChartMarkerTypeSquare, RDLChartMarkerTypeCircle, RDLChartMarkerTypeDiamond,
     RDLChartMarkerTypeTriangle, RDLChartMarkerTypeCross, RDLChartMarkerTypeStar4,
@@ -317,17 +299,14 @@ static const RDLChartMarkerType kRDLChartAutoMarkers[] = {
 // ChartMarker/Size when a marker names none.
 static const CGFloat kRDLChartMarkerPoints = 3.75;
 
-// A positive number an axis names, or `fallback` when it names none.
+// `fallback` when the axis names none.
 static double RDLChartNumber(RDLValue *value, RDLEvalScope *scope, double fallback) {
   id v = [value evaluateInScope:scope];
   double d = [v respondsToSelector:@selector(doubleValue)] ? [v doubleValue] : 0;
   return d > 0 ? d : fallback;
 }
 
-// An axis' lines and marks as they are drawn, `step` being its own interval.
-// Tick marks with no Type are outside, minor ones none; an axis leaves a margin
-// unless it says False, and always when something on it is a bar, which needs
-// the room.
+// Tick marks with no Type are outside, minor ones none; a bar always gets a margin.
 static RDLLaidOutChartAxis *RDLLaidOutAxis(RDLChartAxis *axis, double step, BOOL banded, RDLEvalScope *scope) {
   RDLLaidOutChartAxis *out = [[RDLLaidOutChartAxis alloc] init];
   out.majorGridLines = axis.showMajorGridLines;
@@ -349,11 +328,7 @@ static RDLLaidOutChartAxis *RDLLaidOutAxis(RDLChartAxis *axis, double step, BOOL
   return out;
 }
 
-// A value axis over the series plotted against it. An explicit Minimum and
-// Maximum win; otherwise the scale is taken from the data -- from the stacked
-// total rather than the tallest single series when the series are piled up --
-// and its ends are rounded out to whole steps so the labels are readable
-// numbers, written in the axis' Format when it names one.
+// Explicit Minimum and Maximum win; else the stacked total or the data, rounded out to whole steps.
 static RDLLaidOutChartAxis *RDLLaidOutValueAxis(RDLChartAxis *axis, NSArray<RDLLaidOutChartSeries *> *series,
                                                 NSUInteger categoryCount, RDLChartSubtype subtype,
                                                 RDLEvalScope *scope) {
@@ -465,7 +440,6 @@ void RDLLayOutChart(RDLChart *chart, RDLLaidOutChart *lc, RDLEvalScope *scope) {
   rows = RDLApplySort(rows, chart.sortExpressions, scope);
   if (ds)
     scope = [scope scopeBy:^(RDLEvalScope *in) { in.dataSet = ds; }];
-  // ChartNoDataMessage, said in place of the plot when there are no rows to draw.
   if ([rows count] == 0 && chart.noDataMessage != nil && !chart.noDataMessageHidden) {
     lc.noDataMessage = [chart.noDataMessage evaluateTextInScope:scope] ?: @"";
     lc.noDataMessageText = RDLChartTextStyleFrom(chart.noDataMessageStyle, scope);
@@ -487,9 +461,7 @@ void RDLLayOutChart(RDLChart *chart, RDLLaidOutChart *lc, RDLEvalScope *scope) {
     [categoryPaths addObject:cats.paths[key] ?: @[]];
   lc.categoryPaths = categoryPaths;
 
-  // The palette the series and pie slices take their colours from: a named one,
-  // or for Custom the chart's own colours -- white when it gives none, as the
-  // spec has it.
+  // Custom with no colours of its own is white, as the spec has it.
   NSArray<NSString *> *palette = RDLColorsForChartPalette(chart.palette);
   if (chart.palette == RDLChartPaletteCustom) {
     NSMutableArray<NSString *> *custom = [NSMutableArray array];
@@ -503,24 +475,21 @@ void RDLLayOutChart(RDLChart *chart, RDLLaidOutChart *lc, RDLEvalScope *scope) {
   if ([palette count] == 0)
     palette = @[ @"#ffffff" ];
   NSMutableArray<RDLLaidOutChartSeries *> *drawn = [NSMutableArray array];
-  // One drawn series per (series definition x series grouping key), which is
-  // how a single <ChartSeries> over a grouping becomes several lines.
+  // A single <ChartSeries> over a grouping becomes several drawn series.
   for (RDLChartSeries *def in chart.series) {
     for (NSString *sKey in sers.keys) {
       NSSet *sRows = [NSSet setWithArray:sers.rows[sKey] ?: @[]];
       RDLLaidOutChartSeries *out = [[RDLLaidOutChartSeries alloc] init];
-      // A series of nested groups is named by every group's label, outermost first.
       NSString *seriesLabel = [sers.paths[sKey] componentsJoinedByString:@" - "];
       out.label = [seriesLabel length] ? seriesLabel : (def.name ?: @"");
       NSString *seriesColor = RDLChartColorHex(RDLResolveStyle(def.style, scope).color);
       out.color = seriesColor ?: palette[[drawn count] % [palette count]];
       out.type = def.type != RDLChartTypeUnspecified ? def.type : lc.chartType;
       out.subtype = def.type != RDLChartTypeUnspecified ? def.subtype : lc.subtype;
-      // Against the axis its ValueAxisName names, or the first.
+      // By ValueAxisName, or the first.
       NSUInteger axisIndex = [chart indexOfValueAxisNamed:def.valueAxisName];
       out.valueAxisIndex = axisIndex == NSNotFound ? 0 : axisIndex;
-      // The series' marker: its data points', or its own; Auto the next shape
-      // for each series drawn.
+      // Auto takes the next shape for each series drawn.
       RDLChartMarker *marker = def.marker ?: def.seriesMarker;
       RDLChartMarkerType markerType = marker.type != RDLChartMarkerTypeUnspecified ? marker.type : RDLChartMarkerTypeNone;
       if (markerType == RDLChartMarkerTypeAuto)
@@ -532,9 +501,7 @@ void RDLLayOutChart(RDLChart *chart, RDLLaidOutChart *lc, RDLEvalScope *scope) {
       NSMutableArray *sizeValues = def.size && out.type == RDLChartTypeBubble ? [NSMutableArray array] : nil;
       NSMutableArray *values = [NSMutableArray array];
       NSMutableArray *xValues = def.x ? [NSMutableArray array] : nil;
-      // A range's high -- its Y when it names no High -- and low, which is 0 when
-      // it names none, as the spec says; a stock's or candlestick's open and
-      // close where it gives them.
+      // A range's high is its Y when it names no High, its low 0 when it names none, as the spec says.
       BOOL ranged = RDLChartTypeIsRange(out.type);
       NSMutableArray *highValues = ranged ? [NSMutableArray array] : nil;
       NSMutableArray *lowValues = ranged ? [NSMutableArray array] : nil;
@@ -543,7 +510,6 @@ void RDLLayOutChart(RDLChart *chart, RDLLaidOutChart *lc, RDLEvalScope *scope) {
       NSMutableArray<NSArray *> *cellRows = [NSMutableArray array];
       NSMutableArray<NSString *> *pointColors = [NSMutableArray array];
       for (NSString *cKey in cats.keys) {
-        // The rows in this category that also belong to this series.
         NSMutableArray *cell = [NSMutableArray array];
         for (NSDictionary *row in cats.rows[cKey])
           if ([sRows containsObject:row])
@@ -570,10 +536,7 @@ void RDLLayOutChart(RDLChart *chart, RDLLaidOutChart *lc, RDLEvalScope *scope) {
       out.startValues = startValues;
       out.endValues = endValues;
       RDLLabelChartSeries(out, def.dataLabel ?: def.seriesDataLabel, categories, cellRows, scope);
-      // Each point's colour: its data point's own, or a pie slice's from the
-      // palette, one a slice, or the series'. A series whose points are
-      // coloured one by one and which says nothing itself shows its first
-      // point's colour in the legend.
+      // A series coloured point by point that says nothing itself shows its first point's colour in the legend.
       BOOL slices = out.type == RDLChartTypePie || out.type == RDLChartTypeDoughnut || out.type == RDLChartTypeFunnel ||
                     out.type == RDLChartTypePyramid;
       NSMutableArray<NSString *> *colors = [NSMutableArray array];
@@ -593,7 +556,6 @@ void RDLLayOutChart(RDLChart *chart, RDLLaidOutChart *lc, RDLEvalScope *scope) {
   }
   lc.chartSeries = drawn;
 
-  // Each value axis' scale, over the series plotted against it.
   NSMutableArray<NSMutableArray<RDLLaidOutChartSeries *> *> *onAxis = [NSMutableArray array];
   for (NSUInteger a = 0; a <= [chart.secondaryValueAxes count]; a++)
     [onAxis addObject:[NSMutableArray array]];
@@ -611,16 +573,12 @@ void RDLLayOutChart(RDLChart *chart, RDLLaidOutChart *lc, RDLEvalScope *scope) {
     [secondaryAxes addObject:RDLLaidOutValueAxis(chart.secondaryValueAxes[a], onAxis[a + 1], [categories count],
                                                  lc.subtype, scope)];
   lc.secondaryValueAxes = secondaryAxes;
-  // Each axis' lines and marks: the value axis counts in values from its
-  // Interval, the category axis in categories, one apart unless it says.
   BOOL banded = NO;
   for (RDLLaidOutChartSeries *s in drawn)
     if (s.type == RDLChartTypeColumn || s.type == RDLChartTypeBar ||
         (RDLChartTypeIsRange(s.type) && s.type != RDLChartTypeRange))
       banded = YES;
-  // Scatter and bubble series with X values put their points by them, on a
-  // category axis that is a scale of numbers like the value axis -- honouring
-  // its Minimum, Maximum and Interval -- rather than one place per category.
+  // Scatter and bubble X values put points on a numeric category axis honouring its Minimum, Maximum and Interval.
   BOOL scalar = [drawn count] > 0;
   double xLo = 0, xHi = 0;
   BOOL anyX = NO;

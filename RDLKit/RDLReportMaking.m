@@ -2,11 +2,9 @@
 #import "RDLReport.h"
 #import "RDLDataProvider.h"
 
-// The query that takes everything in a document, which renders rather than
-// silently reading nothing.
+// Takes everything in a document, so it renders rather than silently reading nothing.
 static NSString *const kRDLEverythingQuery = @"$[*]";
 
-// The first of prefix1, prefix2, ... that `taken` does not hold.
 static NSString *RDLFirstFreeName(NSString *prefix, BOOL (^taken)(NSString *name)) {
   for (NSUInteger n = 1;; n++) {
     NSString *name = [NSString stringWithFormat:@"%@%lu", prefix, (unsigned long)n];

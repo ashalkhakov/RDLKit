@@ -2,33 +2,21 @@
 
 @class RDLEditingContext;
 
-// What an inspector is for. One class serves the right pane's tabs; which of
-// them it is decides which sections it stacks, the way Xcode gives a thing's
-// identity, its attributes and its size panes of their own.
+// Which right-pane tab an inspector serves, as Xcode splits its inspectors.
 typedef NS_ENUM(NSInteger, RDLInspectorShows) {
-  // What is selected *is*: its name, where it sits, what it says, what data it
-  // reads, whether it shows.
   RDLInspectorShowsAttributes = 0,
-  // The document's own settings, whatever is selected.
   RDLInspectorShowsReport,
-  // How what is selected looks: type, colour, alignment, borders, padding,
-  // and the rest of its style.
   RDLInspectorShowsStyle,
 };
 
 @interface RDLInspectorView : NSView
-// Placed by RDLReportDesigner.xib, so the editing session arrives after
-// -initWithCoder:; setting it builds the sections and fills them.
+// Set after -initWithCoder: (the view comes from RDLReportDesigner.xib); setting it builds and fills the sections.
 @property (nonatomic, strong) RDLEditingContext *context;
 - (instancetype)initWithFrame:(NSRect)frame context:(RDLEditingContext *)context;
-// Which of the right pane's tabs this is. Attributes unless told otherwise.
 @property (nonatomic, assign) RDLInspectorShows shows;
 - (void)reload;
-// A control finished editing: read it back into the model. Declared because
-// the sections are driven through it, in the app and in checks alike.
+// Reads a finished control back into the model.
 - (void)changed:(id)sender;
-// A picture file embedded in the report and shown by the selected image, as
-// one step -- what Import… does once a file is chosen. NO, saying why, when the
-// file cannot be embedded.
+// Embeds the file and shows it in the selected image, as one step. NO with error when it can't be embedded.
 - (BOOL)importImageFromURL:(NSURL *)url error:(NSError **)error;
 @end

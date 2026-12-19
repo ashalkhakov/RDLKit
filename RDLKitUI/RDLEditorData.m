@@ -29,8 +29,7 @@
   if (index == NSNotFound)
     return;
   [self beginGroup:@"Remove Dataset"];
-  // Restored where it was, not appended: the order is what the dataset popups
-  // and the navigator show.
+  // Restored at its index: the order is what the popups and navigator show.
   [[self undoProxy] insertDataSet:dataSet atIndex:index];
   [report.dataSets removeObjectAtIndex:index];
   [self endGroup];
@@ -51,16 +50,11 @@
 - (void)setFields:(NSArray *)fields ofDataSet:(RDLDataSet *)dataSet {
   if (dataSet == nil)
     return;
-  // Each field as it is now, not the same objects: the panes edit the fields
-  // themselves before handing them over, so an array copy would be a snapshot
-  // of what they have already become, and undo would do nothing.
+  // Copies of each field: the panes mutate the fields before handing them over, so an array copy would snapshot the new state.
   NSMutableArray *old = [NSMutableArray array];
   for (RDLField *field in dataSet.fields)
     [old addObject:[field copy]];
-  // A field renamed in place: the pieces kept under it are found by a path
-  // that names it, so they move with it. Only when the list is the same length
-  // -- a rename does not add or remove one, and pairing them off across an
-  // added or removed field would carry one field's pieces onto another.
+  // Kept pieces follow a renamed field only when the count matches, or one field's pieces would move to another.
   if ([old count] == [fields count])
     for (NSUInteger i = 0; i < [old count]; i++)
       [self.document.report renameKeptPiecesOfElement:@"Field"
@@ -103,10 +97,8 @@
   [self beginGroup:@"Rename Data Source"];
   [[self undoProxy] renameDataSource:source to:was];
   source.name = name;
-  // The pieces of the file kept under it are found by a path that names it.
   [self.document.report renameKeptPiecesOfElement:@"DataSource" from:was to:name];
-  // Every dataset that named it. A rename that left them pointing at nothing
-  // would empty the report the next time it was bound.
+  // Repoint datasets, or the report empties on the next bind.
   for (RDLDataSet *ds in self.document.report.dataSets)
     if ([ds.dataSourceName isEqualToString:was])
       ds.dataSourceName = name;
@@ -162,16 +154,13 @@
   if (index == NSNotFound)
     return;
   [self beginGroup:@"Remove Parameter"];
-  // Back where it was: the order is the order they are asked in, and what a
-  // cascading parameter may read.
+  // The order is the prompt order and what cascading parameters read.
   [[self undoProxy] insertParameter:parameter atIndex:index];
   [self.document.report.parameters removeObjectAtIndex:index];
   [self endGroup];
   [self noteChange:[RDLChange changeWithScope:RDLChangeScopeReport]];
 }
 
-// One setting of one parameter, undoably -- the same shape the inspector uses
-// for an item's properties, because it is the same kind of edit.
 - (void)setValue:(id)value forKeyPath:(NSString *)keyPath ofParameter:(RDLParameter *)parameter {
   if (parameter == nil || [keyPath length] == 0)
     return;
@@ -223,8 +212,7 @@
 
 #pragma mark - Embedded images
 
-// What a name became, compared as an embedded image's name is: without regard
-// to case. nil when it was not renamed, or is an expression.
+// Case-insensitive, as embedded image names compare. nil when not renamed or an expression.
 static NSString *RDLRenamed(NSDictionary<NSString *, NSString *> *renames, NSString *name) {
   if ([name length] == 0)
     return nil;
@@ -253,7 +241,6 @@ static NSString *RDLRenamed(NSDictionary<NSString *, NSString *> *renames, NSStr
   if (same)
     return;
   [self beginGroup:@"Embedded Images"];
-  // Undo renames back, from the new names to the old.
   NSMutableDictionary<NSString *, NSString *> *back = [NSMutableDictionary dictionary];
   for (NSString *old in renames)
     back[renames[old]] = old;
@@ -261,12 +248,11 @@ static NSString *RDLRenamed(NSDictionary<NSString *, NSString *> *renames, NSStr
   if (report.embeddedImages == nil)
     report.embeddedImages = [NSMutableArray array];
   [report.embeddedImages setArray:images ?: @[]];
-  // An image showing an embedded image by name shows it under its new one.
   for (RDLItem *item in [report allItemsIncludingNested]) {
     if (![item isKindOfClass:[RDLImage class]])
       continue;
     RDLImage *image = (RDLImage *)item;
-    // By name, not by an expression, which says its name only when it runs.
+    // An expression's image name is only known at run time.
     NSString *renamed = image.source == RDLImageSourceEmbedded ? RDLRenamed(renames, image.value.literal) : nil;
     if (renamed != nil)
       [self setValue:[RDLValue literal:renamed] forKeyPath:@"value" ofItem:image];
@@ -275,8 +261,6 @@ static NSString *RDLRenamed(NSDictionary<NSString *, NSString *> *renames, NSStr
   [self noteChange:[RDLChange changeWithScope:RDLChangeScopeReport]];
 }
 
-// Whether two datasets' options -- everything -setOptionsOfDataSet:from: sets
-// -- are the same.
 static BOOL RDLDataSetOptionsEqual(RDLDataSet *a, RDLDataSet *b) {
   if (a.commandType != b.commandType || a.timeout != b.timeout || a.caseSensitivity != b.caseSensitivity ||
       a.accentSensitivity != b.accentSensitivity || a.kanatypeSensitivity != b.kanatypeSensitivity ||
@@ -364,11 +348,9 @@ static void RDLCopyDataSetOptions(RDLDataSet *into, RDLDataSet *from) {
   [dataSet.filters removeAllObjects];
   [dataSet.filters addObjectsFromArray:filters ?: @[]];
   [self endGroup];
-  // Structure, because what a dataset keeps changes what every region bound to
-  // it renders.
+  // Structure: what a dataset keeps changes what every bound region renders.
   [self noteChange:[RDLChange changeWithScope:RDLChangeScopeStructure]];
 }
-
 
 - (void)renameDataSet:(RDLDataSet *)dataSet to:(NSString *)name {
   RDLReport *report = self.document.report;
@@ -379,8 +361,6 @@ static void RDLCopyDataSetOptions(RDLDataSet *into, RDLDataSet *from) {
   [[self undoProxy] renameDataSet:dataSet to:old];
   dataSet.name = name;
   [report renameKeptPiecesOfElement:@"DataSet" from:old to:name];
-  // Every region that named it. Charts and tablixes both carry a dataSetName;
-  // a rename that left them behind would silently unbind them.
   for (RDLBand *band in [report allBands])
     RDLRenameDataSetInItems(band.items, old, name);
   [self endGroup];

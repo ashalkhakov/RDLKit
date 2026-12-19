@@ -1,7 +1,7 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
 #import "RDLTextDiff.h"
 
-// More edits than this (lines dropped and added) is a rewrite, made one run.
+// Past this many edits, a rewrite: one change for the whole run.
 static const NSInteger RDLMostEdits = 2000;
 
 @implementation RDLTextChange
@@ -17,8 +17,7 @@ static const NSInteger RDLMostEdits = 2000;
 
 @end
 
-// The text's lines, each with its line ending ("\n", "\r\n" alike end at
-// the "\n"); the last one maybe without.
+// Lines with their endings ("\r\n" ends at the "\n").
 static NSArray<NSString *> *RDLLines(NSString *text) {
   NSMutableArray *lines = [NSMutableArray array];
   NSUInteger length = [text length], start = 0;
@@ -39,7 +38,6 @@ NSArray<RDLTextChange *> *RDLLineChanges(NSString *old, NSString *new) {
   }
   NSArray *a = RDLLines(old), *b = RDLLines(new);
   NSInteger n = (NSInteger)[a count], m = (NSInteger)[b count];
-  // The lines both start and end with, out of the search.
   NSInteger head = 0;
   while (head < n && head < m &&
          [[a objectAtIndex:(NSUInteger)head] isEqualToString:[b objectAtIndex:(NSUInteger)head]]) {
@@ -52,9 +50,7 @@ NSArray<RDLTextChange *> *RDLLineChanges(NSString *old, NSString *new) {
     tail++;
   }
   NSInteger an = n - head - tail, bm = m - head - tail;
-  // Myers: for each number of edits d, the furthest x reached on each
-  // diagonal k = x - y; the diagonals d reaches (-d to d) kept per d, to
-  // walk back. Past RDLMostEdits, a rewrite more than a change: one run.
+  // Myers diff, keeping each d's frontier to walk back.
   NSInteger max = MIN(an + bm, RDLMostEdits), offset = max + 1;
   NSMutableArray<NSData *> *trace = [NSMutableArray array];
   NSMutableData *frontier =
@@ -98,12 +94,9 @@ NSArray<RDLTextChange *> *RDLLineChanges(NSString *old, NSString *new) {
                                              length:to - from
                                                text:[middle componentsJoinedByString:@""]] ];
   }
-  // Walked back from the end: each line kept, dropped (old's) or added
-  // (new's), last first.
   NSMutableArray *steps = [NSMutableArray array]; // @[ kind, old index, new index ]
   NSInteger x = an, y = bm;
   for (NSInteger d = found; d > 0; d--) {
-    // d - 1's diagonals, from -(d - 1).
     const NSInteger *w =
         (const NSInteger *)[[trace objectAtIndex:(NSUInteger)(d - 1)] bytes] + (d - 1);
     NSInteger k = x - y;
@@ -127,7 +120,6 @@ NSArray<RDLTextChange *> *RDLLineChanges(NSString *old, NSString *new) {
     y--;
     [steps addObject:@[ @0, @(x), @(y) ]];
   }
-  // Runs of dropped and added lines, at old's character offsets.
   NSMutableArray *offsets = [NSMutableArray arrayWithCapacity:(NSUInteger)n + 1];
   NSUInteger at = 0;
   for (NSString *line in a) {

@@ -1,21 +1,14 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// .NET's date formats, the cultures and calendars a date is written in, the
-// digits a number is written with, and a value as a text box shows it.
+// .NET date formats, cultures, calendars and numeral digits.
 #import "RDLRuntimeLibrary.h"
 #import "RDLKeptCulture.h"
 
-// Ticks are .NET's hundred nanoseconds, the finest a date's fraction of a
-// second goes; f and F write at most seven of their digits.
+// .NET ticks; f and F write at most seven digits.
 static const long long kRDLTicksPerSecond = 10000000;
 static const NSUInteger kRDLFractionDigitsLimit = 7;
 static const NSInteger kRDLHoursPerHalfDay = 12;
 static const NSInteger kRDLYearDigitsTakenFromCentury = 2;
-// A platform date pattern in .NET's letters. ICU's y is the whole year and yy
-// its last two digits, E the day's name, a the AM/PM designator, L a month
-// standing alone, k and K hours counted from 1 and from 0; quoted text is
-// written the same way in both. The narrow no-break space newer platforms put
-// before AM and PM is a space, as .NET Framework has it.
+// ICU letters to .NET's; the narrow no-break space before AM/PM becomes a space, as in .NET Framework.
 static NSString *RDLDotNetDatePattern(NSString *icu, NSString *fallback) {
   if ([icu length] == 0)
     return fallback;
@@ -84,8 +77,7 @@ static NSString *RDLDotNetDatePattern(NSString *icu, NSString *fallback) {
   return out;
 }
 
-// The first separator a platform pattern puts between its fields: "/" in
-// M/d/y, "." in d.M.y, ":" in h:mm a.
+// "/" in M/d/y, "." in d.M.y, ":" in h:mm a.
 static NSString *RDLPatternSeparator(NSString *icu, NSString *fallback) {
   NSCharacterSet *letters = [NSCharacterSet letterCharacterSet];
   for (NSUInteger i = 0; i < [icu length]; i++) {
@@ -99,10 +91,7 @@ static NSString *RDLPatternSeparator(NSString *icu, NSString *fallback) {
 // .NET's KoreanCalendar counts years from 2333 BC.
 static const NSInteger kRDLKoreanYearOffset = 2333;
 
-// The calendar a Style.Calendar names, for a culture: Default, and a style that
-// names none, is the culture's own; the Gregorian ones differ only in the
-// language of their names, which comes back in `names`; Korean is Gregorian
-// with its years counted from 2333 BC, which comes back in `yearOffset`.
+// Gregorian variants differ only in their names' language (`names`); Korean is Gregorian with `yearOffset`.
 static NSCalendar *RDLCalendarOfKind(RDLCalendar kind, NSLocale *locale, NSInteger *yearOffset, NSLocale **names) {
   *yearOffset = 0;
   *names = locale;
@@ -158,12 +147,7 @@ static NSCalendar *RDLCalendarOfKind(RDLCalendar kind, NSLocale *locale, NSInteg
   return [self cultureForLocale:locale calendar:RDLCalendarUnspecified];
 }
 
-// Made once per thread, locale, calendar and default time zone, and handed out
-// as a copy: making one sets up ICU's formatter and reads its names, and
-// Format() asked for one each time it wrote a date -- once a row for a date
-// column. Per thread because an NSCalendar is not to be shared between threads;
-// per time zone because the machine's calendar takes the zone that is default
-// when it is copied.
+// Cached per thread (NSCalendar is not thread-safe), locale, calendar and default zone; handed out as a copy.
 + (instancetype)cultureForLocale:(NSLocale *)locale calendar:(RDLCalendar)kind {
   NSString *variant = [NSString stringWithFormat:@"%ld\x1f%@", (long)kind, [[NSTimeZone defaultTimeZone] name]];
   return RDLKeptCulture(@"RDLDateCultures", locale, variant, ^id<NSCopying> {
@@ -234,8 +218,7 @@ static NSCalendar *RDLCalendarOfKind(RDLCalendar kind, NSLocale *locale, NSInteg
   return c;
 }
 
-// .NET's invariant culture: English names, and the patterns o, r, s and u are
-// written in whatever culture is in force.
+// English names; o, r, s and u are culture-independent anyway.
 + (instancetype)invariantCulture {
   RDLDateCulture *c = [self cultureForLocale:[NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"]];
   c.shortDate = @"MM/dd/yyyy";
@@ -257,8 +240,7 @@ static RDLExprError *RDLInvalidDateFormat(void) {
   return [RDLExprError errorWithMessage:@"Input string was not in a correct format."];
 }
 
-// Whether a custom date format writes the day as a number, which is when .NET
-// takes a month's name in the form that goes with a day ("d MMMM").
+// With a day number .NET takes the month's genitive name ("d MMMM").
 static BOOL RDLDateFormatHasDayNumber(NSString *format) {
   NSUInteger i = 0, n = [format length];
   while (i < n) {
@@ -289,12 +271,7 @@ NSString *RDLPadded(long long value, NSUInteger digits) {
                                                stringByAppendingString:text];
 }
 
-// A date in a custom format, as .NET Framework's FormatCustomized writes it, in
-// a time zone: d to dddd, f and F, g, h and H, K, m, M to MMMM, s, t and tt, y
-// to yyyyy, z to zzz, : and / as the culture's separators, quoted text, %c for
-// a letter on its own and \c for a character as it is. What .NET refuses -- an
-// unclosed quote, more than seven f's, a % or \ with nothing after it -- is
-// #Error.
+// As .NET Framework's FormatCustomized; what it refuses (unclosed quote, over seven f's, a trailing % or \) is #Error.
 static id RDLCustomDateText(NSDate *date, NSString *format, RDLDateCulture *c, NSTimeZone *zone) {
   NSCalendar *calendar = [(c.calendar ?: [NSCalendar currentCalendar]) copy];
   calendar.timeZone = zone;
@@ -389,8 +366,7 @@ static id RDLCustomDateText(NSDate *date, NSString *format, RDLDateCulture *c, N
       [out appendString:RDLPadded(p.hour, MIN(run, (NSUInteger)2))];
       break;
     case 'K':
-      // A date's kind: this kit's dates are local wall-clock times of no
-      // declared kind, which .NET writes as nothing.
+      // This kit's dates are local wall-clock times of no kind, which .NET writes as nothing.
       break;
     case 'm':
       [out appendString:RDLPadded(p.minute, MIN(run, (NSUInteger)2))];
@@ -444,11 +420,7 @@ static id RDLCustomDateText(NSDate *date, NSString *format, RDLDateCulture *c, N
   return out;
 }
 
-// A date in a format: one letter is one of .NET's standard date formats, made
-// of the culture's patterns -- d, D, f, F, g, G, M, Y, t, T -- or one of the
-// fixed ones in the invariant culture: o and O round-trip, r and R RFC 1123, s
-// sortable, u universal sortable; U is F in UTC. A letter .NET has no date
-// format for is #Error. Anything longer is a custom format.
+// One letter is a .NET standard format (U is F in UTC), an unknown one #Error; anything longer is custom.
 static id RDLDateInCalendar(NSDate *date, NSString *format, NSLocale *locale, RDLCalendar kind) {
   NSTimeZone *zone = [NSTimeZone defaultTimeZone];
   RDLDateCulture *c = [RDLDateCulture cultureForLocale:locale calendar:kind];
@@ -523,9 +495,7 @@ NSString *RDLVisualBasicDateText(NSDate *date, NSLocale *locale) {
   return [text isKindOfClass:[NSString class]] ? text : @"";
 }
 
-// A value in a format, as .NET's ToString(format) writes it, or the error .NET
-// throws for a format the value cannot take. Text, True and False take no
-// number format, as in .NET.
+// Or the error .NET throws; text and Booleans take no number format.
 id RDLFormattedInCalendar(id value, NSString *format, NSString *language, RDLCalendar calendar) {
   if (RDLIsError(value))
     return value;
@@ -557,11 +527,7 @@ static const NSInteger kRDLWideDigitsVariant = 6;
 static const NSUInteger kRDLDigitCount = 10;
 static const unichar kRDLWideDigitZero = 0xFF10;
 
-// The digits zero to nine a NumeralVariant writes for a numeral language, or nil
-// for the digits as they are: 2 the ASCII digits; 3 the script's own, for the
-// cultures MS-RDL lists; 4 the ideographic digits and 6 the wide ones, for
-// Chinese, Japanese and Korean. 1 follows the text, and 5 and 7, whose digits
-// MS-RDL does not give, are written as 1 is.
+// nil for the digits as they are. 5 and 7, whose digits MS-RDL does not give, are written as 1.
 NSString *RDLDigitsOfNumeralVariant(NSInteger variant, NSString *numeralLanguage) {
   NSString *culture = [[numeralLanguage stringByReplacingOccurrencesOfString:@"_" withString:@"-"] lowercaseString];
   NSString *language = [[culture componentsSeparatedByString:@"-"] firstObject] ?: @"";
@@ -610,8 +576,7 @@ NSString *RDLWithDigits(NSString *text, NSString *digits) {
 id RDLKeptCulture(NSString *store, NSLocale *locale, NSString *variant, id<NSCopying> (^build)(void)) {
   if (locale == nil)
     return build();
-  // The auto-updating locale is the same object whatever the settings say; the
-  // current one is a new object once they change, so it is what is kept under.
+  // The autoupdating locale is one object whatever the settings; the current one changes, so it is the key.
   if (locale == [NSLocale autoupdatingCurrentLocale])
     locale = [NSLocale currentLocale];
   BOOL machines = locale == [NSLocale currentLocale];
@@ -621,9 +586,7 @@ id RDLKeptCulture(NSString *store, NSLocale *locale, NSString *variant, id<NSCop
     kept = [NSMutableDictionary dictionary];
     thread[store] = kept;
   }
-  // Each entry is the locale it was made for and the culture. Under the
-  // machine's own key there is only ever its latest locale: one from before
-  // the settings changed is made again.
+  // Under the machine's key only its latest locale is kept.
   NSString *key = [NSString stringWithFormat:@"%@\x1f%@\x1f%@", machines ? @"machine" : @"named",
                                              [locale localeIdentifier], variant];
   NSArray *entry = kept[key];
@@ -637,7 +600,7 @@ id RDLKeptCulture(NSString *store, NSLocale *locale, NSString *variant, id<NSCop
 NSLocale *RDLLocaleForLanguage(NSString *language) {
   if ([language length] == 0)
     return [NSLocale currentLocale];
-  // RDL writes "de-DE"; NSLocale wants "de_DE". Nothing else differs.
+  // RDL writes "de-DE"; NSLocale wants "de_DE".
   NSString *ident = [language stringByReplacingOccurrencesOfString:@"-" withString:@"_"];
   return [NSLocale localeWithLocaleIdentifier:ident] ?: [NSLocale currentLocale];
 }
@@ -645,8 +608,7 @@ NSLocale *RDLLocaleForLanguage(NSString *language) {
 NSString *RDLHostLanguage(void) {
   NSString *ident = [[NSLocale currentLocale] localeIdentifier];
   NSString *culture = [ident stringByReplacingOccurrencesOfString:@"_" withString:@"-"];
-  // An identifier can carry more than the culture ("en_US@calendar=..."), and
-  // RDL's Language is only ever the culture.
+  // An identifier may carry more than the culture ("en_US@calendar=...").
   NSRange at = [culture rangeOfString:@"@"];
   if (at.location != NSNotFound)
     culture = [culture substringToIndex:at.location];
@@ -655,13 +617,12 @@ NSString *RDLHostLanguage(void) {
 
 BOOL RDLLanguageIsKnown(NSString *language) {
   if ([language length] == 0)
-    return YES;  // "the machine's own" is always a language
+    return YES;
   NSString *ident = [language stringByReplacingOccurrencesOfString:@"-" withString:@"_"];
   for (NSString *known in [NSLocale availableLocaleIdentifiers])
     if ([known caseInsensitiveCompare:ident] == NSOrderedSame)
       return YES;
-  // A bare language with no country -- "de", "fr" -- is a culture too, and is
-  // not in the list of identifiers, which pairs them with countries.
+  // A bare language ("de") is a culture too, though not in the identifier list.
   NSString *base = [[ident componentsSeparatedByString:@"_"] firstObject];
   if ([base length] && [ident isEqualToString:base])
     for (NSString *code in [NSLocale ISOLanguageCodes])

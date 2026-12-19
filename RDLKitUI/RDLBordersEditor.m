@@ -6,9 +6,7 @@
 #import "RDLInspectorFields.h"
 #import "RDLPane.h"
 
-// The five borders the panel edits, in the order its rows are in: the default
-// first, then the four edges. The key path each one is written to is the only
-// place the model's names appear.
+// Row order: the default, then the four edges.
 static const RDLBoxEdge kRDLBorderRows[] = {RDLBoxEdgeUnspecified, RDLBoxEdgeTop, RDLBoxEdgeBottom,
                                             RDLBoxEdgeLeft, RDLBoxEdgeRight};
 static const NSUInteger kRDLBorderRowCount = sizeof(kRDLBorderRows) / sizeof(kRDLBorderRows[0]);
@@ -29,8 +27,7 @@ static NSString *RDLBorderKeyPath(RDLBoxEdge edge) {
   return @"style.border";
 }
 
-// A border states nothing at all: no style, no width, no colour. Such an edge
-// is removed rather than written, so a file does not grow empty elements.
+// Such an edge is removed rather than written as an empty element.
 static BOOL RDLBorderStatesNothing(RDLBorder *b) {
   return b == nil || (b.style == RDLBorderStyleUnspecified && b.width == nil && [b.color length] == 0);
 }
@@ -54,8 +51,6 @@ static BOOL RDLBordersEqual(RDLBorder *a, RDLBorder *b) {
 @property (nonatomic, strong) IBOutlet NSTextField *leftWidthField, *rightWidthField;
 @property (nonatomic, strong) IBOutlet NSTextField *defaultColorField, *topColorField, *bottomColorField;
 @property (nonatomic, strong) IBOutlet NSTextField *leftColorField, *rightColorField;
-// A colour is chosen the way it is chosen everywhere else here: a well beside
-// the field, which still holds the colour as RDL writes it.
 @property (nonatomic, strong) IBOutlet NSColorWell *defaultColorWell, *topColorWell, *bottomColorWell;
 @property (nonatomic, strong) IBOutlet NSColorWell *leftColorWell, *rightColorWell;
 @end
@@ -67,8 +62,6 @@ static BOOL RDLBordersEqual(RDLBorder *a, RDLBorder *b) {
   BOOL _placesItemInCell;
 }
 
-// The controls of one row, looked up by the row's edge so the rest of the
-// class never mentions an outlet by name.
 - (NSPopUpButton *)stylePopForEdge:(RDLBoxEdge)edge {
   switch (edge) {
   case RDLBoxEdgeTop:
@@ -133,9 +126,6 @@ static BOOL RDLBordersEqual(RDLBorder *a, RDLBorder *b) {
   return _defaultColorWell;
 }
 
-// A colour chosen in a well goes into the field beside it, which is what the
-// panel reads when it applies: the field is still where the colour is stated,
-// so a colour typed in and a colour picked are the same thing.
 - (void)colorWellPicked:(id)sender {
   for (NSUInteger i = 0; i < kRDLBorderRowCount; i++) {
     RDLBoxEdge edge = kRDLBorderRows[i];
@@ -146,16 +136,12 @@ static BOOL RDLBordersEqual(RDLBorder *a, RDLBorder *b) {
   }
 }
 
-// What the item states on an edge today, straight from the model rather than
-// from -borderForEdge:, which answers what is drawn once the default is taken
-// into account.
+// Straight from the model: -borderForEdge: answers the effective border, with the default applied.
 - (RDLBorder *)statedBorderForEdge:(RDLBoxEdge)edge {
   return [_item valueForKeyPath:RDLBorderKeyPath(edge)];
 }
 
-// Every style in the vocabulary, with "takes the default's" first. An edge
-// that states nothing is not the same as one that states None, so the list
-// says both.
+// "Default" first: stating nothing differs from stating None.
 - (void)fillStylePop:(NSPopUpButton *)pop forEdge:(RDLBoxEdge)edge {
   [pop removeAllItems];
   [pop addItemWithTitle:edge == RDLBoxEdgeUnspecified ? @"(not stated)" : @"(the default's)"];
@@ -202,7 +188,6 @@ static BOOL RDLBordersEqual(RDLBorder *a, RDLBorder *b) {
   if (ed == nil)
     return nil;
   ed->_placesItemInCell = YES;
-  // The text box is the panel's business, not the person's: they chose a cell.
   [ed.window setTitle:@"Borders — Cell"];
   return ed;
 }
@@ -236,16 +221,13 @@ static BOOL RDLBordersEqual(RDLBorder *a, RDLBorder *b) {
       [[[self colorFieldForEdge:edge] stringValue] stringByTrimmingCharactersInSet:
                                                       [NSCharacterSet whitespaceCharacterSet]];
   b.color = [color length] ? color : nil;
-  // The panel's own expressions are not edited here, so whatever the item had
-  // is carried across rather than dropped.
+  // Border expressions aren't edited here, so they are carried across.
   b.expressions = [self statedBorderForEdge:edge].expressions;
   return b;
 }
 
 - (BOOL)apply {
-  // Whatever field is being typed in is written back first, or the last thing
-  // typed is dropped. The window does that, not the panel object: -commitEditing
-  // is the NSEditor protocol, which a plain object declares but does not answer.
+  // -commitEditing is NSEditor, which a plain object declares but doesn't answer; the window ends editing instead.
   [_window endEditingFor:nil];
   BOOL changed = NO;
   for (NSUInteger i = 0; i < kRDLBorderRowCount; i++)
@@ -255,10 +237,8 @@ static BOOL RDLBordersEqual(RDLBorder *a, RDLBorder *b) {
   if (!changed)
     return YES;
 
-  // All five as one step: undo puts the whole panel back, not one edge of it.
   [_context.editor beginGroup:@"Borders"];
-  // A cell's blank text box goes in first, so the borders are written onto
-  // an item in the report -- and one undo takes both away again.
+  // The cell's blank text box goes in first, in the same undo group.
   if (_placesItemInCell && ![_context addItemToSelectedEmptyCell:_item]) {
     [_context.editor endGroup];
     return NO;

@@ -30,7 +30,6 @@
 #import "RDLTextAttributes.h"
 #import "RDLInspectorViewParts.h"
 
-// The delegate methods the class says it answers are answered here.
 #pragma clang diagnostic ignored "-Wobjc-protocol-method-implementation"
 
 @implementation RDLInspectorView (RDLApply)
@@ -41,8 +40,7 @@
   [self changed:[obj object]];
 }
 
-// Expression completion (XPath-editor style): `!` pops the member list, and
-// Escape completes function names, in any inspector text field.
+// `!` pops the member list and Escape completes function names.
 - (void)controlTextDidChange:(NSNotification *)n {
   if (_completing)
     return;
@@ -69,12 +67,9 @@
   return RDLExpressionCompletions([textView string], charRange, scope);
 }
 
-// Controls whose state follows another's value.
 - (void)syncDependentControls {
   RDLItem *it = [self.context selectedItem];
   if ([it isKindOfClass:[RDLImage class]]) {
-    // The report's pictures are what an Embedded image shows, and a type is
-    // what a Database image's bytes need.
     RDLImageSource source = [(RDLImage *)it source];
     [self.imageEmbeddedPop setEnabled:source == RDLImageSourceEmbedded];
     [self.imageImportButton setEnabled:source == RDLImageSourceEmbedded];
@@ -84,9 +79,7 @@
   if (![it isKindOfClass:[RDLChart class]])
     return;
   RDLChart *chart = (RDLChart *)it;
-  // A title's position is written with the title, and there may be none.
   [self.chartTitlePositionPop setEnabled:chart.chartTitle != nil];
-  // Only a Custom palette reads its colours; the button says how many there are.
   NSUInteger colors = [chart.customPaletteColors count];
   [self.customColorsButton setEnabled:chart.palette == RDLChartPaletteCustom];
   [self.customColorsButton setTitle:colors ? [NSString stringWithFormat:@"Custom Colours (%lu)…", (unsigned long)colors]
@@ -106,29 +99,21 @@
   RDLSelection *sel = self.context.selection;
   RDLItem *it = [self.context selectedItem];
 
-  // Most fields are a plain read-and-write of one model value. A change like
-  // that does not reload the inspector, so what depends on it is updated here.
+  // A plain write doesn't reload the inspector, so dependents are updated here.
   if ([self.bindings applyControl:sender editor:editor item:it bandKey:sel.bandKey]) {
     [self syncDependentControls];
     return;
   }
 
-  // The rest are composites: each writes more than one property and must undo
-  // as a single step.
+  // Composites write several properties and must undo as one step.
   if (sender == self.nameField && it != nil) {
-    // A name that is not an RDL name, or is another item's, is refused and the
-    // field goes back to the name the item has.
+    // An invalid or duplicate name is refused and the field reverts.
     NSString *name = [[self.nameField stringValue]
         stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    // The name it already has: nothing to take, and nothing to say. Return
-    // applies the field and then ends its editing, which applies it again --
-    // by then holding the old name, put back by the refusal -- and saying
-    // "nothing wrong" here cleared the reason the moment it was given.
+    // Return applies the field twice (again on end editing); clearing the reason here erased it at once.
     if ([name isEqualToString:it.name ?: @""])
       return;
-    // Refused in words, not in a beep: a name with a space in it is the
-    // commonest thing to type, and being handed the old name back with no
-    // reason reads as the field having eaten the edit.
+    // Refused with a reason, not a beep.
     NSString *why = [self.context.report whyItemName:name isRefusedFor:it];
     [self sayAboutTheName:why];
     if (why != nil || ![editor renameItem:it to:name]) {
@@ -138,25 +123,20 @@
     return;
   }
   if (sender == self.valueField && it != nil) {
-    // -controlTextDidEndEditing: fires whenever the field resigns first
-    // responder, not only when something was typed, and opening the rich-text
-    // panel is enough to do that. -setPlainValue:ofItem: is the one that knows
-    // an unchanged value is not an edit and must leave the runs alone.
+    // Fires on any resign (opening the rich-text panel too); -setPlainValue:ofItem: leaves runs alone when unchanged.
     [editor setPlainValue:[self.valueField stringValue] ofItem:it];
     return;
   }
 
   if (sender == self.bandBGField && sel.scope == RDLSelectionScopeBand) {
-    // Read before anything changes: making the style is an edit, the inspector
-    // reloads on it, and the field then shows the colour the band had -- none.
+    // Read first: making the style is an edit that reloads the inspector and resets the field.
     NSString *color = [[self.bandBGField stringValue]
         stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
     [editor setBackgroundColor:color ofBandWithKey:sel.bandKey];
     return;
   }
 
-  // Page dimensions and margins carry the body width with them, so the
-  // dependency lives in RDLEditor rather than here.
+  // Page dimensions carry the body width, a dependency kept in RDLEditor.
   if ([self applyCellControl:sender] || [self applyRowHeightControl:sender] ||
       [self applyToggleControl:sender item:it] || [self applyHideDuplicatesControl:sender item:it] ||
       [self applyEmbeddedImageControl:sender item:it])

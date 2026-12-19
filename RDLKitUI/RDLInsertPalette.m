@@ -8,7 +8,7 @@ NSString * const RDLPaletteDragType = @"org.rdl.designer.palette-binding";
 NSString * const RDLPaletteExpressionKey = @"expression";
 NSString * const RDLPaletteLabelKey = @"label";
 
-// A row is a header or an entry; only an entry drags.
+// Only an entry drags.
 static NSString * const kRDLPaletteHeader = @"header";
 
 @interface RDLInsertPalette () <NSTableViewDataSource, NSTableViewDelegate>
@@ -28,18 +28,13 @@ static NSString * const kRDLPaletteHeader = @"header";
   if (!RDLLoadPaneNib(self, @"RDLInsertPalette"))
     return nil;
   RDLFillHost(self, _content);
-  // What a drag from here is: a copy, into this application. Without saying
-  // so the drag carries the "cannot drop" badge the whole way across the
-  // window, whatever the canvas answers when it arrives -- a table's drags are
-  // for nothing at all until its source mask says otherwise.
+  // Without it a table's drags carry the "cannot drop" badge throughout.
   [_table setDraggingSourceOperationMask:NSDragOperationCopy forLocal:YES];
   [_table setDraggingSourceOperationMask:NSDragOperationNone forLocal:NO];
   [self reload];
   return self;
 }
 
-// Rebuilt from the report each time: a field added to a dataset should be
-// draggable without reopening anything.
 - (void)reload {
   NSMutableArray *rows = [NSMutableArray array];
   RDLReport *report = _context.report;
@@ -63,8 +58,7 @@ static NSString * const kRDLPaletteHeader = @"header";
     header(ds.name ?: @"Dataset");
     for (RDLField *f in [ds fields])
       if ([f.name length])
-        // A calculated field drags the same way, but it is not a column of the
-        // data and the list says so -- fx is the mark Report Builder uses.
+        // fx marks a calculated field, as in Report Builder.
         entry([f isCalculated] ? [NSString stringWithFormat:@"%@  fx", f.name] : f.name,
               [RDLValue sourceReadingField:f.name]);
   }
@@ -95,7 +89,6 @@ static NSString * const kRDLPaletteHeader = @"header";
                               : [@"   " stringByAppendingString:r[RDLPaletteLabelKey]];
 }
 
-// A header names a section; there is nothing to bind to it.
 - (BOOL)tableView:(NSTableView *)tableView shouldSelectRow:(NSInteger)row {
   (void)tableView;
   return row >= 0 && row < (NSInteger)[_rows count] && _rows[(NSUInteger)row][kRDLPaletteHeader] == nil;
@@ -113,7 +106,7 @@ static NSString * const kRDLPaletteHeader = @"header";
   return YES;
 }
 
-// The row's binding, or nil for a header and for anything out of range.
+// nil for a header or out of range.
 - (NSDictionary *)bindingForRow:(NSInteger)row {
   if (row < 0 || row >= (NSInteger)[_rows count])
     return nil;

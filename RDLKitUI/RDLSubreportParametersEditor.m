@@ -5,15 +5,11 @@
 #import "RDLExpressionEditor.h"
 #import "RDLPane.h"
 
-// One row of the table. Its own object rather than an RDLSubreportParameter
-// under edit, so cancelling costs nothing: the item's parameters are only
-// replaced when the panel is accepted.
+// A copy, so cancelling costs nothing: the item's parameters are replaced only on accept.
 @interface RDLSubreportParamRow : NSObject
 @property (nonatomic, copy) NSString *name;
 @property (nonatomic, copy) NSString *value;
-// Omit: when this is true the parameter is not passed at all, and the
-// subreport falls back to its own default. Written as an expression, because
-// "omit this one when the master row has no customer" is the reason to use it.
+// An expression: when true the parameter isn't passed and the subreport uses its own default.
 @property (nonatomic, copy) NSString *omit;
 @end
 
@@ -33,10 +29,7 @@
   RDLReport *_report;
 }
 
-// The parameter names the subreport declares, in the order it declares them.
-// Empty when its definition has not been loaded -- which is not the same as a
-// subreport with no parameters, and the panel says so rather than pretending
-// the list is complete.
+// Empty when the definition isn't loaded, which is not the same as no parameters.
 - (NSArray<NSString *> *)declaredNames {
   NSMutableArray *names = [NSMutableArray array];
   for (RDLParameter *p in _subreport.definition.parameters)
@@ -45,10 +38,7 @@
   return names;
 }
 
-// What the name popup shows for one row: every parameter the subreport
-// declares, plus this row's own name when that is not one of them. A name the
-// definition does not declare is still what this row passes, and hiding it
-// would make the popup show a different parameter than the row holds.
+// Includes the row's own name even if undeclared, or the popup would show a different parameter.
 - (NSArray<NSString *> *)itemsForRow:(RDLSubreportParamRow *)row {
   NSMutableArray *items = [[self declaredNames] mutableCopy];
   if ([row.name length] && ![items containsObject:row.name])
@@ -89,16 +79,13 @@
     return nil;
   [ed.window center];
   NSInteger code = [NSApp runModalForWindow:ed.window];
-  [[ed.table window] makeFirstResponder:nil];  // commit whatever cell was being typed in
+  [[ed.table window] makeFirstResponder:nil];
   NSArray *edited = [ed parameters];
   [ed.window orderOut:nil];
   return code == NSModalResponseOK ? edited : nil;
 }
 
 - (void)prepareTable {
-  // The value a parameter gets is an expression -- "=Fields!No.Value" is the
-  // ordinary case -- so it gets the cell the tablix and filter editors give
-  // theirs: coloured, with f(x) for the row.
   NSTableColumn *values = [_table tableColumnWithIdentifier:@"value"];
   RDLExpressionCell *valueCell = [[RDLExpressionCell alloc] init];
   [valueCell setEditable:YES];
@@ -107,8 +94,6 @@
   valueCell.buttonAction = @selector(editValueExpression:);
   [values setDataCell:valueCell];
 
-  // The name comes from a list when there is one to come from: nobody should
-  // have to remember how the other file spells its parameters.
   if ([[self declaredNames] count]) {
     NSPopUpButtonCell *pop = [[NSPopUpButtonCell alloc] initTextCell:@"" pullsDown:NO];
     [pop setBordered:NO];
@@ -116,8 +101,6 @@
   }
 }
 
-// What is still missing, said where the person can act on it: a subreport
-// renders nothing useful when a parameter it needs has no value.
 - (void)showHint {
   NSArray<NSString *> *declared = [self declaredNames];
   if (_subreport.definition == nil) {
@@ -152,8 +135,7 @@
 - (void)addParameter:(id)sender {
   (void)sender;
   RDLSubreportParamRow *row = [[RDLSubreportParamRow alloc] init];
-  // Start on the first parameter the subreport declares and has not been given
-  // a value: the row a person adds is nearly always that one.
+  // Start on the first declared parameter not yet given a value.
   row.name = @"";
   for (NSString *name in [self declaredNames]) {
     BOOL passed = NO;
@@ -184,10 +166,7 @@
   [self showHint];
 }
 
-// f(x) in a value cell: the expression editor for that row, written back into
-// the row the table is showing. The cell edit is ended first -- running a modal
-// panel while a table is still editing a cell leaves the field editor behind
-// the panel, which is a hang rather than a bug you can see.
+// The cell edit ends first: a modal panel over an editing table leaves the field editor behind it and hangs.
 - (void)editValueExpression:(id)sender {
   (void)sender;
   NSInteger row = [_table clickedRow];
@@ -220,7 +199,7 @@
   NSMutableArray *out = [NSMutableArray array];
   for (RDLSubreportParamRow *row in _rows) {
     if ([row.name length] == 0)
-      continue;  // a parameter with no name is not one
+      continue;
     RDLSubreportParameter *p = [[RDLSubreportParameter alloc] init];
     p.name = row.name;
     p.value = [RDLValue valueWithSource:row.value ?: @""];

@@ -2,13 +2,10 @@
 #import "RDLRichTextFormatter.h"
 
 NSString * const RDLExpressionRunAttributeName = @"RDLExpressionRun";
-// The expressions in a run's style, and in a paragraph's, ride on their text:
-// the editor shows what they cannot evaluate as the textbox's own style, so
-// reading the style back off the attributes alone would drop them.
+// Unevaluable style expressions are shown as the base style, so they are carried on the text to survive the round trip.
 static NSString *const RDLRunStyleExpressionsAttributeName = @"RDLRunStyleExpressions";
 static NSString *const RDLParagraphStyleExpressionsAttributeName = @"RDLParagraphStyleExpressions";
-// A run's Label, ToolTip, link and MarkupType, which the editor has no way to
-// show: an RDLTextRun holding just those.
+// Run properties the editor can't show (Label, ToolTip, link, MarkupType).
 static NSString *const RDLRunOwnPropertiesAttributeName = @"RDLRunOwnProperties";
 #import "RDLKit.h"
 #import "RDLCompatibility.h"
@@ -19,9 +16,7 @@ static BOOL RDLStyleIsEmpty(RDLStyle *s) {
          s.textAlign == RDLTextAlignUnspecified && [s.expressions isEmpty];
 }
 
-// A style holding only what differs from the textbox base style. Every font
-// comparison runs against the *resolved* base font, so a missing family that
-// the platform substitutes does not read as a deliberate override.
+// Only what differs from the base; fonts compare against the resolved base so a substituted family isn't an override.
 static RDLStyle *RDLSparseRunStyle(NSDictionary *attrs, RDLStyle *base) {
   RDLStyle *s = [[RDLStyle alloc] init];
   NSFont *baseFont = [RDLTextAttributes fontForStyle:base scale:1.0];
@@ -80,8 +75,6 @@ BOOL RDLTextboxHoldsRichText(RDLTextbox *box) {
     return NO;
   for (RDLParagraph *paragraph in box.paragraphs)
     for (RDLTextRun *run in paragraph.runs)
-      // An expression is the one a plain field cannot show at all; a run with
-      // a style of its own is the one it cannot keep.
       if (run.value.isExpression || run.style != nil)
         return YES;
   return NO;
@@ -96,8 +89,7 @@ BOOL RDLTextboxHoldsRichText(RDLTextbox *box) {
 + (NSAttributedString *)oneLineForItem:(RDLTextbox *)item {
   NSAttributedString *full = [self attributedStringForItem:item];
   NSMutableAttributedString *line = [full mutableCopy];
-  // Paragraphs become one line with a mark between them: a field shows one
-  // line whatever it is given, and a silent join would read as one paragraph.
+  // A visible mark between paragraphs; a silent join would read as one.
   for (NSInteger at = (NSInteger)[line length] - 1; at >= 0; at--) {
     unichar c = [[line string] characterAtIndex:(NSUInteger)at];
     if (c == '\n' || c == '\r')
@@ -106,7 +98,6 @@ BOOL RDLTextboxHoldsRichText(RDLTextbox *box) {
   NSRange all = NSMakeRange(0, [line length]);
   if (all.length == 0)
     return line;
-  // An expression reads as a pill here as it does in the editor.
   [line removeAttribute:NSBackgroundColorAttributeName range:all];
   RDLEnumerateAttribute(line, RDLExpressionRunAttributeName, all, ^(id value, NSRange range, BOOL *stop) {
     (void)stop;
@@ -129,10 +120,7 @@ BOOL RDLTextboxHoldsRichText(RDLTextbox *box) {
 
 + (NSAttributedString *)attributedStringForItem:(RDLTextbox *)item {
   if ([item.paragraphs count] == 0) {
-    // A textbox that is one plain value, not paragraphs yet. If that value is
-    // an expression it is still an expression run -- the whole of it -- and has
-    // to arrive in the editor as one, or the first thing the editor does is
-    // turn it into literal text that happens to begin with "=".
+    // An expression value must arrive as an expression run, not literal text starting with "=".
     NSMutableAttributedString *plain =
         [[RDLTextAttributes attributedStringForText:item.value.source ?: @""
                                               style:item.style
@@ -147,8 +135,7 @@ BOOL RDLTextboxHoldsRichText(RDLTextbox *box) {
       [[RDLTextAttributes attributedStringForParagraphs:[item paragraphsAsWritten]
                                              baseStyle:item.style
                                                  scale:1.0] mutableCopy];
-  // The kit builds the text; the runs that are expressions are marked here,
-  // walking the same paragraphs in the same order so the ranges line up.
+  // Walks the paragraphs in the kit's order so the ranges line up.
   NSUInteger at = 0;
   BOOL first = YES;
   NSArray<NSString *> *markers = [RDLTextAttributes listMarkersForParagraphs:item.paragraphs];
@@ -180,7 +167,6 @@ BOOL RDLTextboxHoldsRichText(RDLTextbox *box) {
                     range:NSMakeRange(at, length)];
       at += length;
     }
-    // The paragraph's, over its text and the newline ending it.
     NSUInteger end = MIN(para == [item.paragraphs lastObject] ? at : at + 1, [out length]);
     if (para.style && ![para.style.expressions isEmpty] && end > paraStart)
       [out addAttribute:RDLParagraphStyleExpressionsAttributeName
@@ -212,8 +198,6 @@ BOOL RDLTextboxHoldsRichText(RDLTextbox *box) {
   item.paragraphs = r.paragraphs;
 }
 
-// Walks `text` paragraph by paragraph, run by run. Returns YES when the result
-// needs Paragraphs to be faithful.
 + (BOOL)convert:(NSAttributedString *)text
         forItem:(RDLTextbox *)item
      paragraphs:(NSMutableArray **)outParagraphs
@@ -235,8 +219,7 @@ BOOL RDLTextboxHoldsRichText(RDLTextbox *box) {
     RDLParagraph *para = [[RDLParagraph alloc] init];
     NSMutableString *paraText = [NSMutableString string];
     RDLTextAlign paraAlign = RDLTextAlignUnspecified;
-    // The paragraph's indents, spacing and list style ride on its characters,
-    // the newline ending it included, so an empty paragraph keeps them too.
+    // Paragraph attributes include the ending newline, so an empty paragraph keeps them.
     NSUInteger probe = paraRange.length ? paraRange.location : paraEnd;
     RDLParagraphLayout *layout = probe < len ? [text attribute:RDLParagraphLayoutAttributeName
                                                  atIndex:probe
@@ -262,13 +245,10 @@ BOOL RDLTextboxHoldsRichText(RDLTextbox *box) {
       NSDictionary *attrs = [text attributesAtIndex:loc effectiveRange:&eff];
       NSRange runRange = NSIntersectionRange(eff, paraRange);
       RDLTextRun *run = [[RDLTextRun alloc] init];
-      // A marked run carries its expression; the text it shows is that source,
-      // but the mark is what says it was meant as one rather than as a literal
-      // that happens to begin with "=".
+      // The mark, not a leading "=", is what makes it an expression.
       NSString *expression = attrs[RDLExpressionRunAttributeName];
       NSString *written = [expression length] ? expression : [plain substringWithRange:runRange];
-      // A list marker is drawn, not typed: leave it out, and keep only what was
-      // typed after it if the editor carried the marker's attributes onward.
+      // List markers are drawn, not typed.
       NSString *marker = attrs[RDLListMarkerAttributeName];
       if ([marker length] && ![expression length]) {
         NSString *typed = [written hasPrefix:marker] ? [written substringFromIndex:[marker length]]
@@ -303,10 +283,7 @@ BOOL RDLTextboxHoldsRichText(RDLTextbox *box) {
     }
     if ([para.runs count] == 0)
       [para.runs addObject:[[RDLTextRun alloc] init]];
-    // What the editor shows for text nobody has aligned. General -- the spec's
-    // default -- draws text left, and NSTextView reports Left for a paragraph
-    // with no alignment of its own, so a paragraph saying Left over a base of
-    // General is saying nothing and must not make the text rich.
+    // NSTextView reports Left for unaligned text, which General (the spec default) draws as left; not a rich change.
     RDLTextAlign baseAlign = base.textAlign;
     if (baseAlign == RDLTextAlignUnspecified || baseAlign == RDLTextAlignGeneral)
       baseAlign = RDLTextAlignLeft;
@@ -331,10 +308,7 @@ BOOL RDLTextboxHoldsRichText(RDLTextbox *box) {
       break;
     }
   }
-  // Note: multiple paragraphs alone do NOT make it rich. Plain multi-line text
-  // round-trips perfectly through `value` with newlines, and emitting
-  // Paragraphs for it would add noise to every saved report. Lines of which one
-  // is an expression are not one value, though.
+  // Multiple plain lines round-trip through `value`; only an expression among them needs Paragraphs.
   if ([paragraphs count] > 1 && holdsExpression)
     rich = YES;
   if (outParagraphs)

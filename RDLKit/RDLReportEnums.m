@@ -3,14 +3,9 @@
 #import "RDLCode.h"
 #import "RDLReportInternal.h"
 
-// What RDLReport.h's enumerations are called in a file, the small chart
-// classes, the chart palettes and the report unit's conversions.
-
 #pragma mark - Enum <-> RDL wire strings
 
-// One table per vocabulary, index 0 being the Unspecified case. Matching is
-// case-insensitive because real .rdl files in the wild are inconsistent about
-// it; writing always uses MS-RDL's own spelling.
+// Index 0 is Unspecified. Case-insensitive because real .rdl files are inconsistent; writing uses MS-RDL's spelling.
 static NSInteger RDLEnumFromString(NSString *s, const char *const *names, NSInteger count) {
   if ([s length] == 0)
     return 0;
@@ -289,8 +284,7 @@ static const NSInteger kRDLFieldDataTypeNamesCount =
     (NSInteger)(sizeof(kRDLFieldDataTypeNames) / sizeof(*kRDLFieldDataTypeNames));
 RDLFieldDataType RDLFieldDataTypeFromString(NSString *s) {
   NSString *bare = [s hasPrefix:@"System."] ? [s substringFromIndex:7] : s;
-  // The names RDL uses are not all the names .NET uses. A whole-number type
-  // goes in the signed one that holds its range.
+  // RDL's names are not all .NET's; a whole-number type goes in the signed one that holds its range.
   NSDictionary<NSString *, NSString *> *dotNet = @{
     @"byte" : @"Short", @"sbyte" : @"Short", @"int16" : @"Short", @"uint16" : @"Integer", @"int32" : @"Integer",
     @"uint32" : @"Long", @"int64" : @"Long", @"uint64" : @"Decimal", @"double" : @"Float"
@@ -463,12 +457,7 @@ NSString *RDLStringFromChartAxisTitlePosition(RDLChartAxisTitlePosition v) {
 }
 @end
 
-// Series colours. The named palettes are Microsoft's own -- the colours the
-// .NET chart control SSRS draws with gives them, in its order -- so a chart
-// asking for one looks as it does there. Default and the Pacific palettes are
-// not published; they keep this kit's own muted colours, Pacific sharing
-// Default's, and PacificLight and PacificSemiTransparent this kit's light and
-// see-through ones. Custom has none of its own: they are the chart's.
+// The named palettes are the .NET chart control's colours, in its order; Default and Pacific are unpublished and use this kit's own.
 NSArray<NSString *> *RDLColorsForChartPalette(RDLChartPalette palette) {
   switch (palette) {
   case RDLChartPalettePastel:

@@ -6,9 +6,7 @@ int main(int argc, const char *argv[]) {
   (void)argv;
   @autoreleasepool {
     [NSApplication sharedApplication];
-    // Before anything opens: the shared controller is what puts itself in the
-    // responder chain ahead of the app delegate, so File > Open, Save and
-    // Close reach the document rather than a fallback.
+    // Created first so it sits ahead of the app delegate in the responder chain.
     (void)[NSDocumentController sharedDocumentController];
     RDLAppDelegate *delegate = [[RDLAppDelegate alloc] init];
     [NSApp setDelegate:delegate];

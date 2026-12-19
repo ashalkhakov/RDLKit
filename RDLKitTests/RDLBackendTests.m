@@ -10,15 +10,6 @@ static NSString *RDLEnt(NSString *name) {
 @end
 @implementation RDLBackendTests
 
-// GNUstep asserts that the shared application exists before anything touches a
-// font -- "The shared NSApplication instance must be created before methods
-// that need the backend may be called" -- and measuring text does. Cocoa is
-// laxer and does not mind.
-//
-// Per test rather than per class: +setUp is a later addition to XCTest and
-// GNUstep's implementation does not call it, which the font assertion proved
-// by surviving one. -setUp every implementation has, and -sharedApplication
-// is idempotent.
 - (void)testBackendRegistry {
   NSArray *named = [[RDLGenerator backends] valueForKey:@"name"];
   if (![named containsObject:@"HTML"] || ![named containsObject:@"PDF"])
@@ -101,18 +92,10 @@ static NSString *RDLEnt(NSString *name) {
     XCTFail(@"%@", [NSString stringWithFormat:@"PDF magic %@", head]);
 }
 
-// The PDF backend renders through AppKit's printing machinery -- it lays the
-// pages into an RDLView and asks the view for its PDF -- which is the one
-// thing in this kit that behaves differently on the two platforms. It was
-// skipped in the GNUstep CI job for a year because that path was reported to
-// hang headless; it does not, and this is what says so on every run.
+// Runs on GNUstep too: the printing path was once reported to hang headless, and does not.
 - (void)testPDFBackendPaginatesOnBothPlatforms {
-  // A report of one page, and the same report with three pages' worth of body
-  // on the same paper.
   RDLReport * (^invoice)(NSUInteger) = ^RDLReport *(NSUInteger pages) {
-    // Built here rather than from the shared fixture: what this is about is
-    // how many pages come out, so the report has nothing on it but the marks
-    // that make the pages.
+    // Nothing on the report but the marks that make the pages.
     RDLReport *r = [RDLReport emptyReportNamed:@"Paged"];
     r.page.pageWidth = 8.5;
     r.page.pageHeight = 4;
@@ -132,9 +115,7 @@ static NSString *RDLEnt(NSString *name) {
     return r;
   };
   NSUInteger (^pageObjectsIn)(NSData *) = ^NSUInteger(NSData *pdf) {
-    // Only the ones the writer left in plain sight: a backend that puts its
-    // page objects in compressed object streams -- cairo's does -- shows none
-    // here, and the caller treats that as "cannot tell" rather than as zero.
+    // Compressed object streams (cairo's) show none here; the caller treats that as "cannot tell".
     NSString *text = [[NSString alloc] initWithData:pdf encoding:NSISOLatin1StringEncoding];
     NSUInteger found = 0, at = 0;
     while (at < [text length]) {
@@ -173,7 +154,6 @@ static NSString *RDLEnt(NSString *name) {
     NSString *whole = [[NSString alloc] initWithData:pdf encoding:NSISOLatin1StringEncoding];
     if ([whole rangeOfString:@"%%EOF"].location == NSNotFound)
       XCTFail(@"%@", @"the PDF should be finished off");
-    // One page object per page of the report, where they can be counted.
     NSUInteger objects = pageObjectsIn(pdf);
     if (objects != 0 && objects != pages)
       XCTFail(@"%lu pages should make %lu page objects, made %lu", (unsigned long)pages,
@@ -184,8 +164,6 @@ static NSString *RDLEnt(NSString *name) {
 - (void)testRDLSubset {
   NSError *err = nil;
 
-  // Multi-paragraph / multi-TextRun concatenation, real Chart, List, calculated
-  // fields, dataset filters and embedded images via true RDL 2010 XML.
   NSString *xml = @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2010/01/reportdefinition\">"
                    "<Width>8in</Width>"
                    "<EmbeddedImages><EmbeddedImage Name=\"Logo\"><MIMEType>image/png</MIMEType>"
@@ -234,9 +212,7 @@ static NSString *RDLEnt(NSString *name) {
                    "<Page><PageHeight>11in</PageHeight><PageWidth>8.5in</PageWidth></Page>"
                    "</Report>";
   RDLReport *r = [RDLParser reportFromXMLString:xml error:&err];
-  // The document the report names is in its connect string, so binding is what
-  // gives the datasets their rows -- the same step a host takes before it
-  // renders anything.
+  // The document is in the connect string, so binding gives the datasets their rows.
   [[[RDLDataBinder alloc] init] bindReport:r error:NULL];
   if (r == nil) {
     XCTFail(@"%@", [NSString stringWithFormat:@"subset parse failed: %@", err.localizedDescription]);
@@ -290,7 +266,6 @@ static NSString *RDLEnt(NSString *name) {
   if (list == nil || ![list isKindOfClass:[RDLTablix class]])
     XCTFail(@"%@", @"List should map onto Tablix");
 
-  // Layout: hidden item suppressed, hyperlink and image resolved, list expanded.
   NSArray *pages = [RDLGenerator pagesForReport:r parameters:@{}];
   BOOL sawSecret = NO, sawLink = NO, sawImg = NO, sawW1 = NO, sawChart = NO;
   for (RDLLaidOutPage *p in pages) {
@@ -320,7 +295,6 @@ static NSString *RDLEnt(NSString *name) {
   if (!sawChart)
     XCTFail(@"%@", @"real Chart did not produce data points");
 
-  // HTML backend: data URI, hyperlink anchor, borders and padding CSS, SVG chart.
   id<RDLBackend> html = [RDLGenerator backendNamed:@"HTML"];
   NSString *out = [[NSString alloc] initWithData:[html renderPages:pages title:r.name]
                                         encoding:NSUTF8StringEncoding];
@@ -331,7 +305,6 @@ static NSString *RDLEnt(NSString *name) {
   if ([out rangeOfString:@"<svg"].location == NSNotFound)
     XCTFail(@"%@", @"HTML missing SVG chart");
 
-  // Writer round-trip for new properties.
   NSString *back = [RDLWriter XMLStringFromReport:r];
   for (NSString *needle in @[
          @"EmbeddedImages", @"Hyperlink", @"<Visibility>", @"<Filters>", @"<Value>=Fields!Amount.Value * 2</Value>"
@@ -343,8 +316,6 @@ static NSString *RDLEnt(NSString *name) {
   if (r2 == nil)
     XCTFail(@"%@", @"subset re-parse failed");
 
-  // Styled report built via model: borders, padding, text styles, style
-  // expressions, CanGrow and z-index.
   RDLReport *sr = [RDLReport emptyReportNamed:@"Styles"];
   RDLDataSet *ds = [[RDLDataSet alloc] init];
   ds.name = @"Items";
@@ -367,8 +338,6 @@ static NSString *RDLEnt(NSString *name) {
   tb.style.border.style = RDLBorderStyleSolid;
   tb.style.border.width = [RDLLength points:2];
   tb.style.border.color = @"#ff0000";
-  // A computed style property lives in the style's expression holder now,
-  // rather than being a constant string that happens to start with "=".
   tb.style.expressions = [[RDLStyleExpressions alloc] init];
   tb.style.expressions.backgroundColor =
       [RDLExpr expressionWithSource:@"=IIf(1 > 0, \"#00ff00\", \"#0000ff\")"];
@@ -426,7 +395,6 @@ static NSString *RDLEnt(NSString *name) {
       XCTFail(@"%@", [NSString stringWithFormat:@"HTML missing %@", needle]);
   }
 
-  // New aggregate / running-value functions.
   RDLEvalScope *s = [[RDLEvalScope alloc] init];
   s.report = sr;
   s.dataSet = ds;
@@ -475,7 +443,6 @@ static NSString *RDLEnt(NSString *name) {
   if ([fds.rows count] != 2)
     XCTFail(@"%@", @"dataset rows not restored after layout");
 
-  // Calculated field + dataset filter behavior end to end.
   s.row = r.dataSets.firstObject.rows.firstObject;
   s.dataSet = r.dataSets.firstObject;
   s.report = r;
@@ -487,7 +454,6 @@ static NSString *RDLEnt(NSString *name) {
 - (void)testRDLSubset2 {
   NSError *err = nil;
 
-  // Parameters, warnings and Body style via true RDL 2010 XML.
   NSString *xml =
       @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2010/01/reportdefinition\">"
        "<Width>8in</Width>"
@@ -515,9 +481,7 @@ static NSString *RDLEnt(NSString *name) {
        "<Page><PageHeight>11in</PageHeight><PageWidth>8.5in</PageWidth></Page>"
        "</Report>";
   RDLReport *r = [RDLParser reportFromXMLString:xml error:&err];
-  // The document the report names is in its connect string, so binding is what
-  // gives the datasets their rows -- the same step a host takes before it
-  // renders anything.
+  // The document is in the connect string, so binding gives the datasets their rows.
   [[[RDLDataBinder alloc] init] bindReport:r error:NULL];
   if (r == nil) {
     XCTFail(@"%@", [NSString stringWithFormat:@"subset2 parse failed: %@", err.localizedDescription]);
@@ -540,11 +504,7 @@ static NSString *RDLEnt(NSString *name) {
     XCTFail(@"%@", @"DateTime parameter not parsed");
   if (!note.nullable)
     XCTFail(@"%@", @"Nullable not parsed");
-  // An element this kit does not model fails the parse rather than being
-  // skipped, so the report that comes back is always the report on disk. The
-  // element is invented on purpose: Subreport stood here until it rendered,
-  // and CustomReportItem until it became a placeholder. A name from outside
-  // the schema keeps this about the rule rather than about a feature list.
+  // The element is invented so this stays about the rule, not a feature list.
   NSString *withUnknown = [xml stringByReplacingOccurrencesOfString:@"</ReportItems></Body>"
                                                          withString:
       @"<NotAReportItem Name=\"Odd1\"><Top>1in</Top><Left>0in</Left>"
@@ -582,7 +542,6 @@ static NSString *RDLEnt(NSString *name) {
   if (RDLAsNum(cnt3) != 3)
     XCTFail(@"%@", [NSString stringWithFormat:@"array param Count → %@", cnt3]);
 
-  // Writer round-trip and body background in HTML output.
   NSString *back = [RDLWriter XMLStringFromReport:r];
   for (NSString *needle in @[
          @"<MultiValue>true</MultiValue>", @"<Nullable>true</Nullable>", @"<ParameterValues>",
@@ -592,9 +551,7 @@ static NSString *RDLEnt(NSString *name) {
       XCTFail(@"%@", [NSString stringWithFormat:@"writer omitted %@", needle]);
   }
   RDLReport *r2 = [RDLParser reportFromXMLString:back error:&err];
-  // The multi-value defaults are asserted through the model rather than as
-  // adjacent tags in the text, so the check does not depend on how the XML is
-  // laid out.
+  // Through the model, so the check does not depend on the XML's layout.
   for (RDLParameter *rp in r2.parameters) {
     if (![rp.name isEqualToString:@"Tags"])
       continue;
@@ -613,7 +570,6 @@ static NSString *RDLEnt(NSString *name) {
   if ([out rangeOfString:@"#eeeeff"].location == NSNotFound)
     XCTFail(@"%@", @"HTML missing body background");
 
-  // Crosstab: dynamic column group pivots quarters into columns.
   NSString *cxml =
       @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2010/01/reportdefinition\">"
        "<Width>8in</Width>"
@@ -695,7 +651,6 @@ static NSString *RDLEnt(NSString *name) {
   if (!saw10 || !saw20 || !saw30 || !saw40)
     XCTFail(@"%@", @"crosstab cell sums wrong (want 10/20/30/40)");
 
-  // ResetPageNumber + PageName on a group page break.
   RDLReport *brk = RDLGroupedJobs();
   RDLTablixMember *gm = [(RDLTablix *)brk.body.items.firstObject rowHierarchy].members[1];
   gm.pageBreak = RDLPageBreakLocationBetween;
@@ -735,15 +690,12 @@ static NSString *RDLEnt(NSString *name) {
       [bxml rangeOfString:@"<PageName>"].location == NSNotFound)
     XCTFail(@"%@", @"writer omitted ResetPageNumber/PageName");
 
-  // Body-item KeepTogether: item straddling a slice boundary moves to the next page.
   RDLReport *kt = [RDLReport emptyReportNamed:@"Keep"];
   kt.page.pageHeight = 5;
   kt.page.pageWidth = 8.5;
   kt.page.topMargin = 0.5;
   kt.page.bottomMargin = 0.5;
-  // A head and a foot of its own: a new report has neither, and what this is
-  // about is the room they leave. bodyTop = 0.5 + 0.55; bodyBottom = 5 - 0.5 -
-  // 0.4; avail ≈ 3.05.
+  // A new report has neither head nor foot. bodyTop = 0.5 + 0.55; bodyBottom = 5 - 0.5 - 0.4; avail ≈ 3.05.
   kt.pageHeader.height = 0.55;
   kt.pageFooter.height = 0.4;
   RDLTextbox *keep = [[RDLTextbox alloc] init];
@@ -774,9 +726,7 @@ static NSString *RDLEnt(NSString *name) {
 
 #pragma mark - Colours and border styles
 
-// RDL writes a colour as a name, #rrggbb, #rgb or #aarrggbb -- alpha first.
-// Only #rrggbb used to be read: #80ff0000 came out green, #f80 as the default
-// ink.
+// #aarrggbb is alpha first.
 - (void)testEveryColourFormIsRead {
   CGFloat r = -1, g = -1, b = -1, a = -1;
   if (!RDLColorComponents(@"#80ff0000", &r, &g, &b, &a) || fabs(r - 1) > 0.001 || g > 0.001 ||
@@ -795,9 +745,7 @@ static NSString *RDLEnt(NSString *name) {
                                               RDLHexFromColor(RDLColorFromHex(@"#80ff0000"))]);
 }
 
-// The HTML page gets colours CSS reads the same way -- rgba() for alpha, since
-// CSS would take #aarrggbb's alpha from the wrong end -- and every border
-// style, not just solid, dashed, dotted and double.
+// rgba() for alpha: CSS would take #aarrggbb's alpha from the wrong end.
 - (void)testHTMLWritesColoursAndBorderStylesCSSCanRead {
   RDLReport *r = [RDLReport emptyReportNamed:@"Swatches"];
   RDLTextbox *tb = [[RDLTextbox alloc] init];
@@ -825,9 +773,7 @@ static NSString *RDLEnt(NSString *name) {
 }
 
 
-// rdlgen, wherever this run built it: named by RDLGEN (GNUstep's run-tests
-// passes it), or beside this bundle, which is where Xcode puts the tool the
-// test target depends on.
+// Named by RDLGEN (GNUstep's run-tests), or beside this bundle (Xcode).
 static NSString *RDLGenTool(void) {
   NSString *named = [[[NSProcessInfo processInfo] environment] objectForKey:@"RDLGEN"];
   if ([named length])
@@ -837,8 +783,6 @@ static NSString *RDLGenTool(void) {
   return [products stringByAppendingPathComponent:@"rdlgen"];
 }
 
-// Runs rdlgen, which makes no application object of its own, and answers its
-// exit status; what it printed comes back in *output.
 static int RDLRunGenerator(NSArray *arguments, NSString **output) {
   NSTask *task = [[NSTask alloc] init];
   [task setLaunchPath:RDLGenTool()];
@@ -858,13 +802,7 @@ static int RDLRunGenerator(NSArray *arguments, NSString **output) {
   return [task terminationStatus];
 }
 
-// A tool that only generates reports never makes an NSApplication, and on
-// GNUstep the text system is not there until one is: CanGrow and CanShrink
-// text is measured during layout, before anything is drawn, and that used to
-// abort rdlgen on every report that has any ("fontInfoClass unset") -- 18 of
-// the corpus, HTML as well as PDF. This suite cannot see it in-process, since
-// the XCTest runner has made an application before any test runs, so it runs
-// the tool.
+// Runs the tool: on GNUstep text measured with no NSApplication aborted ("fontInfoClass unset"), and the test runner always has one.
 - (void)testAToolWithNoApplicationMeasuresGrowingText {
   NSString *tool = RDLGenTool();
   if (![[NSFileManager defaultManager] isExecutableFileAtPath:tool]) {
@@ -891,8 +829,6 @@ static int RDLRunGenerator(NSArray *arguments, NSString **output) {
 }
 
 
-// The streams of a PDF, inflated where they are compressed, as Latin-1 text:
-// the page contents, and the ICC profiles a colour space names.
 static NSArray<NSData *> *RDLPDFStreams(NSData *pdf) {
   NSMutableArray *streams = [NSMutableArray array];
   const char *bytes = [pdf bytes];
@@ -945,8 +881,6 @@ static NSArray<NSData *> *RDLPDFStreams(NSData *pdf) {
   return streams;
 }
 
-// Every colour a PDF's pages set, as "r,g,b" in 0...255: the three operands
-// of each `sc`, `scn` or `rg`.
 static NSSet<NSString *> *RDLPDFColours(NSData *pdf) {
   NSMutableSet *colours = [NSMutableSet set];
   for (NSData *stream in RDLPDFStreams(pdf)) {
@@ -976,8 +910,7 @@ static NSSet<NSString *> *RDLPDFColours(NSData *pdf) {
   return colours;
 }
 
-// The ICC profiles a PDF's colour spaces carry: an embedded profile has its
-// signature, "acsp", at byte 36, and says what it is in its description.
+// An embedded profile has its signature, "acsp", at byte 36.
 static NSArray<NSString *> *RDLPDFProfiles(NSData *pdf) {
   NSMutableArray *profiles = [NSMutableArray array];
   for (NSData *stream in RDLPDFStreams(pdf)) {
@@ -991,13 +924,7 @@ static NSArray<NSString *> *RDLPDFProfiles(NSData *pdf) {
   return profiles;
 }
 
-// RDL's colours are sRGB, as CSS's and .NET's are: SSRS paints #006d6d as
-// (0, 109, 109). The PDF used to be drawn in Cocoa's calibrated (Generic) RGB,
-// so a viewer, converting for the screen, showed it as (0, 127, 128) and every
-// other colour shifted with it. The components and the space they are in are
-// what is checked: a colour set in DeviceRGB (cairo, on GNUstep) is sRGB as
-// every viewer reads it, and one set through an ICC profile has to be in an
-// sRGB one.
+// RDL's colours are sRGB, as SSRS paints them; DeviceRGB (cairo) is read as sRGB, an ICC profile has to be an sRGB one.
 - (void)testColoursArePaintedInSRGB {
   NSString *xml =
       @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2010/01/reportdefinition\">"
@@ -1022,14 +949,11 @@ static NSArray<NSString *> *RDLPDFProfiles(NSData *pdf) {
     XCTAssertTrue([profile rangeOfString:@"sRGB"].location != NSNotFound,
                   @"an RGB colour space that is not sRGB: %@",
                   [profile substringToIndex:MIN((NSUInteger)200, [profile length])]);
-  // And back: a colour a control hands over is written as the colour it is.
   XCTAssertEqualObjects(RDLHexFromColor(RDLColorFromHex(@"#006d6d")), @"#006d6d");
 }
 
 
-// How many times a PDF's pages show text (Tj, TJ, ' and "): how often depends
-// on the platform and how the text was drawn, but the same text drawn the same
-// way is shown as often.
+// Counts vary by platform, but the same text drawn the same way is shown as often.
 static NSUInteger RDLPDFTextShows(NSData *pdf) {
   NSUInteger shows = 0;
   NSRegularExpression *op = [NSRegularExpression regularExpressionWithPattern:@"(\\)|\\]|>)\\s*(Tj|TJ|'|\")"
@@ -1043,8 +967,6 @@ static NSUInteger RDLPDFTextShows(NSData *pdf) {
   return shows;
 }
 
-// A report of one box 26pt tall -- two lines of it in sight -- holding
-// `count` one-line paragraphs.
 static NSString *RDLLinesInAShortBox(int count) {
   NSMutableString *lines = [NSMutableString string];
   for (int i = 1; i <= count; i++)
@@ -1059,9 +981,7 @@ static NSString *RDLLinesInAShortBox(int count) {
        "</ReportSection></ReportSections></Report>", lines];
 }
 
-// Nine lines in a box two lines tall: what the box cuts off is not in the
-// PDF, drawn and hidden, where a search would find it and a copy take it. So
-// the PDF shows no more text than for three lines in the same box.
+// Text cut off by its box must not be in the PDF, where a search would find it.
 - (void)testTextCutOffByItsBoxIsNotInThePDF {
   NSError *error = nil;
   NSData *nine = [RDLGenerator PDFFromXML:RDLLinesInAShortBox(9) parameters:@{} error:&error];
@@ -1075,10 +995,7 @@ static NSString *RDLLinesInAShortBox(int count) {
 }
 
 
-// `rect` of a view drawn into a bitmap by the view itself, in a window, the way
-// the screen gets it -- the same call on both platforms; a view outside a
-// window or drawn into a hand-made context has its text turned over on one or
-// the other. *scale says how many pixels the bitmap gives a point.
+// Drawn by the view itself in a window: outside one, or into a hand-made context, text is flipped on one platform or the other.
 static NSBitmapImageRep *RDLDrawnRegion(NSView *view, NSRect rect, CGFloat *scale) {
   NSWindow *window = [[NSWindow alloc] initWithContentRect:[view frame]
                                                  styleMask:NSWindowStyleMaskBorderless
@@ -1086,8 +1003,7 @@ static NSBitmapImageRep *RDLDrawnRegion(NSView *view, NSRect rect, CGFloat *scal
                                                      defer:NO];
   [window setReleasedWhenClosed:NO];
   [window setContentView:view];
-  // On screen, if only for this: GNUstep caches nothing for a window that
-  // has never been shown.
+  // GNUstep caches nothing for a window that has never been shown.
   [window orderFront:nil];
   [view display];
   NSBitmapImageRep *rep = [view bitmapImageRepForCachingDisplayInRect:rect];
@@ -1099,7 +1015,6 @@ static NSBitmapImageRep *RDLDrawnRegion(NSView *view, NSRect rect, CGFloat *scal
   return rep;
 }
 
-// The rows of `rep` (from the top) in which some pixel is dark.
 static NSIndexSet *RDLInkedRows(NSBitmapImageRep *rep) {
   NSMutableIndexSet *rows = [NSMutableIndexSet indexSet];
   for (NSInteger y = 0; y < [rep pixelsHigh]; y++)
@@ -1114,13 +1029,7 @@ static NSIndexSet *RDLInkedRows(NSBitmapImageRep *rep) {
   return rows;
 }
 
-// A line of text in a box as short as it is sits where SSRS puts it: the top
-// of the line at the top of the box inside its padding, the baseline the
-// font's ascent below that, and what does not fit cut at the edge of the box.
-// Cocoa's -drawInRect: cut it at the padding instead, taking the descenders
-// off ("Exnression" in FinancialFunctions, whose header row is 12pt), and
-// GNUstep's lifted the line into the rect, so the same report set its text
-// about 2pt apart on the two platforms.
+// Placed as SSRS places it; Cocoa's -drawInRect: cut the descenders at the padding, GNUstep's lifted the line.
 - (void)testTextSitsAtTheTopOfItsBoxAndIsCutAtTheBox {
   NSString *xml =
       @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2010/01/reportdefinition\">"
@@ -1139,21 +1048,17 @@ static NSIndexSet *RDLInkedRows(NSBitmapImageRep *rep) {
   view.report = report;
   [view reloadLayout];
   CGFloat scale = 1;
-  // The box, 1in by 12pt at (36, 36), and 6pt of page below it.
   NSBitmapImageRep *rep = RDLDrawnRegion(view, NSMakeRect(36, 36, 72, 18), &scale);
   NSIndexSet *inked = RDLInkedRows(rep);
   XCTAssertTrue([inked count] > 0, @"no text was drawn");
   NSFont *font = [RDLTextAttributes fontForStyle:[RDLStyle defaultStyle] scale:1];
   // Report Builder's 2pt, which pushes the descenders past the bottom.
   CGFloat padding = 2;
-  // The top of the capital: the ascent less the cap height below the padding.
   CGFloat capTop = padding + [font ascender] - [font capHeight];
   CGFloat firstInk = [inked firstIndex] / scale;
   XCTAssertEqualWithAccuracy(firstInk, capTop, 1.0,
                              @"the line's capitals start %.2fpt into the box, not %.2fpt (%@)",
                              firstInk, capTop, [font fontName]);
-  // The descenders reach the bottom of the box, which cuts them, and nothing
-  // is drawn below it.
   CGFloat lastInk = ([inked lastIndex] + 1) / scale;
   XCTAssertTrue(lastInk > 11 && lastInk <= 12.01,
                 @"the descenders should run on to the box's bottom (12pt) and stop there, not at %.2fpt", lastInk);

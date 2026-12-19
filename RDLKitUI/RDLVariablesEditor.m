@@ -88,7 +88,7 @@ static NSString *RDLTrimmed(NSString *text) {
   [valueColumn setDataCell:cell];
   NSTableColumn *writableColumn = [_table tableColumnWithIdentifier:@"writable"];
   if (!_writable) {
-    // A group's variable is worked out for each instance and nothing writes it.
+    // A group's variables are computed per instance and never written, so no Writable column.
     [valueColumn setWidth:[valueColumn width] + [writableColumn width]];
     [_table removeTableColumn:writableColumn];
     return;
@@ -149,7 +149,7 @@ static NSString *RDLTrimmed(NSString *text) {
   [self selectRow:MIN(row, (NSInteger)[_rows count] - 1)];
 }
 
-// A variable may read those before it, so the order is theirs to change.
+// A variable may read those before it.
 - (void)moveBy:(NSInteger)step {
   [self commitEditing];
   NSInteger row = [_table selectedRow];

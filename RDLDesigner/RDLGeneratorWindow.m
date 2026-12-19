@@ -14,7 +14,7 @@
 @property (nonatomic, strong) IBOutlet NSPopUpButton *samplePopup;
 @property (nonatomic, strong) IBOutlet NSButton *remoteCheck;
 @property (nonatomic, strong) IBOutlet NSTextField *dataStatus;
-// Each backend's export button is a copy of this one, leftwards from where it is.
+// Copied once per backend.
 @property (nonatomic, strong) IBOutlet NSButton *exportButtonPrototype;
 @property (nonatomic, strong) IBOutlet NSSplitView *split;
 @end
@@ -24,7 +24,7 @@
 - (instancetype)initWithDocument:(RDLDocument *)document {
   self = [super initWithWindowNibName:@"RDLGeneratorWindow"];
   if (self) {
-    // Set before -window pulls the nib in, so -windowDidLoad can pass it on.
+  // Set before -window loads the nib, for -windowDidLoad.
     _reportDocument = document;
     [self window];
     [[NSNotificationCenter defaultCenter] addObserver:self
@@ -42,7 +42,6 @@
 
 - (void)documentDidChange:(NSNotification *)note {
   RDLChange *change = [note userInfo][RDLChangeKey];
-  // Anything that can alter the output re-lays out; a plain rename does not.
   if ([change affectsLayout])
     [self reloadPreview];
   [self updateWindowTitle];
@@ -50,15 +49,8 @@
 
 #pragma mark - UI
 
-// RDLGeneratorWindow.xib holds the window, the toolbar row, the split and
-// both panes. Two things are not fixed: the sample list, which comes from the
-// sample catalog, and one export button per backend the kit offers -- so
-// adding a backend still needs no change here.
 - (void)windowDidLoad {
   [super windowDidLoad];
-  // The window controller is the window's delegate (wired in the XIB), which
-  // puts it in the responder chain: menu actions with a nil target reach
-  // whichever window is in front, so the app delegate need not ask which.
   _dataView.document = _reportDocument;
 
   for (NSDictionary *sample in [RDLSamples catalog])
@@ -75,9 +67,7 @@
     [content addSubview:button];
     x -= step;
   }
-  // The data status runs up to the export buttons, not under them: the XIB
-  // cannot know how many there are, and its label ran 64pt beneath the
-  // first, hiding the end of what it said.
+  // Sized here because the XIB cannot know how many export buttons there are.
   NSRect status = [_dataStatus frame];
   status.size.width = MAX(80, x + step - 10 - NSMinX(status));
   [_dataStatus setFrame:status];
@@ -137,9 +127,6 @@
   [self updateForDocument];
 }
 
-// Every data source the report names, not the first dataset: a report with
-// three datasets needs three documents, and one that cannot be read should not
-// stop the others.
 - (NSString *)readDataFetchingRemote:(BOOL)fetchRemote {
   NSArray<NSString *> *notes = nil;
   NSError *err = nil;
@@ -166,9 +153,7 @@
 - (void)bindData:(id)sender {
   RDL_UNUSED(sender);
   [self readDataFetchingRemote:[_remoteCheck state] == NSOnState];
-  // A report written elsewhere names documents by paths that mean nothing
-  // here, so rather than reporting that and stopping, offer to go and find
-  // each one. Answering the panel is what tells the report where its data is.
+  // Paths from a report authored elsewhere rarely resolve here; offer to find each.
   for (RDLDataSource *source in [_reportDocument unreadableDataSources]) {
     NSOpenPanel *p = [NSOpenPanel openPanel];
     [p setCanChooseFiles:YES];
@@ -188,7 +173,6 @@
 #pragma mark - Export
 
 - (void)exportFrontmost:(NSButton *)sender {
-  // The button's title is the backend's extension, so one action serves all.
   [self exportUsingBackend:
             [_reportDocument exportBackendForPathExtension:[[sender title] lowercaseString]]];
 }

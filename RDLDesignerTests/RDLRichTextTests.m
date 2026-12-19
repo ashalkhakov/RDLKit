@@ -1,21 +1,10 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// Rich text: the codec between attributed strings and RDL Paragraphs/TextRuns,
-// the formatting bar, and the editor -- including expressions, which are runs
-// of their own and read as pills.
+// Rich text: the attributed-string codec, the formatting bar and the editor, expressions included.
 #import "RDLDesignerTestSupport.h"
 #import "RDLInspectorView.h"
 #import "RDLPlainTextEdit.h"
 #import <objc/runtime.h>
 
-// Finds a button by title anywhere under a view. Used instead of running a
-// modal session: what these panels owe us is that they are built and wired,
-// and a session only exercises AppKit's modal machinery, which is not ours and
-// does not behave the same on GNUstep.
-// NSColor equality is not useful across colour spaces, and a colour that has
-// been through a view has been through one. Compares what actually gets drawn,
-// and returns what is wrong with it, or nil -- reporting is the caller's, so
-// that this works the same under either XCTest.
 static CGFloat RDLLuminance(NSColor *color) {
   NSColor *c = [color colorUsingColorSpaceName:NSCalibratedRGBColorSpace];
   if (c == nil)
@@ -25,9 +14,6 @@ static CGFloat RDLLuminance(NSColor *color) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-// The rich-text formatting bar, driven without a window. Everything the
-// toolbar buttons do goes through RDLRichTextFormatter, so this is where the
-// behaviour is checked; the panel itself is only wiring.
 static NSMutableAttributedString *RDLSampleRichText(void) {
   NSFont *base = [NSFont fontWithName:@"Helvetica" size:12] ?: [NSFont systemFontOfSize:12];
   NSMutableAttributedString *s =
@@ -50,7 +36,6 @@ static RDLParagraph *RDLParagraphOf(NSArray<RDLTextRun *> *runs) {
   return paragraph;
 }
 
-// Each run's text, with a bar between runs and a slash between paragraphs.
 static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
   NSMutableArray *out = [NSMutableArray array];
   for (RDLParagraph *paragraph in paragraphs) {
@@ -66,8 +51,6 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
 @end
 @implementation RDLRichTextTests
 
-// UND-05, reported as: rich text changed, nothing in undo. What the panel
-// does on OK, and what one undo does to it.
 - (void)testARichTextEditUndoesAsOneStep {
   RDLReport *report = [RDLReport emptyReportNamed:@"Undoing rich text"];
   RDLTextbox *box = [[RDLTextbox alloc] init];
@@ -84,8 +67,7 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
     XCTFail(@"%@", @"the rich-text panel should build for a text box");
     return;
   }
-  // Bold the first word, the way the formatting bar does, then apply as OK
-  // does -- through the editor, which is what makes it one undoable step.
+  // Applied through the editor, which is what makes it one undoable step.
   NSTextView *view = [editor valueForKey:@"textView"];
   NSMutableAttributedString *storage = [view textStorage];
   [RDLRichTextFormatter setTrait:RDLRichTextTraitBold
@@ -115,11 +97,7 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
     XCTFail(@"%@", @"redo should put the formatted text back exactly");
 }
 
-// The value row in the inspector: what the text box says, on one line, with
-// each expression tinted as the rich-text editor tints it -- and f(x) beside
-// it opening that editor. Typing into the field would have written the runs
-// away, and the expression editor alone could not describe text that carries
-// formatting and expressions at once.
+// Typing into the field would write the runs away, so f(x) opens the rich-text editor.
 - (void)testTheValueRowShowsTheRunsAndOpensTheRichEditor {
   RDLReport *report = [RDLReport emptyReportNamed:@"Rich"];
   RDLTextbox *box = [[RDLTextbox alloc] init];
@@ -148,7 +126,6 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
     XCTFail(@"the field should show what the box says, it shows %@", [shown string]);
   if ([[shown string] rangeOfString:@"\n"].location != NSNotFound)
     XCTFail(@"%@", @"and show it on one line");
-  // The expression is a pill there, as it is in the editor.
   NSRange expression = [[shown string] rangeOfString:@"=Sum"];
   id tint = [shown attribute:NSBackgroundColorAttributeName atIndex:expression.location
               effectiveRange:NULL];
@@ -158,7 +135,6 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
   if (wordsTint != nil)
     XCTFail(@"%@", @"and the words around it should not");
 
-  // Nothing is typed there: the runs are edited in the editor f(x) opens.
   if ([value isEditable])
     XCTFail(@"%@", @"the value field is for reading, not for typing over the runs");
   NSButton *fx = [inspector valueForKey:@"valueExprButton"];
@@ -168,7 +144,6 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
     XCTFail(@"f(x) should open the rich-text editor, it sends %@",
             NSStringFromSelector([fx action]));
 
-  // A plain box reads as plainly, and is edited the same way.
   RDLTextbox *plain = [[RDLTextbox alloc] init];
   plain.name = @"Plain";
   plain.value = RDLV(@"Just words");
@@ -190,8 +165,7 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
   item.style.color = @"#1a1916";
   item.value = RDLV(@"plain text");
 
-  // Plain in, plain out: an untouched textbox must not grow a Paragraphs
-  // element it does not need.
+  // An untouched textbox must not grow a Paragraphs element it does not need.
   NSAttributedString *plain = [RDLRichTextCodec attributedStringForItem:item];
   if (![[plain string] isEqualToString:@"plain text"])
     XCTFail(@"%@", @"codec should surface the plain value");
@@ -201,7 +175,6 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
   if (![item.value.source isEqualToString:@"plain text"])
     XCTFail(@"%@", @"round-tripping plain text should preserve the value");
 
-  // Multi-line but unstyled is still not rich: it round-trips through `value`.
   NSAttributedString *multi =
       [[NSAttributedString alloc] initWithString:@"one\ntwo"
                                       attributes:[RDLTextAttributes
@@ -214,7 +187,6 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
   if (![item.value.source isEqualToString:@"one\ntwo"])
     XCTFail(@"%@", [NSString stringWithFormat:@"multi-line value %@", item.value]);
 
-  // A bold span makes it rich, and only the differing run carries a style.
   NSMutableAttributedString *styled = [[NSMutableAttributedString alloc]
       initWithString:@"normal bold"
           attributes:[RDLTextAttributes attributesForStyle:item.style
@@ -248,7 +220,6 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
   if (![[item textAsWritten] isEqualToString:@"normal bold"])
     XCTFail(@"%@", @"the paragraphs should hold the whole text");
 
-  // Alignment differing from the item's makes the paragraph carry a style.
   RDLStyle *centered = [RDLStyle styleByMerging:nil over:item.style];
   centered.textAlign = RDLTextAlignCenter;
   NSAttributedString *centeredText =
@@ -275,7 +246,6 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
     XCTFail(@"%@", [NSString stringWithFormat:@"trailing newline value %@", item.value]);
   (void)paras;
 
-  // Model → attributed → model preserves styled runs.
   RDLTextbox *round = [[RDLTextbox alloc] init];
   round.style.fontSize = [RDLLength points:10];
   RDLParagraph *rp = [[RDLParagraph alloc] init];
@@ -309,9 +279,7 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
     XCTFail(@"%@", @"attributedStringIsRich: should call plain multi-line text plain");
 }
 
-// Typing over part of a rich text box, in the value field or on the canvas,
-// changes the runs the edit falls in and no others. It used to replace the
-// paragraphs with nothing, so correcting one word lost every run's styling.
+// This used to replace the paragraphs with nothing, so correcting one word lost every run's styling.
 - (void)testAPlainEditChangesOnlyTheRunsItTouches {
   RDLStyle *bold = [[RDLStyle alloc] init];
   bold.fontWeight = RDLFontWeightBold;
@@ -325,21 +293,13 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
     XCTFail(@"the paragraphs read %@", RDLTextOfParagraphs(paragraphs));
 
   NSArray<NSArray<NSString *> *> *cases = @[
-    // A word changed in one run: that run's text, and its style and tooltip kept.
     @[ @"Sum: =Sum(Fields!A.Value) items", @"Sum: |=Sum(Fields!A.Value)| items" ],
-    // Typed at the end goes on the end of the last run.
     @[ @"Total: =Sum(Fields!A.Value) items now", @"Total: |=Sum(Fields!A.Value)| items now" ],
-    // Typed right after an expression is not part of it: it goes into the
-    // literal run after.
+    // Typed right after an expression goes into the literal run after.
     @[ @"Total: =Sum(Fields!A.Value)! items", @"Total: |=Sum(Fields!A.Value)|! items" ],
-    // Typed right before an expression continues the text before it.
     @[ @"Total: x=Sum(Fields!A.Value) items", @"Total: x|=Sum(Fields!A.Value)| items" ],
-    // Inside an expression, the expression is what is being edited.
     @[ @"Total: =Sum(Fields!B.Value) items", @"Total: |=Sum(Fields!B.Value)| items" ],
-    // Across runs: the first keeps what came before, the last what came after,
-    // and the one between goes.
     @[ @"Totems", @"Tot|ems" ],
-    // Everything replaced: one run, looking like the first.
     @[ @"Hi", @"Hi" ],
   ];
   for (NSArray<NSString *> *c in cases) {
@@ -350,7 +310,6 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
     }
     if (![RDLTextOfParagraphs(edited) isEqualToString:c[0]])
       XCTFail(@"typing %@ gave the text %@", c[0], RDLTextOfParagraphs(edited));
-    // The first run is still the bold one with the tooltip, whatever its text.
     RDLTextRun *first = edited[0].runs[0];
     if (first.style != bold || ![[first.toolTip source] isEqualToString:@"what this is"])
       XCTFail(@"typing %@ lost the first run's style or tooltip", c[0]);
@@ -359,7 +318,6 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
   if (![RDLTextOfParagraphs(paragraphs) isEqualToString:text] || ![label.value.source isEqualToString:@"Total: "])
     XCTFail(@"%@", @"the edit should not change the paragraphs it was given");
 
-  // Between two expressions, typed text is a literal run of its own.
   NSArray *pair = @[ RDLParagraphOf(@[ RDLRun(@"=Fields!A.Value", italic), RDLRun(@"=Fields!B.Value", nil) ]) ];
   NSMutableArray *between = RDLParagraphsEditedAsText(pair, @"=Fields!A.Value=Fields!B.Value",
                                                       @"=Fields!A.Value - =Fields!B.Value");
@@ -368,8 +326,6 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
   else if (((RDLParagraph *)between[0]).runs[1].style != italic)
     XCTFail(@"%@", @"the new run should look like the text before it");
 
-  // Paragraphs: an edit in the second leaves the first alone and keeps the
-  // second's list style; deleting the line break joins them.
   RDLParagraph *listed = RDLParagraphOf(@[ RDLRun(@"Body", italic) ]);
   listed.listStyle = RDLListStyleBulleted;
   listed.listLevel = 1;
@@ -381,16 +337,12 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
   if (![RDLRunsOf(joined) isEqualToString:@"Head|Body"] || joined[0].listStyle != RDLListStyleUnspecified)
     XCTFail(@"deleting the line break gave %@", RDLRunsOf(joined));
 
-  // What cannot be carried into the runs says so: a new line break, and text
-  // that is not what the paragraphs say.
   if (RDLParagraphsEditedAsText(two, @"Head\nBody", @"Head\nBo\ndy") != nil)
     XCTFail(@"%@", @"a new line break should not be carried into the runs");
   if (RDLParagraphsEditedAsText(two, @"Something else", @"Head") != nil)
     XCTFail(@"%@", @"an edit of other text should not be carried into these runs");
 }
 
-// The same through the editor, the way the value field and the canvas write:
-// one undoable step that keeps the runs, and undo puts the old ones back.
 - (void)testEditingARichTextBoxAsTextKeepsItRich {
   RDLReport *report = [RDLReport emptyReportNamed:@"Rich"];
   RDLTextbox *box = [[RDLTextbox alloc] init];
@@ -418,17 +370,13 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
 - (void)testRichTextFormatter {
   NSFontManager *fm = [NSFontManager sharedFontManager];
 
-  // Reading a uniform selection.
   NSMutableAttributedString *text = RDLSampleRichText();
   RDLRichTextState *state = [RDLRichTextFormatter stateOfText:text
                                                          range:NSMakeRange(0, 5)
                                               typingAttributes:@{}];
   if (state.bold != RDLTriStateOff || state.italic != RDLTriStateOff)
     XCTFail(@"%@", @"plain text should read as unbold and unitalic");
-  // The family the fixture actually got, not a name: Helvetica is not installed
-  // everywhere, and on a bare Linux box this falls back to DejaVu Sans. What is
-  // being checked is that a uniform selection reports its font rather than
-  // reading as mixed, which is true whatever that font turns out to be.
+  // Helvetica is not installed everywhere; on a bare Linux box this falls back to DejaVu Sans.
   NSFont *expected = [text attribute:NSFontAttributeName atIndex:0 effectiveRange:NULL];
   if (![state.fontFamily isEqualToString:[expected familyName]] ||
       fabs(state.fontSize - 12) > 0.01)
@@ -436,8 +384,7 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
                                                state.fontFamily, (double)state.fontSize,
                                                [expected familyName]]);
 
-  // Bold the first word, then a selection spanning both must read as mixed --
-  // a button showing plain "on" or "off" there would be lying.
+  // A button showing plain "on" or "off" for a mixed selection would be lying.
   [RDLRichTextFormatter setTrait:RDLRichTextTraitBold
                                on:YES
                            inText:text
@@ -454,7 +401,6 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
   if (spanning.bold != RDLTriStateMixed)
     XCTFail(@"%@", @"a selection of bold and unbold text should read as mixed");
 
-  // Turning bold off again restores the original face.
   [RDLRichTextFormatter setTrait:RDLRichTextTraitBold
                                on:NO
                            inText:text
@@ -464,8 +410,6 @@ static NSString *RDLRunsOf(NSArray<RDLParagraph *> *paragraphs) {
       RDLTriStateOff)
     XCTFail(@"%@", @"unbolding should undo bolding");
 
-  // With no selection only the typing attributes change, so what gets typed
-  // next is italic and nothing already written moves.
   NSMutableAttributedString *untouched = RDLSampleRichText();
   NSString *before = [untouched string];
   NSDictionary *typing = [RDLRichTextFormatter
@@ -484,7 +428,6 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
                         typingAttributes:typing].italic != RDLTriStateOn)
     XCTFail(@"%@", @"the bar should read the typing attributes when there is no selection");
 
-  // Underline and strikethrough are attributes rather than faces.
   NSMutableAttributedString *marks = RDLSampleRichText();
   [RDLRichTextFormatter setTrait:RDLRichTextTraitUnderline
                                on:YES
@@ -502,8 +445,7 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
   if (marked.underline != RDLTriStateOn || marked.strikethrough != RDLTriStateOn)
     XCTFail(@"%@", @"underline and strikethrough should both apply");
 
-  // Changing the family keeps each run's size and bold, which is the whole
-  // reason this goes through NSFontManager rather than building a font.
+  // The reason this goes through NSFontManager rather than building a font.
   NSMutableAttributedString *mixed = RDLSampleRichText();
   [RDLRichTextFormatter setTrait:RDLRichTextTraitBold
                                on:YES
@@ -525,7 +467,6 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
   if (fabs([lastFont pointSize] - 20) > 0.01)
     XCTFail(@"%@", @"changing the family should not drop a run's size");
 
-  // Colour.
   NSMutableAttributedString *coloured = RDLSampleRichText();
   [RDLRichTextFormatter setColor:[NSColor redColor]
                            inText:coloured
@@ -535,8 +476,6 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
   if (![got isEqual:[NSColor redColor]])
     XCTFail(@"%@", @"the colour well should colour the selection");
 
-  // Alignment is a paragraph property: selecting one word must align the
-  // whole line, and must not touch the next paragraph.
   NSMutableAttributedString *aligned = RDLSampleRichText();
   [RDLRichTextFormatter setAlignment:NSCenterTextAlignment
                                inText:aligned
@@ -556,9 +495,7 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
   if (!bothParas.alignmentMixed)
     XCTFail(@"%@", @"two differently aligned paragraphs should read as mixed");
 
-  // Rich runs must survive the inspector's value field merely losing focus.
-  // Opening the rich-text panel does exactly that, and clearing the runs on
-  // every "end editing" wiped the formatting the instant the panel closed.
+  // Opening the rich-text panel ends editing in the value field, which once wiped the runs.
   {
     RDLDocument *doc = [[RDLDocument alloc] initWithReport:[RDLReport emptyReportNamed:@"Runs"]];
     RDLEditor *editor = [[RDLEditor alloc] initWithDocument:doc];
@@ -580,7 +517,6 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
     if ([item.paragraphs count] == 0) {
       XCTFail(@"%@", @"bolding the whole value should store Paragraphs");
     } else {
-      // The field reports the value it already shows: not an edit.
       [editor setPlainValue:@"Dear reader," ofItem:item];
       if ([item.paragraphs count] == 0)
         XCTFail(@"%@", @"an unchanged value field must not clear the rich-text runs");
@@ -589,8 +525,6 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
                                        range:NSMakeRange(0, [back length])
                             typingAttributes:@{}].bold != RDLTriStateOn)
         XCTFail(@"%@", @"bold should still be there after the field loses focus");
-      // Typing something else stores it, and the text stays bold: the edit
-      // goes into the run rather than replacing it.
       [editor setPlainValue:@"Hello there," ofItem:item];
       if (![[item textAsWritten] isEqualToString:@"Hello there,"])
         XCTFail(@"%@", @"typing a new value should store it");
@@ -603,17 +537,11 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
     }
   }
 
-  // The real failure was not in the panel at all. The inspector fills itself
-  // from a change notification, and it asked every item-scoped binding for its
-  // value -- including `source`, which only an image has. On a textbox that
-  // raised, and because -setAttributedString:ofItem: writes the value and then
-  // the paragraphs, the throw landed between the two: the text was stored and
-  // the formatting silently was not.
+  // The fill once raised asking a textbox for `source`, between storing the value and the paragraphs.
   {
     RDLTextbox *box = [[RDLTextbox alloc] init];
     box.name = @"Greeting";
     box.value = RDLV(@"Dear reader,");
-    // Reading a key a textbox does not have must not raise out of the fill.
     RDLFieldBindings *bindings = [[RDLFieldBindings alloc] init];
     NSTextField *field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 100, 22)];
     [bindings bind:field
@@ -630,7 +558,6 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
     }
   }
 
-  // The point of all of it: formatting done here has to survive the save.
   // Anything the toolbar can do that RDL cannot store would be lost silently.
   RDLTextbox *box = [[RDLTextbox alloc] init];
   box.name = @"T";
@@ -688,7 +615,6 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
   [para.runs addObject:rest];
   box.paragraphs = [NSMutableArray arrayWithObject:para];
 
-  // Model -> attributed: the expression run is marked, and only it.
   NSAttributedString *text = [RDLRichTextCodec attributedStringForItem:box];
   NSRange marked = NSMakeRange(NSNotFound, 0);
   id value = [text attribute:RDLExpressionRunAttributeName
@@ -704,8 +630,6 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
   if ([text attribute:RDLExpressionRunAttributeName atIndex:0 effectiveRange:NULL] != nil)
     XCTFail(@"%@", @"the literal text before it should not be marked");
 
-  // Attributed -> model: three runs again, the middle one an expression, and
-  // its Value is the expression rather than the text that was shown.
   RDLTextbox *out = [[RDLTextbox alloc] init];
   out.style = box.style;
   [RDLRichTextCodec applyAttributedString:text toItem:out];
@@ -721,16 +645,13 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
   if (![[back.runs[0] value].source isEqualToString:@"Dear "])
     XCTFail(@"%@", @"the literal runs should survive unchanged");
 
-  // A run built for insertion carries the mark, so what the editor puts in is
-  // already an expression run rather than text to be recognised later.
+  // So what the editor inserts is already an expression run rather than text to be recognised later.
   NSAttributedString *fresh = [RDLRichTextCodec expressionRun:@"=Sum(Fields!Due.Value)"
                                                     baseStyle:box.style];
   if ([fresh attribute:RDLExpressionRunAttributeName atIndex:0 effectiveRange:NULL] == nil)
     XCTFail(@"%@", @"an inserted expression should be marked from the start");
 }
 
-// A pill is one thing: the caret does not rest inside it and a selection that
-// crosses an edge takes the whole of it.
 - (void)testRichTextPillsAreAtomic {
   RDLReport *report = [RDLSamples reportWithId:@"letter"];
   RDLTextbox *box = nil;
@@ -751,7 +672,6 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
   [[tv textStorage] setAttributedString:[[NSAttributedString alloc] initWithString:@"AB"]];
   [[tv textStorage] insertAttributedString:run atIndex:1];
 
-  // A caret aimed at the middle of the pill lands on the whole pill instead.
   NSRange inside = NSMakeRange(1 + [@"=Fields" length], 0);
   NSRange adjusted = [ed textView:tv
       willChangeSelectionFromCharacterRange:NSMakeRange(0, 0)
@@ -760,7 +680,6 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
     XCTFail(@"%@", [NSString stringWithFormat:@"a caret inside the pill became %@",
                                               NSStringFromRange(adjusted)]);
 
-  // A selection that starts before it and ends inside it swallows it whole.
   NSRange across = [ed textView:tv
       willChangeSelectionFromCharacterRange:NSMakeRange(0, 0)
                            toCharacterRange:NSMakeRange(0, 3)];
@@ -768,7 +687,6 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
     XCTFail(@"%@", [NSString stringWithFormat:@"a selection across the edge became %@",
                                               NSStringFromRange(across)]);
 
-  // Text outside a pill is untouched.
   NSRange plain = [ed textView:tv
       willChangeSelectionFromCharacterRange:NSMakeRange(0, 0)
                            toCharacterRange:NSMakeRange(0, 1)];
@@ -776,8 +694,6 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
     XCTFail(@"%@", @"a selection clear of the pill should be left alone");
 }
 
-// The rich-text editor has its own way into the expression editor, because an
-// expression nests inside a run and the run is what is being edited.
 - (void)testRichTextEditorTakesExpressions {
   RDLReport *report = [RDLSamples reportWithId:@"letter"];
   RDLTextbox *box = nil;
@@ -795,8 +711,7 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
   NSWindow *panel = [ed valueForKey:@"window"];
   if (RDLFindButtonTitled([panel contentView], @"Insert Expression…") == nil)
     XCTFail(@"%@", @"the rich-text editor offers no way to insert an expression");
-  // It needs the report to offer that report's fields; without it the picker
-  // would list functions and nothing else.
+  // Without the report the picker would list functions and nothing else.
   if ([ed valueForKey:@"report"] != report)
     XCTFail(@"%@", @"the editor was not given the report the picker draws on");
 }
@@ -838,11 +753,8 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
     if ([bad length])
       XCTFail(@"%@", bad);
 
-  // And the ink is legible against it: the report's colours, not the system's.
   NSColor *ink = [RDLRichTextEditor inkColorForItem:box];
-  // Through RGB rather than a grey space: converting to NSCalibratedWhite can
-  // return nil, and a nil colour reads as 0 -- black paper, which is precisely
-  // the failure this is meant to detect, reported for the wrong reason.
+  // NSCalibratedWhite conversion can return nil, which reads as 0: black paper, the very failure this detects.
   CGFloat inkLuma = RDLLuminance(ink), paperLuma = RDLLuminance(paper);
   if (fabs(inkLuma - paperLuma) < 0.25)
     XCTFail(@"%@", [NSString stringWithFormat:
@@ -850,10 +762,7 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
                                 inkLuma, paperLuma, box.style.backgroundColor]);
 }
 
-// A textbox whose whole value is an expression has no paragraphs yet -- it is
-// one plain value. Opening it in the rich-text editor still has to show that
-// expression as a run, not as text beginning with "=": otherwise the first
-// thing the editor does is turn it into a literal.
+// Otherwise the first thing the editor does is turn the expression into a literal.
 - (void)testPlainExpressionOpensAsARun {
   RDLTextbox *box = [[RDLTextbox alloc] init];
   box.name = @"Total";
@@ -869,17 +778,13 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
   if (marked.length != [text length])
     XCTFail(@"%@", @"the whole value is the expression, so the whole of it is the run");
 
-  // And it survives the round trip. A textbox that is nothing but one
-  // expression goes back as a plain value, not as paragraphs: there is no
-  // formatting to keep, and RDL writes the simpler shape.
+  // RDL writes the simpler shape when there is no formatting to keep.
   RDLTextbox *out = [[RDLTextbox alloc] init];
   out.style = box.style;
   [RDLRichTextCodec applyAttributedString:text toItem:out];
   if (![out.value.source isEqualToString:@"=Sum(Fields!Amount.Value)"])
     XCTFail(@"%@", [NSString stringWithFormat:@"it came back as %@", out.value]);
 
-  // Give it a literal beside the expression and it becomes paragraphs, with
-  // the expression as a run of its own.
   NSMutableAttributedString *mixed = [text mutableCopy];
   [mixed appendAttributedString:[[NSAttributedString alloc] initWithString:@" due"]];
   RDLTextbox *rich = [[RDLTextbox alloc] init];
@@ -889,8 +794,7 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
   if (![first.value.source isEqualToString:@"=Sum(Fields!Amount.Value)"])
     XCTFail(@"%@", [NSString stringWithFormat:@"the expression run reads %@", first.value]);
 
-  // A plain value is not marked, which is what keeps the mark meaning
-  // "deliberately an expression".
+  // Keeps the mark meaning "deliberately an expression".
   RDLTextbox *literal = [[RDLTextbox alloc] init];
   literal.value = RDLV(@"Total");
   NSAttributedString *plain = [RDLRichTextCodec attributedStringForItem:literal];
@@ -898,18 +802,12 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
     XCTFail(@"%@", @"a literal should not be marked as an expression");
 }
 
-// An expression run is kept apart from the text beside it even when the two
-// are styled identically. The mark is an attribute, so it breaks the attribute
-// run, which is what makes the paragraph hold more than one run and so what
-// makes the codec keep paragraphs at all. Without that, an expression
-// surrounded by text in the same face would flatten into one literal string.
+// The mark breaks the attribute run, so identically styled text and expression stay separate runs.
 - (void)testExpressionRunSurvivesIdenticalStyling {
   RDLTextbox *box = [[RDLTextbox alloc] init];
   box.style.fontFamily = @"Georgia";
   box.style.fontSize = [RDLLength points:11];
 
-  // Everything in the textbox's own face: nothing distinguishes the pieces but
-  // the mark.
   NSDictionary *base = [RDLTextAttributes attributesForStyle:box.style
                                               paragraphAlign:RDLTextAlignUnspecified
                                                        scale:1.0];
@@ -936,9 +834,6 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
 }
 
 
-// A list's markers are drawn in the editor but are not text anyone typed, so
-// they must not end up in the runs; and the indents, spacing and list style
-// of each paragraph must come back out of the editor, expressions included.
 - (void)testParagraphLayoutAndListsSurviveTheEditor {
   RDLTextbox *item = [[RDLTextbox alloc] init];
   item.name = @"Steps";
@@ -983,9 +878,6 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
 }
 
 
-// The editor makes the selected paragraphs a list, moves them in and out, and
-// ends the list -- the markers shown again each time -- and a plain paragraph
-// moves in and out by a quarter inch. The panel does it through its controls.
 - (void)testParagraphsAreListedAndIndentedInTheEditor {
   RDLTextbox *item = [[RDLTextbox alloc] init];
   item.name = @"Steps";
@@ -1004,7 +896,6 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
     XCTFail(@"the second and third should be numbered, read %@", [listed string]);
   if (![[[listed string] substringWithRange:selection] isEqualToString:@"1.\tFire\n2.\tGlaze"])
     XCTFail(@"the numbered paragraphs should stay selected, select %@", [[listed string] substringWithRange:selection]);
-  // In a level: the marker restarts under the level above.
   NSAttributedString *nested = [RDLRichTextEditor text:listed
                                                  forItem:item
                                changingParagraphsInRange:NSMakeRange([[listed string] length] - 1, 0)
@@ -1014,7 +905,6 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
                                                selection:NULL];
   if (![[nested string] isEqualToString:@"Mix\n1.\tFire\n1.\tGlaze"])
     XCTFail(@"the third should be numbered afresh a level in, reads %@", [nested string]);
-  // Ended, and the first moved in: plain text again, with an indent.
   NSAttributedString *ended = [RDLRichTextEditor text:nested
                                                 forItem:item
                               changingParagraphsInRange:NSMakeRange(0, [[nested string] length])
@@ -1029,7 +919,6 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
   if (item.paragraphs != nil && [item.paragraphs[1] listStyle] != RDLListStyleUnspecified)
     XCTFail(@"%@", @"the paragraphs should not be a list any more");
 
-  // Through the panel's controls.
   RDLReport *report = [RDLReport emptyReportNamed:@"Rich"];
   RDLTextbox *box = [[RDLTextbox alloc] init];
   box.name = @"Box";
@@ -1048,8 +937,7 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
   [view setSelectedRange:NSMakeRange(1, 0)];
   if (![[lists titleOfSelectedItem] isEqualToString:@"Bulleted list"])
     XCTFail(@"the popup should say the caret is in a bulleted list, says %@", [lists titleOfSelectedItem]);
-  // Chosen with the paragraphs selected, as it is used: a change of selection
-  // shows the list the caret is in.
+  // A change of selection shows the list the caret is in.
   [view setSelectedRange:NSMakeRange(0, [[view string] length])];
   [lists selectItemWithTitle:@"Not a list"];
   [ed listStyleChanged:lists];
@@ -1063,9 +951,7 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
   [[ed valueForKey:@"window"] close];
 }
 
-// Expressions in a run's style and a paragraph's cannot be shown as what they
-// evaluate to, so the editor shows the textbox's style -- and must still hand
-// them back rather than reading the style off what it showed.
+// Style expressions cannot be shown as what they evaluate to, so they must not be read back off the display.
 - (void)testStyleExpressionsSurviveTheEditor {
   RDLTextbox *item = [[RDLTextbox alloc] init];
   item.name = @"Signed";
@@ -1096,8 +982,6 @@ typingAttributes:@{NSFontAttributeName : [NSFont fontWithName:@"Helvetica" size:
 }
 
 
-// A run's Label, ToolTip and link are not visible in the editor, and must come
-// back out of it on the run they belong to.
 - (void)testRunLabelsToolTipsLinksAndMarkupSurviveTheEditor {
   RDLTextbox *item = [[RDLTextbox alloc] init];
   item.name = @"Docs";

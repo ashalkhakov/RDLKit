@@ -9,9 +9,7 @@
   return @"XML";
 }
 
-// One element as a row. Attributes and leaf children are fields; a child that
-// has children of its own stays as rows, which is how a nested region reads
-// <Order><Lines><Line/><Line/></Lines></Order>.
+// A child with children of its own stays as rows, for a nested region: <Order><Lines><Line/><Line/></Lines></Order>.
 static id RDLRowFromElement(NSXMLElement *el) {
   NSMutableDictionary *row = [NSMutableDictionary dictionary];
   for (NSXMLNode *attr in [el attributes]) {
@@ -33,8 +31,7 @@ static id RDLRowFromElement(NSXMLElement *el) {
         isLeaf = NO;
     id value = (isLeaf && [[ce attributes] count] == 0) ? (id)([ce stringValue] ?: @"")
                                                         : (id)RDLRowFromElement(ce);
-    // The same element twice is a list, which is the shape a nested region
-    // wants -- and the shape the file already had.
+    // A repeated element becomes a list, the shape a nested region wants.
     if (row[name] == nil && repeated[name] == nil) {
       row[name] = value;
     } else {
@@ -47,26 +44,18 @@ static id RDLRowFromElement(NSXMLElement *el) {
       row[name] = list;
     }
   }
-  // An element with nothing but text is that text.
   if ([row count] == 0)
     return [el stringValue] ?: @"";
   return row;
 }
 
-// What one node is worth as a field: an element with elements inside it is a
-// row of its own, anything else is its text -- an attribute, a text node, an
-// element holding only words.
 static id RDLValueOfNode(NSXMLNode *node) {
   if (node.kind == NSXMLElementKind)
     return RDLRowFromElement((NSXMLElement *)node);
   return [node stringValue] ?: @"";
 }
 
-// A field's DataField read as an XPath from the row's own element, which is
-// how a column of an XML dataset is written: "@No", "Customer/Name",
-// "Line[1]/@Item". nil when it is not an XPath this document understands, or
-// when it selects nothing -- the caller then leaves the field alone, so a
-// DataField that is a plain child name keeps reading the way it always did.
+// "@No", "Customer/Name", "Line[1]/@Item". nil when not an XPath or it selects nothing, so plain child names keep working.
 static id RDLXMLValueForPath(NSXMLElement *el, NSString *path) {
   if ([path length] == 0)
     return nil;
@@ -76,17 +65,13 @@ static id RDLXMLValueForPath(NSXMLElement *el, NSString *path) {
     return nil;
   if ([nodes count] == 1)
     return RDLValueOfNode(nodes[0]);
-  // Several: a list, which is the shape a nested region binds to.
   NSMutableArray *values = [NSMutableArray array];
   for (NSXMLNode *node in nodes)
     [values addObject:RDLValueOfNode(node)];
   return values;
 }
 
-// The columns a dataset declares, as XPaths from the row element. Only the
-// ones the row does not already have: a DataField naming a child or an
-// attribute is found by reading the element, and asking XPath for it again
-// would give the same answer more slowly.
+// Only columns the row lacks: reading the element already found the rest.
 static void RDLAddDeclaredColumns(NSMutableDictionary *row, NSXMLElement *el, RDLDataSet *dataSet) {
   for (RDLField *field in dataSet.fields) {
     NSString *key = [field rowKey];
@@ -121,8 +106,7 @@ static void RDLAddDeclaredColumns(NSMutableDictionary *row, NSXMLElement *el, RD
   NSString *xpath = [query stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
   NSArray *nodes = nil;
   if ([xpath length] == 0) {
-    // No XPath: the root's element children are the rows, which is what
-    // <Orders><Order/><Order/></Orders> means without having to say so.
+    // No XPath: the root's element children are the rows.
     NSMutableArray *children = [NSMutableArray array];
     for (NSXMLNode *child in [[doc rootElement] children])
       if (child.kind == NSXMLElementKind)
@@ -148,13 +132,10 @@ static void RDLAddDeclaredColumns(NSMutableDictionary *row, NSXMLElement *el, RD
           [read isKindOfClass:[NSDictionary class]]
               ? [read mutableCopy]
               : [@{([node localName] ?: @"Value") : read} mutableCopy];
-      // A column of an XML dataset is an XPath, so a DataField the element
-      // does not answer to by name is asked for as one.
       RDLAddDeclaredColumns(row, (NSXMLElement *)node, dataSet);
       [rows addObject:row];
     } else if ([[node stringValue] length]) {
-      // An XPath may select attributes or text, and those are rows of one
-      // field named after what was selected.
+      // Selected attributes or text are rows of one field named after what was selected.
       [rows addObject:@{([node name] ?: @"Value") : [node stringValue]}];
     }
   }

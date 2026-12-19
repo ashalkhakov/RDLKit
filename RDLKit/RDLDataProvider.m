@@ -3,7 +3,6 @@
 #import "RDLDataProviderInternal.h"
 #import "RDLExpression.h"
 #import "RDLExpressionInternal.h"
-// The binder hands out the three the kit implements unless a host replaces them.
 #import "RDLCSVDataProvider.h"
 #import "RDLJSONDataProvider.h"
 #import "RDLXMLDataProvider.h"
@@ -43,8 +42,7 @@ NSString *RDLStringFromDataProviderKind(RDLDataProviderKind kind) {
   return @"";
 }
 
-// A quoted value starting at `*at`: up to its closing quote, a doubled quote
-// being one of it. `*at` ends past the closing quote.
+// A doubled quote is one of it; `*at` ends past the closing quote.
 static NSString *RDLConnectionQuoted(NSString *text, NSUInteger *at) {
   NSString *quote = [text substringWithRange:NSMakeRange(*at, 1)];
   NSMutableString *out = [NSMutableString string];
@@ -84,9 +82,7 @@ NSDictionary<NSString *, NSString *> *RDLConnectionProperties(NSString *connectS
       i += 1;
       continue;
     }
-    // A bare token is the document: "data.csv;HasHeaders=true" names its file
-    // that way, and so does a path someone pasted in whole -- quoted, when it
-    // holds a ";".
+    // A bare token is the document: "data.csv;HasHeaders=true", quoted when it holds a ";".
     if (RDLIsQuote(c)) {
       NSString *document = RDLConnectionQuoted(text, &i);
       while (i < n && [text characterAtIndex:i] != ';')
@@ -139,8 +135,7 @@ NSDictionary<NSString *, NSString *> *RDLConnectionProperties(NSString *connectS
   return out;
 }
 
-// A value as DbConnectionStringBuilder writes it: as it is, unless it holds a
-// ";" or a control character, or starts or ends with a space or a quote.
+// As DbConnectionStringBuilder writes it.
 static NSString *RDLConnectionValue(NSString *value) {
   NSUInteger n = [value length];
   if (n == 0)
@@ -163,8 +158,7 @@ NSString *RDLConnectionString(NSDictionary<NSString *, NSString *> *properties) 
   NSString *document = properties[@""];
   if ([document length])
     [parts addObject:RDLConnectionValue(document)];
-  // Everything else in name order, so the same settings always write the same
-  // line and a saved report does not churn.
+  // Name order, so a saved report does not churn.
   for (NSString *key in [[properties allKeys] sortedArrayUsingSelector:@selector(compare:)]) {
     if ([key length] == 0)
       continue;
@@ -177,8 +171,7 @@ NSString *RDLConnectionString(NSDictionary<NSString *, NSString *> *properties) 
   return [parts componentsJoinedByString:@";"];
 }
 
-// Which key names the document: a file to read, or content carried in the
-// report. An editor asks for these rather than knowing the vocabulary itself.
+// So an editor need not know the vocabulary.
 NSString *RDLDocumentKeyForProviderKind(RDLDataProviderKind kind) {
   if (kind == RDLDataProviderKindJSON)
     return @"jsondoc";
@@ -228,9 +221,7 @@ RDLDocumentSource RDLDocumentSourceOfProperties(NSDictionary<NSString *, NSStrin
   NSString *file = properties[RDLDocumentKeyForProviderKind(kind)] ?: properties[@"file"]
                        ?: properties[@"path"] ?: properties[@""];
   RDLDocumentSource said = RDLDocumentSourceFromString(properties[RDLConnectionUseKey]);
-  // What it says, as long as it has that to read; otherwise whichever it has,
-  // the kept data first -- which is what a string that says nothing has always
-  // meant.
+  // Saying nothing has always meant the kept data first.
   if (said == RDLDocumentSourceEmbedded && [inlineText length])
     return RDLDocumentSourceEmbedded;
   if (said == RDLDocumentSourceFile && [file length])
@@ -250,9 +241,7 @@ NSDictionary<NSString *, NSString *> *RDLPropertiesReading(
   NSString *file = said[RDLDocumentKeyForProviderKind(kind)] ?: said[@"file"] ?: said[@"path"]
                        ?: said[@""];
   NSString *name = RDLStringFromDocumentSource(source);
-  // A source holding only one of the two has nothing to choose between, so it
-  // says nothing: a connect string does not carry an answer to a question
-  // nobody can ask, and one written before this keeps the spelling it had.
+  // Holding only one of the two, it says nothing, so older strings keep their spelling.
   if (name == nil || [inlineText length] == 0 || [file length] == 0)
     [said removeObjectForKey:RDLConnectionUseKey];
   else
@@ -260,9 +249,7 @@ NSDictionary<NSString *, NSString *> *RDLPropertiesReading(
   return said;
 }
 
-// What every provider hands back: an array of dictionaries. A selected value
-// that is an array is flattened, so "$.Movie" and "$.Movie[*]" agree; a scalar
-// becomes a one-field row, because a report can only bind to a named field.
+// "$.Movie" and "$.Movie[*]" agree; a scalar becomes a one-field row, as a report binds only named fields.
 NSArray *RDLRowsFromSelection(NSArray *selected) {
   NSMutableArray *rows = [NSMutableArray array];
   for (id node in selected) {
@@ -279,9 +266,7 @@ NSArray *RDLRowsFromSelection(NSArray *selected) {
 
 #pragma mark - Reading the types off the values
 
-// A date, only when the text is written the way a date is written -- the ISO
-// forms JSON documents use. Anything looser and a product code or a version
-// number becomes a date, which is worse than calling it a string.
+// Only the strict ISO forms: looser matching turns product codes and versions into dates.
 static BOOL RDLLooksLikeADate(NSString *text) {
   static NSArray<NSString *> *formats = nil;
   static dispatch_once_t once;
@@ -315,7 +300,7 @@ static RDLFieldDataType RDLTypeOfValue(id value) {
     return RDLFieldDataTypeDateTime;
   if ([value isKindOfClass:[NSString class]])
     return RDLLooksLikeADate(value) ? RDLFieldDataTypeDateTime : RDLFieldDataTypeString;
-  // An object or a list: rows of its own, which RDL has no type name for.
+  // Rows of its own, which RDL has no type name for.
   return RDLFieldDataTypeUnknown;
 }
 
@@ -337,9 +322,7 @@ RDLFieldDataType RDLInferredFieldType(NSArray *rows, NSString *field) {
     }
     if (agreed == here)
       continue;
-    // Whole numbers among fractional ones are still numbers; anything else
-    // disagreeing means the column holds more than one kind of thing.
-    // Whole numbers too large for an Integer make the column Long.
+    // Whole among fractional is still numeric; too large for Integer makes Long; anything else is mixed.
     BOOL bothNumbers = RDLIsInferredNumber(agreed) && RDLIsInferredNumber(here);
     agreed = !bothNumbers                                                           ? RDLFieldDataTypeString
              : (agreed == RDLFieldDataTypeFloat || here == RDLFieldDataTypeFloat) ? RDLFieldDataTypeFloat
@@ -388,8 +371,7 @@ NSURL *RDLURLAddingQueryItems(NSURL *url, NSArray<NSURLQueryItem *> *queryItems)
   for (id<RDLDataProvider> provider in _providers)
     if ([[provider name] caseInsensitiveCompare:name] == NSOrderedSame)
       return provider;
-  // Another name the same kind goes by: Text, as Report Builder writes a
-  // delimited-text source, is the CSV provider.
+  // Text, as Report Builder writes a delimited-text source, is the CSV provider.
   RDLDataProviderKind kind = RDLDataProviderKindFromString(name);
   if (kind != RDLDataProviderKindUnspecified)
     for (id<RDLDataProvider> provider in _providers)
@@ -398,18 +380,14 @@ NSURL *RDLURLAddingQueryItems(NSURL *url, NSArray<NSURLQueryItem *> *queryItems)
   return nil;
 }
 
-// The document a connect string points at. Either it is in the string --
-// "jsondata={...}" -- or it names a file beside the report. A URL is only
-// fetched when the host has said that is allowed.
+// Inline ("jsondata={...}") or a file beside the report; a URL only when the host allows it.
 - (NSData *)documentForProperties:(NSDictionary<NSString *, NSString *> *)properties
                              kind:(RDLDataProviderKind)kind
                        queryItems:(NSArray<NSURLQueryItem *> *)queryItems
                             error:(NSError **)error {
   NSString *inlineKey = kind == RDLDataProviderKindXML ? @"xmldata" : @"jsondata";
   NSString *inlineText = properties[inlineKey] ?: properties[@"data"];
-  // A source may hold both: the data the report keeps for checking a layout,
-  // and the file the real thing lives in. Which it reads is what it says, and
-  // the kept data when it says nothing.
+  // Holding both, it reads what it says, and the kept data when it says nothing.
   if ([inlineText length] &&
       RDLDocumentSourceOfProperties(properties, kind) == RDLDocumentSourceEmbedded)
     return [inlineText dataUsingEncoding:NSUTF8StringEncoding];
@@ -477,8 +455,7 @@ NSURL *RDLURLAddingQueryItems(NSURL *url, NSArray<NSURLQueryItem *> *queryItems)
            inReport:(RDLReport *)report
               scope:(RDLEvalScope *)scope
               error:(NSError **)error {
-  // Cheap and idempotent: a report built in code has never been resolved, and
-  // one whose sources were edited may be out of date.
+  // Cheap and idempotent: a report built in code has never been resolved.
   [report resolveDataSources];
   RDLDataSource *source = dataSet.dataSource;
   if (source == nil) {
@@ -496,15 +473,13 @@ NSURL *RDLURLAddingQueryItems(NSURL *url, NSArray<NSURLQueryItem *> *queryItems)
                                                            source.dataProvider ?: @""]);
     return NO;
   }
-  // A ConnectString and a CommandText may be expressions, and a QueryParameter's
-  // value is one: evaluated here, in the scope of the parameters.
+  // ConnectString, CommandText and QueryParameter values are expressions over the parameters.
   RDLEvalScope *evaluating = scope ?: [[RDLEvalScope alloc] init];
   NSString *connectString = [[RDLValue valueWithSource:source.connectString] evaluateTextInScope:evaluating] ?: @"";
   NSString *query = [[RDLValue valueWithSource:dataSet.commandText] evaluateTextInScope:evaluating] ?: @"";
   NSMutableArray<NSURLQueryItem *> *queryItems = [NSMutableArray array];
   for (RDLQueryParameter *parameter in dataSet.queryParameters) {
     id value = [parameter.value evaluateInScope:evaluating];
-    // A MultiValue parameter's values are each one.
     for (id one in ([value isKindOfClass:[NSArray class]] ? value : @[ value ?: [NSNull null] ]))
       [queryItems addObject:[NSURLQueryItem queryItemWithName:parameter.name ?: @""
                                                         value:one == [NSNull null]
@@ -523,18 +498,10 @@ NSURL *RDLURLAddingQueryItems(NSURL *url, NSArray<NSURLQueryItem *> *queryItems)
   if (rows == nil)
     return NO;
   dataSet.rows = rows;
-  // Only when the report declares none: allKeys is unordered, so inferring over
-  // a declared schema would scramble the columns a report was built around.
-  // What the values are is read off them -- a JSON number is a number -- so a
-  // dataset that discovered its fields knows their types as well as their
-  // names.
+  // Only when the report declares none: allKeys is unordered, so inferring would scramble a declared schema.
   NSDictionary *first = [rows firstObject];
   if ([dataSet.fields count] == 0 && [first isKindOfClass:[NSDictionary class]]) {
-    // In the document's order where it has one -- a CSV header row -- and in
-    // the names' otherwise. A row is a dictionary, whose keys come in no
-    // order and in a different one on each platform: a table made from the
-    // fields put the columns of the same file in different places on macOS
-    // and on GNUstep.
+    // The document's order where it has one, else sorted: dictionary order differs between macOS and GNUstep.
     NSMutableArray<NSString *> *names = [NSMutableArray array];
     if ([provider respondsToSelector:@selector(columnsFromData:properties:)])
       for (NSString *column in [provider columnsFromData:document properties:properties])
@@ -553,12 +520,7 @@ NSURL *RDLURLAddingQueryItems(NSURL *url, NSArray<NSURLQueryItem *> *queryItems)
     }
     dataSet.fields = fields;
   } else {
-    // Names may be declared while the types are not -- a dataset written by
-    // hand, or one whose fields were named before there was a document to read.
-    // A field that says what it holds is left alone; one that says nothing has
-    // nothing to lose by being told.
-    // Read off the field's own column -- its DataField -- not a column that
-    // happens to share the field's name. A calculated field has no column.
+    // Types only for fields that state none, read off the field's DataField column; calculated fields have none.
     for (RDLField *field in dataSet.fields)
       if (field.dataType == RDLFieldDataTypeUnknown && [field rowKey] != nil)
         field.dataType = RDLInferredFieldType(rows, [field rowKey]);
@@ -573,13 +535,12 @@ NSURL *RDLURLAddingQueryItems(NSURL *url, NSArray<NSURLQueryItem *> *queryItems)
   NSError *first = nil;
   for (RDLDataSet *dataSet in report.dataSets) {
     RDLDataSource *source = dataSet.dataSource;
-    // A dataset with rows already, or with no source to read them from, is
-    // somebody else's: rows set in code stay set.
+    // Rows set in code stay set.
     if (source == nil || [self providerNamed:source.dataProvider] == nil)
       continue;
     if ([source.connectString length] == 0)
       continue;
-    // Its data waits for the parameters: RDLDataEvaluation binds it.
+    // RDLDataEvaluation binds it once the parameters are known.
     if ([self dataSetReadsParameters:dataSet inReport:report])
       continue;
     attempted += 1;
@@ -604,8 +565,7 @@ NSURL *RDLURLAddingQueryItems(NSURL *url, NSArray<NSURLQueryItem *> *queryItems)
 
 #pragma mark - What a data source reads
 
-// The options a provider reads beside its document, as a connect string
-// writes them: one set, so a source's options are replaced whole.
+// One set, so a source's options are replaced whole.
 static NSArray<NSString *> *RDLConnectionOptionKeys(void) {
   return @[ @"hasheaders", @"headers", @"delimiter", @"widths" ];
 }
@@ -660,7 +620,7 @@ static void RDLSetOrRemove(NSMutableDictionary *properties, NSString *key, NSStr
   RDLDataProviderKind kind = self.providerKind;
   if (kind == RDLDataProviderKindUnspecified || [path length] == 0)
     return nil;
-  // The document moves; the options -- a header row, a delimiter -- stay.
+  // The document moves; the options stay.
   NSMutableDictionary *properties = [[self rdlProperties] mutableCopy];
   [properties removeObjectForKey:RDLInlineKeyForProviderKind(kind)];
   [properties removeObjectForKey:RDLConnectionUseKey];

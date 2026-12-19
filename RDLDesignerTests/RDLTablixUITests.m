@@ -1,7 +1,5 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// The tablix as the designer presents it: its editor's group lists, selecting a
-// cell, the brackets that show the group structure, and the crosstab sample.
+// The tablix in the designer: group lists, cell selection, group brackets and the crosstab sample.
 #import "RDLDesignerTestSupport.h"
 #import "RDLGroupsView.h"
 #import "RDLExpressionCell.h"
@@ -34,8 +32,6 @@
     return;
   }
 
-  // A cell is selected by selecting what is in it, and the inspector shows the
-  // column that cell is in.
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
   [ctx.selection selectItem:inCell inBandWithKey:@"body"];
   RDLInspectorView *inspector =
@@ -47,7 +43,6 @@
   if (![[width stringValue] isEqualToString:shown])
     XCTFail(@"the column section shows %@, the column is %@ wide", [width stringValue], shown);
 
-  // A width typed in is that column's, exactly, and nothing else moves.
   [width setStringValue:@"1.234"];
   [inspector changed:width];
   if (fabs(tablix.tablixBody.columns[1].width - 1.234) > 1e-6)
@@ -75,8 +70,7 @@
                                                [err localizedDescription]]);
     return;
   }
-  // The scaffold has to be the shape that broke: a dataset of RDLField objects,
-  // and a tablix that does not name one.
+  // The shape that broke: a dataset of RDLField objects, and a tablix that does not name one.
   BOOL sawRealField = NO;
   for (RDLDataSet *ds in report.dataSets)
     for (id f in ds.fields)
@@ -85,8 +79,6 @@
   if (!sawRealField)
     XCTFail(@"%@", @"this check is pointless unless the import declares RDLField objects");
 
-  // Every tablix must name a dataset -- a data region pointing at nothing is
-  // what let the editor reach for another table's fields in the first place.
   RDLTablix *layout = nil;
   for (RDLItem *it in report.body.items) {
     if (![it isKindOfClass:[RDLTablix class]])
@@ -105,10 +97,7 @@
     return;
   }
 
-  // The point is that the tablix UI can be built at all against a scaffold: a
-  // dataset of RDLField objects and a tablix bound to an empty one. That used
-  // to reach for another table's fields and send -isEqualToString: to an
-  // RDLField.
+  // A scaffold once made the tablix UI read another table's fields and send -isEqualToString: to an RDLField.
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
   [ctx.selection selectItem:layout inBandWithKey:@"body"];
   RDLGroupsView *groups = [[RDLGroupsView alloc] initWithFrame:NSMakeRect(0, 0, 700, 140) context:ctx];
@@ -116,8 +105,7 @@
     XCTFail(@"the groups pane should show the scaffolded table, it says %@", groups.heading);
   RDLInspectorView *inspector = [[RDLInspectorView alloc] initWithFrame:NSMakeRect(0, 0, 263, 700) context:ctx];
   [inspector reload];
-  // And it is filled in from the tablix it was given, not from whatever
-  // dataset happened to be first.
+  // Filled from the tablix given, not from whatever dataset happened to be first.
   NSPopUpButton *datasets = [inspector valueForKey:@"tablixDatasetPop"];
   if (![[datasets titleOfSelectedItem] isEqualToString:layout.dataSetName])
     XCTFail(@"%@", [NSString stringWithFormat:@"the dataset popup shows %@, not %@",
@@ -145,7 +133,6 @@
       XCTFail(@"%@", @"row brackets should step outwards, outermost furthest from the region");
     previousX = NSMinX(b);
   }
-  // Outermost first: the first bracket is the furthest out.
   if (NSMinX([rows[0] rectValue]) >= NSMinX([[rows lastObject] rectValue]))
     XCTFail(@"%@", @"the outermost row group should be the furthest from the region");
 
@@ -159,7 +146,6 @@
   if (NSMinY([cols[0] rectValue]) >= NSMinY([[cols lastObject] rectValue]))
     XCTFail(@"%@", @"the outermost column group should be the furthest from the region");
 
-  // A tablix with no groups gets no brackets, rather than an empty one drawn.
   if ([[RDLPageGeometry rowGroupBracketsForCount:0 inRect:region] count] != 0)
     XCTFail(@"%@", @"no groups should mean no brackets");
 }
@@ -176,12 +162,10 @@
     XCTFail(@"%@", @"the crosstab sample has no tablix");
     return;
   }
-  // Two groups nested on each axis, as the brackets show them.
   NSArray<NSString *> *rows = [RDLTablixGeometry groupBracketLabelsOf:tab axis:RDLTablixAxisRows];
   NSArray<NSString *> *columns = [RDLTablixGeometry groupBracketLabelsOf:tab axis:RDLTablixAxisColumns];
   if (![rows isEqualToArray:@[ @"Region", @"City" ]] || ![columns isEqualToArray:@[ @"Year", @"Quarter" ]])
     XCTFail(@"the crosstab should nest Region > City down and Year > Quarter across, not %@ by %@", rows, columns);
-  // It names a dataset, and that dataset has the fields the groups name.
   RDLDataSet *ds = [r dataSetNamed:tab.dataSetName];
   if (ds == nil) {
     XCTFail(@"%@", @"the crosstab's tablix names no dataset of the report");
@@ -190,7 +174,7 @@
   for (NSString *field in [rows arrayByAddingObjectsFromArray:columns])
     if (![[ds fieldNames] containsObject:field])
       XCTFail(@"the sample groups on %@, which %@ does not have", field, ds.name);
-  // Every cell aggregates, because there is no details row to read raw.
+  // No details row to read raw.
   for (RDLTablixRow *row in tab.tablixBody.rows)
     for (RDLTablixCell *cell in row.cells) {
       NSString *value = [cell.item isKindOfClass:[RDLTextbox class]] ? [(RDLTextbox *)cell.item value].source : nil;
@@ -198,16 +182,11 @@
         XCTFail(@"the cell showing %@ does not aggregate", value);
     }
 
-  // And it lays out: a sample that does not is worse than no sample.
   NSArray *pages = [RDLLayoutEngine pagesForReport:r paramValues:nil];
   if ([pages count] == 0)
     XCTFail(@"%@", @"the crosstab sample lays out to nothing");
 }
 
-// The filter panel: RDL puts filters on a dataset, on a data region and on a
-// group, and they mean the same thing in all three, so one panel edits them
-// and the caller says what is being filtered. This drives it without a modal
-// session, the way the other editors are tested.
 - (void)testFilterEditor {
   RDLReport *report = [RDLSamples atelierInvoice];
   RDLFilter *existing = [[RDLFilter alloc] init];
@@ -225,8 +204,7 @@
     return;
   }
 
-  // What went in comes back out unchanged: an editor that quietly rewrites
-  // what it was given is worse than one that cannot edit at all.
+  // An editor that quietly rewrites what it was given is worse than one that cannot edit.
   NSArray<RDLFilter *> *out = [ed filters];
   if ([out count] != 1 || out[0].oper != RDLFilterOperatorGreaterThan ||
       ![[out[0].expression source] isEqualToString:@"=Fields!Amount.Value"] ||
@@ -238,16 +216,12 @@
   if (table == nil || [table numberOfRows] != 1)
     XCTFail(@"%@", @"the panel's table is not showing the filter");
 
-  // Adding one and filling it in through the table, as a user would.
   [ed addFilter:nil];
   if ([table numberOfRows] != 2) {
     XCTFail(@"%@", @"Add did not add a row");
     return;
   }
   id source = [table dataSource];
-  // The field column is a popup over the dataset's own columns, so what is set
-  // is an index into them -- which is the point of the change: nobody has to
-  // know how to spell =Fields!Finish.Value.
   NSUInteger finishIndex = [[ds fieldNames] indexOfObject:@"Finish"];
   if (finishIndex == NSNotFound)
     finishIndex = 0;
@@ -255,7 +229,6 @@
         setObjectValue:@(finishIndex)
         forTableColumn:[table tableColumnWithIdentifier:@"expression"]
                    row:1];
-  // The operator column holds an index into the list the popup shows.
   NSUInteger inIndex = [[RDLFilterEditor operators] indexOfObject:@(RDLFilterOperatorIn)];
   [source tableView:table
         setObjectValue:@(inIndex)
@@ -272,9 +245,7 @@
                                               (unsigned long)[out count]]);
     return;
   }
-  // In takes a list, so the commas separate values rather than being part of
-  // one: this is the difference between filtering on two finishes and on a
-  // finish that happens to be called "Oil, Wax".
+  // In takes a list: two finishes, not one called "Oil, Wax".
   if (![[out[1].expression source]
           isEqualToString:[NSString stringWithFormat:@"=Fields!%@.Value",
                                                      [ds fieldNames][finishIndex]]])
@@ -284,7 +255,6 @@
       ![[out[1].values[1] source] isEqualToString:@"Wax"])
     XCTFail(@"%@", @"In should take the comma-separated values as a list");
 
-  // An expression, though, is one value however many commas are in it.
   [source tableView:table
         setObjectValue:@"=IIf(Fields!Amount.Value > 1, 2, 3)"
         forTableColumn:[table tableColumnWithIdentifier:@"values"]
@@ -292,9 +262,7 @@
   if ([[ed filters][1].values count] != 1)
     XCTFail(@"%@", @"an expression is one value, commas and all");
 
-  // In takes its list from a multi-value parameter, the way SSRS writes it:
-  // the value cell offers those parameters, and what it stores is the
-  // expression itself rather than a name something would have to resolve.
+  // As SSRS writes it: the value stores the parameter's expression, not a name to resolve.
   RDLParameter *finishes = [[RDLParameter alloc] init];
   finishes.name = @"Finishes";
   finishes.multiValue = YES;
@@ -319,7 +287,6 @@
   } else if ([[cell objectValues] indexOfObject:@"=Parameters!Finishes.Value"] == NSNotFound) {
     XCTFail(@"%@", @"the report's multi-value parameter should be one of them");
   }
-  // A row that is not In keeps a plain text cell.
   [paramSource tableView:paramTable
           setObjectValue:@(0)
           forTableColumn:[paramTable tableColumnWithIdentifier:@"operator"]
@@ -329,12 +296,10 @@
                                    row:0] != nil)
     XCTFail(@"%@", @"only In needs a list; the rest are typed");
 
-  // A row with nothing to filter on is not a filter.
   [ed addFilter:nil];
   if ([[ed filters] count] != 2)
     XCTFail(@"%@", @"an empty row should not become a filter");
 
-  // And removing takes the selected one away.
   [table selectRowIndexes:[NSIndexSet indexSetWithIndex:1] byExtendingSelection:NO];
   [ed removeFilter:nil];
   if ([[ed filters] count] != 1 || [[ed filters][0].expression source] == nil)
@@ -343,15 +308,11 @@
 
 
 
-// A filter can be set everywhere RDL puts one, and the panel is the same in
-// all four places. What differs is only what it is handed: the filters, the
-// name of the thing being filtered, and the columns of the dataset behind it.
 - (void)testFiltersAtEveryLevel {
   RDLReport *report = [RDLSamples atelierInvoice];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
   RDLDataSet *ds = [report.dataSets firstObject];
 
-  // A dataset filters its own rows, through the editor so it undoes.
   RDLFilter *f = [[RDLFilter alloc] init];
   f.expression = [RDLValue valueWithSource:@"=Fields!Amount.Value"];
   f.oper = RDLFilterOperatorGreaterThan;
@@ -363,8 +324,7 @@
   if ([ds.filters count] != 0)
     XCTFail(@"%@", @"undo should take a dataset filter away again");
 
-  // A group filters the rows inside it, and -- the part that used to be
-  // impossible -- survives the scaffolding being rebuilt under it.
+  // It survives the scaffolding being rebuilt under it.
   RDLTablix *tab = nil;
   for (RDLItem *it in report.body.items)
     if ([it isKindOfClass:[RDLTablix class]])
@@ -410,16 +370,11 @@
   if ([after.filters count] != 1 || after.filters[0].oper != RDLFilterOperatorTopN)
     XCTFail(@"%@", @"a rebuild threw the group's filter away");
 
-  // And the panel names a field rather than making anyone spell it: what it
-  // reads back for a plain field reference is the field.
   if (![[RDLFilterEditor fieldNameInExpression:@"=Fields!Amount.Value"] isEqualToString:@"Amount"])
     XCTFail(@"%@", @"a plain field reference should read as its field");
   if ([RDLFilterEditor fieldNameInExpression:@"=Sum(Fields!Amount.Value)"] != nil)
     XCTFail(@"%@", @"an expression is not a field and should not pretend to be one");
-  // Read by parsing rather than by matching text, which is what lets these
-  // four hold: RDL is case-insensitive about its collections, a reference with
-  // arithmetic on it is not a field, and Fields!X.IsMissing asks about the
-  // field rather than being it.
+  // Parsed, not text-matched: collections are case-insensitive, arithmetic is not a field, IsMissing is not the field.
   if (![[RDLFilterEditor fieldNameInExpression:@"=fields!Amount.value"] isEqualToString:@"Amount"])
     XCTFail(@"%@", @"a field reference is a field reference whatever its case");
   if ([RDLFilterEditor fieldNameInExpression:@"=Fields!Amount.Value + 1"] != nil)
@@ -433,9 +388,7 @@
     XCTFail(@"%@", @"a field is not a parameter");
 }
 
-// The filter panel has to show the filter that is there. A row whose field is
-// not found in the popup falls back to the first item, which reads as "this
-// filters on the first column" -- a different report from the one on disk.
+// A field missing from the popup falls back to the first item, which misstates the filter.
 - (void)testTheFilterPanelShowsTheFieldTheFilterUses {
   RDLReport *r = [RDLSamples harborManifest];
   RDLDataSet *ds = [r dataSetNamed:@"Shipments"];
@@ -449,8 +402,7 @@
   }
   NSTableView *table = [editor valueForKey:@"table"];
   NSTableColumn *column = [table tableColumnWithIdentifier:@"expression"];
-  // The way the table asks: the delegate fills the popup for the row, then
-  // the data source says which of its items is selected.
+  // The order the table asks in: the delegate fills the popup, then the data source picks the item.
   id<NSTableViewDataSource> source = (id<NSTableViewDataSource>)editor;
   id<NSTableViewDelegate> delegate = (id<NSTableViewDelegate>)editor;
   NSPopUpButtonCell *cell = (NSPopUpButtonCell *)[column dataCell];
@@ -463,9 +415,6 @@
     XCTFail(@"%@", [NSString stringWithFormat:@"the panel shows '%@' for a filter on "
                                               @"=Fields!Season.Value", title]);
 
-  // A field the dataset does not list is still the field this filter uses:
-  // the popup has to offer it rather than falling back to the first column,
-  // which would say the filter is on something it has nothing to do with.
   RDLFilter *elsewhere = [[RDLFilter alloc] init];
   elsewhere.expression = [RDLValue valueWithSource:@"=Fields!NotDeclared.Value"];
   elsewhere.oper = RDLFilterOperatorEqual;
@@ -488,8 +437,6 @@
     XCTFail(@"%@", [NSString stringWithFormat:@"a field the dataset does not list shows as '%@'",
                                               [[oddCell itemAtIndex:[oddShown integerValue]] title]]);
 
-  // And the value is edited as an expression, not as plain text: the column
-  // carries the same cell the tablix editor's Value column does.
   NSTableColumn *valueColumn = [table tableColumnWithIdentifier:@"values"];
   if (![[valueColumn dataCell] isKindOfClass:[RDLExpressionCell class]])
     XCTFail(@"%@", [NSString stringWithFormat:@"the value column uses %@",
@@ -503,10 +450,6 @@
   [[editor valueForKey:@"window"] close];
 }
 
-// A group's properties panel holds its own copy of the name, the expressions
-// and the filters, and applies them as one step: nothing when nothing changed,
-// and nothing -- with the reason on the panel -- when the name is another
-// scope's.
 - (void)testTheGroupPropertiesPanelAppliesAsOneStep {
   RDLReport *report = [RDLSamples workshopByFinish];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -565,9 +508,6 @@
     XCTFail(@"%@", @"one undo should put the group back as it was");
 }
 
-// The sort panel: one row a key, the first deciding first; a field picked by
-// name, a direction per row, rows moved up and down, and a row with nothing to
-// sort on left out.
 - (void)testTheSortPanelEditsRowsInOrder {
   RDLSortExpression *byJob = [[RDLSortExpression alloc] init];
   byJob.expression = [RDLValue valueWithSource:@"=Fields!Job.Value"];
@@ -592,15 +532,12 @@
     XCTFail(@"%@", @"the panel should have a Sort by and an Order column");
     return;
   }
-  // A plain field shows by name; an expression shows as itself.
   if ([[source tableView:table objectValueForTableColumn:expression row:0] integerValue] != 0 ||
       [[source tableView:table objectValueForTableColumn:direction row:1] integerValue] != 1)
     XCTFail(@"%@", @"the rows should show Job first and the second one descending");
 
-  // Pick Finish for the first row, Z to A.
   [source tableView:table setObjectValue:@2 forTableColumn:expression row:0];
   [source tableView:table setObjectValue:@1 forTableColumn:direction row:0];
-  // A new row, moved to the top.
   [panel addSort:nil];
   [panel moveSortUp:nil];
   [panel moveSortUp:nil];
@@ -619,9 +556,6 @@
   [[panel valueForKey:@"window"] close];
 }
 
-// The group panel also sorts the group, breaks pages at it, names those pages,
-// hides it, says what toggles it and gives it variables -- applied with the rest as one step, and
-// not at all when the name is refused.
 - (void)testTheGroupPropertiesPanelSetsPagesSortAndVisibility {
   RDLReport *report = [RDLSamples workshopByFinish];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -648,7 +582,6 @@
     if ([it isKindOfClass:[RDLTextbox class]] && toggler == nil)
       toggler = it.name;
 
-  // A refused name takes the rest with it.
   panel.name = tablix.dataSetName;
   [[panel valueForKey:@"pageBreakPop"] selectItemWithTitle:@"End"];
   if ([panel apply] || group.pageBreak == RDLPageBreakLocationEnd || [ctx.document.undoManager canUndo])
@@ -690,7 +623,6 @@
   if ([ctx.document.undoManager canUndo])
     XCTFail(@"%@", @"and that should have been the only step");
 
-  // An untouched panel still records nothing.
   RDLTablixMember *again = nil;
   for (RDLTablixMember *m in tablix.rowHierarchy.members)
     if ([m.groupExpressions count] && again == nil)
@@ -705,10 +637,6 @@
   [[idle valueForKey:@"window"] close];
 }
 
-// A row on its own, from the canvas's menu: inserted beside the row clicked,
-// inside whatever group that row is in, with a text box in each cell; deleted
-// where it is not a group's own row. Each is one step, and a cell's row
-// height is its own field.
 - (void)testRowsAreInsertedAndDeletedOnTheirOwn {
   RDLReport *report = [RDLSamples workshopByFinish];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -721,7 +649,6 @@
   NSString *before = [RDLEditor XMLStringForItem:tablix];
   CGFloat height = tablix.height;
 
-  // Below the heading row.
   if (![ctx.editor insertTablixRowAtIndex:1 ofTablix:tablix])
     XCTFail(@"%@", @"a row should go in below the heading");
   if ([tablix.tablixBody.rows count] != rows + 1 || [[tablix.rowHierarchy leafMembers] count] != leaves + 1)
@@ -733,7 +660,6 @@
   if (tablix.height <= height || [[tablix structuralProblems] count])
     XCTFail(@"the tablix should grow and stay consistent: %@", [tablix structuralProblems]);
 
-  // Its height, from the cell section.
   RDLInspectorView *inspector = [[RDLInspectorView alloc] initWithFrame:NSMakeRect(0, 0, 260, 1200) context:ctx];
   [ctx.selection selectItem:added.cells[0].item inBandWithKey:@"body"];
   NSTextField *rowHeight = [inspector valueForKey:@"cellRowHeightField"];
@@ -742,7 +668,6 @@
   if (fabs(tablix.tablixBody.rows[1].height - 0.6) > 1e-6)
     XCTFail(@"the row is %g tall", tablix.tablixBody.rows[1].height);
 
-  // Deleted again, and a group's own row refused.
   if (![ctx.editor removeTablixRowAtIndex:1 ofTablix:tablix] || [tablix.tablixBody.rows count] != rows)
     XCTFail(@"%@", @"the row should come out again");
   NSArray<RDLTablixMember *> *leafMembers = [tablix.rowHierarchy leafMembers];
@@ -751,7 +676,6 @@
         [ctx.editor removeTablixRowAtIndex:i ofTablix:tablix])
       XCTFail(@"%@", @"a group's own row goes with the group, not on its own");
 
-  // Three steps, all undone.
   [ctx.document.undoManager undo];
   [ctx.document.undoManager undo];
   [ctx.document.undoManager undo];
@@ -759,14 +683,7 @@
     XCTFail(@"%@", @"undoing should put the tablix back as it was");
 }
 
-// Cells merged and split from the canvas: to the right and down, keeping the
-// first cell's contents -- or taking the neighbour's when the first had none --
-// and back again with a text box in each cell uncovered. A merge never
-// reaches into a group's own row.
-// TBL-05, reported as: a column border cannot be dragged to resize. The border
-// answers within five points of itself, and in the handle band above the grid
-// as well -- which is where Report Builder's column handles are, and where a
-// hand goes for them.
+// Report Builder's column handles are in the band above the grid, where a hand goes for them.
 - (void)testAColumnBorderIsFoundWhereAHandGoesForIt {
   RDLReport *report = [RDLSamples harborManifest];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -782,7 +699,6 @@
   }
   CGFloat border = NSMinX(itemRect) + [RDLTablixGeometry widthOfBodyColumn:0 of:tablix];
   NSUInteger column = NSNotFound;
-  // Inside the grid, a little to either side of the line.
   for (CGFloat dx = -4; dx <= 4; dx += 4) {
     column = NSNotFound;
     if (![RDLTablixGeometry tablix:tablix
@@ -792,20 +708,17 @@
         column != 0)
       XCTFail(@"the border should answer %g points away, it did not", dx);
   }
-  // And in the handle band over it.
   if (![RDLTablixGeometry tablix:tablix
                         itemRect:itemRect
              columnBorderAtPoint:NSMakePoint(border, NSMinY(itemRect) - RDLTablixHandleBand / 2)
                           column:&column])
     XCTFail(@"%@", @"the border should answer in the handle band, where the column handles are");
-  // Not somewhere else entirely.
   if ([RDLTablixGeometry tablix:tablix
                        itemRect:itemRect
             columnBorderAtPoint:NSMakePoint(border, NSMinY(itemRect) - RDLTablixHandleBand * 3)
                          column:&column])
     XCTFail(@"%@", @"and not above the band");
 
-  // What the drag then does, through the editor that records it.
   CGFloat was = tablix.tablixBody.columns[0].width;
   [ctx.editor setTablixColumn:0 width:was + 0.5 ofTablix:tablix];
   if (fabs(tablix.tablixBody.columns[0].width - (was + 0.5)) > 0.001)
@@ -816,10 +729,7 @@
     XCTFail(@"%@", @"and undo should put the width back");
 }
 
-// TBL-06, reported as: merging removes the contents of the cell to the right
-// and the table is drawn exactly as before. The model was merging; the canvas
-// was not showing it, because every grid position was drawn as its own cell
-// and the lines ran straight through the merge.
+// Every grid position used to be drawn as its own cell, with lines through the merge.
 - (void)testAMergedCellIsDrawnAsOneCell {
   RDLReport *report = [RDLSamples harborManifest];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -853,13 +763,10 @@
     XCTFail(@"%@", @"the place it now covers should draw nothing of its own");
   if (![RDLTablixGeometry tablix:tablix isOneCellAtRow:0 column:0 andRow:0 column:1])
     XCTFail(@"%@", @"and no line should be drawn between the two");
-  // Anything not merged is unchanged, which is what keeps the rest of the
-  // grid drawn as it was.
   if ([RDLTablixGeometry tablix:tablix isCoveredAtRow:1 column:1] ||
       [RDLTablixGeometry tablix:tablix isOneCellAtRow:1 column:0 andRow:1 column:1])
     XCTFail(@"%@", @"a row nobody merged should still be cells of its own");
 
-  // Split puts it back, and the canvas with it.
   [ctx.editor splitTablixCellAtRow:0 column:0 ofTablix:tablix];
   if ([RDLTablixGeometry tablix:tablix isCoveredAtRow:0 column:1])
     XCTFail(@"%@", @"a split cell covers nothing");
@@ -879,21 +786,18 @@
   NSArray<RDLTablixRow *> *rows = tablix.tablixBody.rows;
   RDLItem *first = rows[0].cells[0].item;
 
-  // The heading row, across.
   if (![ctx.editor mergeTablixCellAtRow:0 column:0 along:RDLTablixAxisColumns ofTablix:tablix])
     XCTFail(@"%@", @"two heading cells should merge");
   if (rows[0].cells[0].colSpan != 2 || rows[0].cells[0].item != first || rows[0].cells[1].item != nil ||
       [[tablix structuralProblems] count])
     XCTFail(@"the merge reads span %ld, problems %@", (long)rows[0].cells[0].colSpan, [tablix structuralProblems]);
-  // Merging from under a merge is not a merge.
   if ([RDLTablixStructure mergeCellAtRow:0 column:1 along:RDLTablixAxisColumns inTablix:tablix apply:NO])
     XCTFail(@"%@", @"a covered cell should not merge");
   if (![ctx.editor splitTablixCellAtRow:0 column:0 ofTablix:tablix] ||
       ![rows[0].cells[1].item isKindOfClass:[RDLTextbox class]] || rows[0].cells[0].colSpan > 1)
     XCTFail(@"%@", @"a split should give the uncovered cell a text box of its own");
 
-  // Down: a group's own row is not merged into; two plain rows are, and an
-  // empty first cell takes the one below's text box.
+  // A group's own row is not merged into.
   NSArray<RDLTablixMember *> *leaves = [tablix.rowHierarchy leafMembers];
   NSInteger plainPair = -1, intoGroup = -1;
   for (NSUInteger i = 0; i + 1 < [leaves count]; i++) {
@@ -920,7 +824,6 @@
   RDLTablixCell *merged = tablix.tablixBody.rows[upper].cells[0];
   if (merged.rowSpan != 2 || merged.item != lower || [[tablix structuralProblems] count])
     XCTFail(@"the downward merge reads span %ld, problems %@", (long)merged.rowSpan, [tablix structuralProblems]);
-  // One undo takes the merge back: the span gone, the text box below again.
   [ctx.document.undoManager undo];
   RDLTablixCell *upperCell = tablix.tablixBody.rows[upper].cells[0];
   RDLTablixCell *lowerCell = tablix.tablixBody.rows[upper + 1].cells[0];
@@ -929,8 +832,6 @@
   (void)before;
 }
 
-// What a plain row does -- repeat on each page, stay with its group, hide
-// when the group is empty -- set on its member as one step each.
 - (void)testARowsOwnSettingsAreSet {
   RDLReport *report = [RDLSamples workshopByFinish];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -960,7 +861,6 @@
   if (savedHeading.repeatOnNewPage != repeats || savedHeading.keepWithGroup != RDLKeepWithGroupAfter ||
       !savedHeading.hideIfNoRows)
     XCTFail(@"%@", @"the row's settings should survive a save");
-  // Undo puts the tablix back from before, as new members.
   [ctx.document.undoManager undo];
   if ([[tablix.rowHierarchy leafMembers] firstObject].hideIfNoRows)
     XCTFail(@"%@", @"undo should take the last setting back");
@@ -969,10 +869,7 @@
     XCTFail(@"%@", @"a member of no hierarchy of this tablix is not set");
 }
 
-// What a structural edit keeps: grouping a table from the pane rebuilds its
-// members, and the merged heading cell and a cell's own background -- neither
-// of which the pane shows -- have to come through it, with one undo taking the
-// whole thing back.
+// The merged heading cell and a cell's background are not shown by the pane, and have to survive it.
 - (void)testGroupingKeepsWhatThePaneDoesNotShow {
   RDLReport *report = [RDLSamples workshopByFinish];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -1020,9 +917,7 @@
     XCTFail(@"%@", @"one undo should take the whole grouping back");
 }
 
-// The tablix section's two heights are the heading row's and the value row's,
-// in the report's unit, and typing one sets that row in place, as one undo. A
-// crosstab has no heading row of its own, so that field is blank.
+// A crosstab has no heading row of its own, so that field is blank.
 - (void)testTheTablixHeightsAreItsRows {
   RDLReport *report = [RDLSamples workshopByFinish];
   report.unit = RDLReportUnitCentimeter;
@@ -1079,10 +974,7 @@ static RDLTablix *RDLFirstTablixIn(RDLReport *report) {
   return nil;
 }
 
-// The corner is cells like any other: what is in it is selected, deleted and
-// put back like a body cell's contents, and an empty corner -- none written
-// at all, as a file may have it -- takes a new text box, growing the cells it
-// needs, all in one undoable step.
+// An empty corner, as a file may have, takes a new text box.
 - (void)testTheCornerIsEditedLikeACell {
   RDLReport *report = [RDLSamples regionalSales];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -1096,7 +988,6 @@ static RDLTablix *RDLFirstTablixIn(RDLReport *report) {
   if (corner == nil || [report cellContainingItem:corner tablix:&owner] == nil || owner != matrix)
     XCTFail(@"%@", @"the corner's text box should be found in its cell");
 
-  // Deleted, it leaves the corner cell empty and selected.
   [ctx.selection selectItem:corner inBandWithKey:@"body"];
   [ctx deleteSelectedItem];
   if ([RDLTablixGeometry itemOf:matrix inRow:0 column:0] != nil)
@@ -1108,7 +999,6 @@ static RDLTablix *RDLFirstTablixIn(RDLReport *report) {
   if ([RDLTablixGeometry itemOf:matrix inRow:0 column:0] != corner)
     XCTFail(@"%@", @"undo should put the corner's text box back");
 
-  // No corner at all: a text box inserted there makes one.
   matrix.cornerRows = [NSMutableArray array];
   NSString *before = [RDLEditor XMLStringForItem:matrix];
   NSUInteger lastRow = headerRows - 1, lastCol = headerCols - 1;
@@ -1131,14 +1021,7 @@ static RDLTablix *RDLFirstTablixIn(RDLReport *report) {
     XCTFail(@"%@", @"redo should put the text box back in the corner");
 }
 
-// A cell's contents changed after a structural edit, and both undone and
-// redone: the structural redo puts copies of the cells back, and the contents'
-// redo has to find its cell among them.
-// UND-05 the other way: an edit to a cell's contents made before a column
-// went in still undoes once the column is undone. Undoing the column restores
-// the tablix from a snapshot, whose cells held copies; the edit's own undo
-// then went into the item that had been in the cell, which the page no longer
-// showed, and nothing on it changed.
+// Undoing the column restores the tablix from a snapshot of copies; the cell edit's undo must reach the cell on the page.
 - (void)testUndoingACellsEditAfterAStructuralUndoReachesTheCell {
   RDLReport *report = [RDLSamples workshopByFinish];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -1180,10 +1063,7 @@ static RDLTablix *RDLFirstTablixIn(RDLReport *report) {
     XCTFail(@"%@", @"redoing both should leave the merged cell empty again");
 }
 
-// A region is resized as a whole by dragging its edge, which shares the change
-// out among its columns and rows. It used to set the region's own width and
-// height, which left the grid inside it the size it was: the table drew at one
-// size and its lines at another.
+// Shared among columns and rows: setting the region's size alone left the grid the size it was.
 - (void)testAWholeRegionIsResizedBySharingOutTheChange {
   RDLReport *report = [RDLSamples harborManifest];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
@@ -1213,20 +1093,17 @@ static RDLTablix *RDLFirstTablixIn(RDLReport *report) {
   if (fabs(tablix.width - wasWide * 1.5) > 0.06)
     XCTFail(@"it should be about half again as wide, it is %g against %g", tablix.width,
             wasWide * 1.5);
-  // Each column keeps its share.
   CGFloat firstWas = [were[0] doubleValue] / wasWide;
   CGFloat firstNow = tablix.tablixBody.columns[0].width / tablix.width;
   if (fabs(firstWas - firstNow) > 0.02)
     XCTFail(@"the first column should keep its share: %g of the width, was %g", firstNow, firstWas);
 
-  // And it undoes as one step, the grid with it.
   [[ctx.document undoManager] undo];
   if (fabs(tablix.width - wasWide) > 0.001 ||
       fabs(tablix.tablixBody.columns[0].width - [were[0] doubleValue]) > 0.001)
     XCTFail(@"undo should put the region and its columns back: %g wide, first column %g",
             tablix.width, tablix.tablixBody.columns[0].width);
 
-  // Rows the same way.
   [ctx.editor resizeItem:tablix toWidth:tablix.width height:wasTall * 2];
   CGFloat rows = 0;
   for (RDLTablixRow *r in tablix.tablixBody.rows)

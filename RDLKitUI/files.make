@@ -1,6 +1,4 @@
-# RDLKitUI's sources and XIBs, relative to RDLKitUI/: the library's
-# (GNUmakefile), and those UDCode's RDL extension compiles into its bundle
-# (../UDCodeExtension/GNUmakefile).
+# RDLKitUI's sources and XIBs, shared by the library and UDCode's RDL extension.
 RDLKITUI_OBJC_FILES = \
   RDLBordersEditor.m \
   RDLCanvasInteraction.m \
@@ -81,8 +79,6 @@ RDLKITUI_OBJC_FILES = \
   ThirdParty/DMTabBar/DMTabBar.m \
   ThirdParty/DMTabBar/DMTabBarItem.m
 
-# Every window, panel and pane is a XIB: Xcode compiles them into the
-# framework, gnustep-gui reads them as they are, from the library's resources.
 RDLKITUI_RESOURCE_FILES = \
   RDLAddElementPanel.xib \
   RDLBordersEditor.xib \

@@ -11,13 +11,10 @@
 #import "RDLTablixStructure.h"
 #import "RDLSelection.h"
 
-// What a group dragged in the pane carries. Nothing but the drag being this
-// pane's: which group it is comes from the row the drag started on, and that
-// is held here while it lasts.
+// Carries nothing: the dragged group is held in _dragged while the drag lasts.
 static NSString *const RDLGroupsDragType = @"org.rdl.designer.group-nesting";
 
-// The two roots of the tree. Objects rather than strings, so an outline item
-// is either one of these or a member, with nothing to confuse them.
+// Objects rather than strings, so an outline item is either one of these or a member.
 @interface RDLGroupsAxisNode : NSObject
 @property (nonatomic, assign) RDLTablixAxis axis;
 @property (nonatomic, copy) NSString *title;
@@ -31,7 +28,6 @@ static NSString *const RDLGroupsDragType = @"org.rdl.designer.group-nesting";
 @property (nonatomic, strong) IBOutlet NSView *content;
 @property (nonatomic, strong) IBOutlet NSOutlineView *outline;
 @property (nonatomic, strong) IBOutlet NSTextField *headingLabel;
-// The outline's menu is a copy of this, trimmed to the group it was asked on.
 @property (nonatomic, strong) IBOutlet NSMenu *groupMenuTemplate;
 @property (nonatomic, strong) IBOutlet NSButton *addGroupButton;
 @property (nonatomic, strong) IBOutlet NSButton *addAdjacentButton;
@@ -41,13 +37,9 @@ static NSString *const RDLGroupsDragType = @"org.rdl.designer.group-nesting";
 
 @implementation RDLGroupsView {
   NSArray<RDLGroupsAxisNode *> *_axes;
-  // The group being dragged, and the axis it groups along.
   RDLTablixMember *_dragged;
   RDLTablixAxis _draggedAxis;
-  // Guards the context-menu rebuild against re-entry: on GNUstep adding an item
-  // to a menu with a delegate calls -[NSMenu update], which calls the delegate
-  // again, so an unguarded rebuild recurses until the stack is gone. Cocoa does
-  // not re-enter, so this is simply never set there.
+  // On GNUstep adding an item to a delegated menu calls -[NSMenu update], which re-enters the delegate.
   BOOL _rebuildingMenu;
 }
 
@@ -60,11 +52,7 @@ static NSString *const RDLGroupsDragType = @"org.rdl.designer.group-nesting";
   RDLFillHost(self, _content);
   [_outline setTarget:self];
   [_outline setDoubleAction:@selector(editGroup:)];
-  // The pane's commands are where Report Builder puts them: on the group
-  // itself. The menu is built when it is asked for, because what it offers
-  // depends on the row it was asked on.
   [_outline registerForDraggedTypes:@[ RDLGroupsDragType ]];
-  // Re-nesting is a move, within this window and nowhere else.
   [_outline setDraggingSourceOperationMask:NSDragOperationMove forLocal:YES];
   [_outline setDraggingSourceOperationMask:NSDragOperationNone forLocal:NO];
   _axes = @[];
@@ -79,9 +67,7 @@ static NSString *const RDLGroupsDragType = @"org.rdl.designer.group-nesting";
 - (void)setContext:(RDLEditingContext *)context {
   if (_context == context)
     return;
-  // Only what this pane observes: a blanket removal also takes the
-  // registrations its text views and fields made for it as their
-  // delegate, and their -textDidChange: and -controlText... never came.
+  // Only this name: a blanket removal also drops what its text views registered for it as delegate.
   [[NSNotificationCenter defaultCenter] removeObserver:self name:RDLDocumentDidChangeNotification object:nil];
   [[NSNotificationCenter defaultCenter] removeObserver:self name:RDLSelectionDidChangeNotification object:nil];
   _context = context;
@@ -100,8 +86,7 @@ static NSString *const RDLGroupsDragType = @"org.rdl.designer.group-nesting";
 
 #pragma mark - What is being shown
 
-// The region being worked in, else the one selected: clicking a tablix shows
-// its grouping, and working inside one keeps showing it.
+// The engaged region, else the selected one.
 - (RDLTablix *)tablix {
   RDLTablix *engaged = [_context engagedTablix];
   if (engaged != nil)
@@ -110,11 +95,7 @@ static NSString *const RDLGroupsDragType = @"org.rdl.designer.group-nesting";
   return [selected isKindOfClass:[RDLTablix class]] ? (RDLTablix *)selected : nil;
 }
 
-// A member is a group when it names one; the static members around it are the
-// header and total rows that belong to the groups, and are not grouping. So
-// the groups of a member list are the first ones found down each branch --
-// what is inside one of them is that group's own, which is what makes the
-// pane a tree rather than a list.
+// Groups are the first named members down each branch; static members around them are headers and totals.
 static void RDLCollectGroups(NSArray<RDLTablixMember *> *members,
                              NSMutableArray<RDLTablixMember *> *into) {
   for (RDLTablixMember *member in members) {
@@ -131,7 +112,6 @@ static NSArray<RDLTablixMember *> *RDLGroupsIn(NSArray<RDLTablixMember *> *membe
   return groups;
 }
 
-// How many groups there are along an axis, however deeply they nest.
 static NSUInteger RDLCountGroups(NSArray<RDLTablixMember *> *groups) {
   NSUInteger count = 0;
   for (RDLTablixMember *group in groups)
@@ -139,10 +119,7 @@ static NSUInteger RDLCountGroups(NSArray<RDLTablixMember *> *groups) {
   return count;
 }
 
-// Where a group sits in the tree: which one of the outermost groups, then
-// which inside that, and so on. A structural edit builds new members, so this
-// is how the pane finds again the group the person was working in -- the one
-// in the same place is the same group to them, whatever object it is now.
+// Structural edits rebuild members, so a group is found again by its position in the tree.
 - (NSArray<NSNumber *> *)pathOfGroup:(RDLTablixMember *)group axis:(RDLTablixAxis)axis {
   NSMutableArray<NSNumber *> *path = [NSMutableArray array];
   NSArray<RDLTablixMember *> *level = [[self nodeForAxis:axis] groups] ?: @[];
@@ -203,11 +180,7 @@ static NSUInteger RDLCountGroups(NSArray<RDLTablixMember *> *groups) {
   [_outline reloadData];
   for (RDLGroupsAxisNode *node in _axes)
     [_outline expandItem:node expandChildren:YES];
-  // A structural edit builds new members, so what was picked out is gone; the
-  // axis is still meaningful, and keeping it is what leaves the pane where the
-  // person was working.
-  // A structural edit builds new members, so what was picked out is gone as an
-  // object; the group in the same place is the one to pick out again.
+  // Structural edits rebuild members: pick out the group in the same place again.
   RDLTablixMember *again = wasGroup;
   if (again != nil && [self pathOfGroup:again axis:wasAxis] == nil)
     again = [self groupAtPath:wasPath axis:wasAxis];
@@ -237,11 +210,6 @@ static NSUInteger RDLCountGroups(NSArray<RDLTablixMember *> *groups) {
   [self syncButtons];
 }
 
-// A button that cannot do anything is a button that says so: the commands
-// under the tree are offered exactly when they would work, which is how the
-// menu above them already behaves. A row picked out that a group cannot go
-// inside -- the details group -- greys Group Inside rather than taking the
-// click and doing nothing.
 - (void)syncButtons {
   BOOL onATablix = [self tablix] != nil;
   [_addGroupButton setEnabled:onATablix && [self canAddGroupWithPlacement:RDLGroupPlacementChild]];
@@ -304,9 +272,7 @@ static BOOL RDLGroupsHold(NSArray<RDLTablixMember *> *groups, RDLTablixMember *g
 
 #pragma mark - What can be done here
 
-// Whether a group can go where the buttons and the menu offer to put one. With
-// nothing picked out the new group goes round what the region already has, and
-// that is always something.
+// With nothing picked out the new group goes round what the region has, which always works.
 - (BOOL)canAddGroupWithPlacement:(RDLGroupPlacement)placement {
   RDLTablix *tablix = [self tablix];
   if (tablix == nil)
@@ -326,14 +292,11 @@ static BOOL RDLGroupsHold(NSArray<RDLTablixMember *> *groups, RDLTablixMember *g
                                                             inTablix:[self tablix]];
 }
 
-// Which axis a command acts on: the one picked out, or the rows when nothing
-// is.
 - (RDLTablixAxis)axisToActOn {
   return _selectedAxis != RDLTablixAxisUnspecified ? _selectedAxis : RDLTablixAxisRows;
 }
 
-// What a first group goes round: the last member of that hierarchy, which is
-// the region's detail rows or its one column.
+// The detail rows or the one column.
 - (RDLTablixMember *)memberToGroupRoundOnAxis:(RDLTablixAxis)axis {
   RDLTablix *tablix = [self tablix];
   RDLTablixHierarchy *hierarchy =
@@ -348,10 +311,7 @@ static BOOL RDLGroupsHold(NSArray<RDLTablixMember *> *groups, RDLTablixMember *g
   if (tablix == nil)
     return nil;
   RDLTablixAxis axis = [self axisToActOn];
-  // With no group picked out, the new one goes round what the region already
-  // has -- its detail rows, or its one column -- which is what a first group
-  // is: everything the tablix shows, grouped. There is nothing to go inside or
-  // beside yet, so the placement the buttons ask for does not apply.
+  // With no group picked out, the first group goes round everything; placement doesn't apply.
   RDLTablixMember *member = _selectedGroup;
   RDLGroupPlacement where = placement;
   if (member == nil) {
@@ -360,9 +320,6 @@ static BOOL RDLGroupsHold(NSArray<RDLTablixMember *> *groups, RDLTablixMember *g
     if (member == nil)
       return nil;
   }
-  // Asked before it is tried, so the answer is the same one the menu and the
-  // buttons gave: a command that is offered works, and one that cannot is not
-  // offered.
   if (_selectedGroup != nil &&
       ![RDLTablixStructure canAddGroupWithPlacement:where toMember:member axis:axis inTablix:tablix]) {
     [self sayWhyNot:[NSString stringWithFormat:@"A group cannot go there: %@ groups on nothing.",
@@ -390,14 +347,10 @@ static BOOL RDLGroupsHold(NSArray<RDLTablixMember *> *groups, RDLTablixMember *g
   [self addGroupWithExpression:nil placement:RDLGroupPlacementChild];
 }
 
-// What a group is called where a person reads it: a details group by what it
-// is, everything else by its name.
 - (NSString *)nameOfGroup:(RDLTablixMember *)group {
   return [group.groupExpressions count] ? (group.groupName ?: @"that group") : @"the details group";
 }
 
-// Said above the tree, where the heading is, because a command that does
-// nothing and says nothing is the worst of the three.
 - (void)sayWhyNot:(NSString *)why {
   _heading = [why copy];
   [_headingLabel setStringValue:_heading ?: @""];
@@ -413,10 +366,7 @@ static BOOL RDLGroupsHold(NSArray<RDLTablixMember *> *groups, RDLTablixMember *g
   RDLTablix *tablix = [self tablix];
   if (tablix == nil || _selectedGroup == nil)
     return;
-  // The grouping goes and what it held stays: deleting an outer group with its
-  // rows would take the detail rows inside it as well, which is not what
-  // "delete this group" should mean. Taking the rows too is the other command,
-  // as Report Builder offers both.
+  // Keeps the rows: deleting them is the other command, as Report Builder offers both.
   if (![self canDeleteSelectedGroup]) {
     [self sayWhyNot:[NSString stringWithFormat:@"%@ cannot be deleted: it is what the region shows.",
                                                [self nameOfGroup:_selectedGroup]]];
@@ -426,9 +376,7 @@ static BOOL RDLGroupsHold(NSArray<RDLTablixMember *> *groups, RDLTablixMember *g
   [self reload];
 }
 
-// The group and the rows or columns it owns. A group that is the only member
-// inside another cannot take its lines with it -- that would leave the group
-// around it owning nothing -- and nothing happens rather than something else.
+// A group that is the only member inside another can't take its lines: the outer group would own nothing.
 - (void)deleteGroupAndLines:(id)sender {
   RDL_UNUSED(sender);
   RDLTablix *tablix = [self tablix];
@@ -449,8 +397,7 @@ static BOOL RDLGroupsHold(NSArray<RDLTablixMember *> *groups, RDLTablixMember *g
 
 #pragma mark - The commands, where Report Builder puts them
 
-// Right-clicking a row picks it out first: a command is about the group under
-// the pointer, not about whatever was picked out before.
+// Right-click picks the row out first, so commands apply to the group under the pointer.
 - (void)menuNeedsUpdate:(NSMenu *)menu {
   if (_rebuildingMenu)
     return;
@@ -459,7 +406,7 @@ static BOOL RDLGroupsHold(NSArray<RDLTablixMember *> *groups, RDLTablixMember *g
   _rebuildingMenu = NO;
 }
 
-// The menu's items, by the tags RDLGroupsView.xib gives them.
+// Tags as RDLGroupsView.xib gives them.
 typedef NS_ENUM(NSInteger, RDLGroupsMenuTag) {
   RDLGroupsMenuAddGroup = 1,
   RDLGroupsMenuAddTotal = 2,
@@ -495,8 +442,6 @@ typedef NS_ENUM(NSInteger, RDLGroupsMenuTag) {
   BOOL onGroup = _selectedGroup != nil;
   BOOL rows = _selectedAxis != RDLTablixAxisColumns;
 
-  // Adding: round what is there when nothing is picked out, and otherwise
-  // where the submenu says, each on a field of the dataset or on an expression.
   NSMenu *add = [[menu itemWithTag:RDLGroupsMenuAddGroup] submenu];
   NSArray<NSString *> *fields = [[_context.report dataSetNamed:tablix.dataSetName] fieldNames] ?: @[];
   NSDictionary<NSNumber *, NSNumber *> *placements = @{
@@ -514,7 +459,6 @@ typedef NS_ENUM(NSInteger, RDLGroupsMenuTag) {
                                        : [NSSet setWithObject:@(RDLGroupsMenuGroupAround)];
   for (NSMenuItem *place in [[add itemArray] copy]) {
     RDLGroupPlacement placement = (RDLGroupPlacement)[placements[@([place tag])] integerValue];
-    // Nothing there to put a group around or inside.
     if (![offered containsObject:@([place tag])] || ![self canAddGroupWithPlacement:placement]) {
       [add removeItem:place];
       continue;
@@ -530,8 +474,7 @@ typedef NS_ENUM(NSInteger, RDLGroupsMenuTag) {
   if ([add numberOfItems] == 0)
     RDLMenuRemoveItemWithTag(menu, RDLGroupsMenuAddGroup);
 
-  // A total beside the group, which is what a subtotal row is. Not beside a
-  // details group: there is nothing to total but the rows themselves.
+  // Not beside a details group: there is nothing to total but the rows themselves.
   if (!onGroup || ![RDLTablixStructure canAddTotalBesideGroup:_selectedGroup axis:_selectedAxis inTablix:tablix])
     RDLMenuRemoveItemWithTag(menu, RDLGroupsMenuAddTotal);
   else
@@ -588,8 +531,7 @@ typedef NS_ENUM(NSInteger, RDLGroupsMenuTag) {
   return flat;
 }
 
-// Where a drop between rows lands in that list: under an axis heading it is
-// the depth itself, and under a group it is one past that group.
+// Under an axis heading it is the depth itself; under a group, one past that group.
 - (NSInteger)flatIndexOfDropOn:(id)item childIndex:(NSInteger)index axis:(RDLTablixAxis *)outAxis {
   if ([item isKindOfClass:[RDLGroupsAxisNode class]]) {
     if (outAxis)
@@ -612,9 +554,7 @@ typedef NS_ENUM(NSInteger, RDLGroupsMenuTag) {
     return NO;
   _dragged = item;
   _draggedAxis = [self axisOfGroup:item];
-  // No owner: the data is all here, and an owner is one the pasteboard
-  // server calls back as the pasteboard changes hands (on GNUstep, a
-  // message to this process, which a Windows client could miss).
+  // No owner: on GNUstep the pasteboard server would call back, which a Windows client could miss.
   [pasteboard declareTypes:@[ RDLGroupsDragType ] owner:nil];
   [pasteboard setString:@"group" forType:RDLGroupsDragType];
   return YES;
@@ -637,15 +577,12 @@ typedef NS_ENUM(NSInteger, RDLGroupsMenuTag) {
             proposedChildIndex:(NSInteger)index {
   RDL_UNUSED(outline);
   RDL_UNUSED(info);
-  // Between rows, not onto one: dropping a group onto another would read as
-  // putting it inside, and where a group nests is what the order already says.
+  // Between rows only: dropping onto a group would read as putting it inside.
   if (index == NSOutlineViewDropOnItemIndex || _dragged == nil)
     return NSDragOperationNone;
   RDLTablixAxis axis = RDLTablixAxisUnspecified;
   NSInteger to = [self flatIndexOfDropOn:item childIndex:index axis:&axis];
-  // Only among the groups it already nests with: a row group is not a column
-  // group, and moving it across would mean regrouping the region, not
-  // re-nesting.
+  // Same axis only: moving across would regroup the region, not re-nest.
   return to >= 0 && axis == _draggedAxis ? NSDragOperationMove : NSDragOperationNone;
 }
 
@@ -705,9 +642,6 @@ typedef NS_ENUM(NSInteger, RDLGroupsMenuTag) {
   NSString *on = [[member.groupExpressions firstObject] source];
   if ([[column identifier] isEqualToString:@"on"])
     return on ?: @"";
-  // A details group groups on nothing: it is every row, one at a time, and
-  // naming it for what it is says why the commands that need a group are not
-  // offered on it.
   if ([member.groupExpressions count] == 0)
     return @"(Details)";
   return member.groupName ?: @"";

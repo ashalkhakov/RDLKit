@@ -4,8 +4,6 @@
 static NSString *const kRDLExpressionMark = @"=";
 static NSString *const kRDLValueProperty = @"Value";
 
-// The tree a value is: its own, or a literal's read as the expression it would
-// be with its "=".
 static RDLExprNode *RDLRootOf(RDLValue *value) {
   if (value == nil)
     return nil;
@@ -21,11 +19,10 @@ static BOOL RDLIsFieldValue(RDLExprNode *node) {
          ([node.prop length] == 0 || [node.prop caseInsensitiveCompare:kRDLValueProperty] == NSOrderedSame);
 }
 
-// The call of one argument, a field, that `node` is; nil when it is not.
+// nil when `node` is not a call of one argument that is a field.
 static RDLExprNode *RDLCallOfField(RDLExprNode *node) {
   if (node.kind != RDLExprNodeKindCall || [node.args count] == 0 || !RDLIsFieldValue(node.args[0]))
     return nil;
-  // A scope may follow: First(Fields!X.Value, "DataSet1").
   if ([node.args count] > 2 || ([node.args count] == 2 && node.args[1].kind != RDLExprNodeKindLiteral))
     return nil;
   return node;

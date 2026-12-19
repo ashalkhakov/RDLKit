@@ -2,16 +2,7 @@
 #import <XCTest/XCTest.h>
 #import "RDLKit.h"
 
-// JSONPath, checked against the document every implementation is compared on --
-// Goessner's store, the one the original article uses and the one the
-// cross-implementation comparisons all quote. The queries below are that
-// article's, plus the cases where implementations are known to disagree, so
-// "ours behaves like the others" is a thing this file actually establishes
-// rather than a hope.
-//
-// Order: selections through arrays keep the document's order and are compared
-// as lists; selections that cross object members cannot, because an
-// NSDictionary has no member order, and are compared as sets.
+// Checked against Goessner's store; member order is lost in an NSDictionary, so selections across members compare as sets.
 @interface RDLJSONPathTests : XCTestCase
 @end
 
@@ -37,8 +28,7 @@
                                            error:NULL];
 }
 
-// What a path selects, or nil when it does not parse -- which is itself a
-// result worth asserting.
+// nil when the path does not parse.
 - (NSArray *)select:(NSString *)path {
   NSError *err = nil;
   RDLJSONPath *parsed = [RDLJSONPath pathWithString:path error:&err];
@@ -88,7 +78,7 @@
 
   [self expect:@"$.store.book[*].author" isList:authors];
   [self expect:@"$..author" isSet:authors];
-  // The store's two members, whatever order the dictionary hands them back in.
+  // A dictionary's members come back in no set order.
   [self expect:@"$.store.*" count:2];
   [self expect:@"$.store..price"
          isSet:@[ @8.95, @12.99, @8.99, @22.99, @19.95 ]];
@@ -99,26 +89,20 @@
   [self expect:@"$..book[?(@.isbn)].title" isList:@[ @"Moby Dick", @"The Lord of the Rings" ]];
   [self expect:@"$..book[?(@.price<10)].title"
         isList:@[ @"Sayings of the Century", @"Moby Dick" ]];
-  // Every value in the document, which is the one query that exercises the
-  // whole walk: store and expensive, the book array and the bicycle, the four
-  // books, and each book's own members -- 28 in all.
+  // Every value in the document: 28 in all.
   [self expect:@"$..*" count:28];
 }
 
 #pragma mark - The forms a path can take
 
 - (void)testTheWaysAStepCanBeWritten {
-  // Dotted and bracketed are the same path.
   [self expect:@"$.store.bicycle.color" isList:@[ @"red" ]];
   [self expect:@"$['store']['bicycle']['color']" isList:@[ @"red" ]];
   [self expect:@"$.store['bicycle'].color" isList:@[ @"red" ]];
-  // A leading $ is optional, the way a report writes one.
   [self expect:@"store.bicycle.color" isList:@[ @"red" ]];
   [self expect:@"['store']['bicycle']['color']" isList:@[ @"red" ]];
-  // Whitespace around the whole thing is not part of it.
   [self expect:@"  $.store.bicycle.color  " isList:@[ @"red" ]];
 
-  // A name that could not be written with a dot.
   NSDictionary *odd = @{@"a.b" : @1, @"x y" : @2, @"" : @3};
   RDLJSONPath *dotted = [RDLJSONPath pathWithString:@"$['a.b']" error:NULL];
   if (![[dotted selectFrom:odd] isEqualToArray:@[ @1 ]])
@@ -127,7 +111,6 @@
   if (![[spaced selectFrom:odd] isEqualToArray:@[ @2 ]])
     XCTFail(@"%@", @"double quotes name a member too");
 
-  // Absent things select nothing, which is not an error.
   [self expect:@"$.store.book[99]" count:0];
   [self expect:@"$.nothing.here" count:0];
   [self expect:@"$.store.book[*].nothing" count:0];
@@ -152,27 +135,22 @@
   [self expect:@"$.store.book[::-1].title" isList:@[ all[3], all[2], all[1], all[0] ]];
   [self expect:@"$.store.book[1:1].title" count:0];
   [self expect:@"$.store.book[3:1].title" count:0];
-  // Out of range is clamped rather than refused, which is what the others do.
+  // Clamped rather than refused, as the other implementations do.
   [self expect:@"$.store.book[0:99].title" isList:all];
   [self expect:@"$.store.book[-99:2].title" isList:@[ all[0], all[1] ]];
   if ([titles(@"$.store.book[*]") count] != 4)
     XCTFail(@"%@", @"[*] over an array is its elements");
 
-  // A union may name members as well as elements.
   [self expect:@"$.store.bicycle['color','price']" isSet:@[ @"red", @19.95 ]];
   [self expect:@"$.store.book[0,-1].title" isList:@[ all[0], all[3] ]];
 }
 
 - (void)testDescent {
-  // ..name finds a member at any depth, including the shallow one.
   [self expect:@"$..color" isList:@[ @"red" ]];
   [self expect:@"$..bicycle.color" isList:@[ @"red" ]];
   [self expect:@"$..book[?(@.category=='reference')].author" isList:@[ @"Nigel Rees" ]];
-  // ..name into an array descends through its elements.
   [self expect:@"$..title" count:4];
-  // Descent that finds nothing is empty, not an error.
   [self expect:@"$..nothing" count:0];
-  // A descent step and an index compose.
   [self expect:@"$..book[1].author" isList:@[ @"Evelyn Waugh" ]];
 }
 
@@ -191,30 +169,24 @@
         isList:@[ @"Sayings of the Century" ]];
   [self expect:@"$..book[?(@.category == \"reference\")].title"
         isList:@[ @"Sayings of the Century" ]];
-  // Existence, and its negation.
   [self expect:@"$..book[?(@.isbn)].title" isList:@[ @"Moby Dick", @"The Lord of the Rings" ]];
   [self expect:@"$..book[?(!@.isbn)].title"
         isList:@[ @"Sayings of the Century", @"Sword of Honour" ]];
-  // And, or, and parentheses.
   [self expect:@"$..book[?(@.price < 10 && @.category == 'fiction')].title"
         isList:@[ @"Moby Dick" ]];
   [self expect:@"$..book[?(@.price > 20 || @.category == 'reference')].title"
         isList:@[ @"Sayings of the Century", @"The Lord of the Rings" ]];
   [self expect:@"$..book[?((@.price < 10 || @.price > 20) && @.isbn)].title"
         isList:@[ @"Moby Dick", @"The Lord of the Rings" ]];
-  // A bracketed member name inside a filter.
   [self expect:@"$..book[?(@['category'] == 'reference')].title"
         isList:@[ @"Sayings of the Century" ]];
-  // A filter over an object's members rather than an array's elements.
   [self expect:@"$.store[?(@.color == 'red')].price" isList:@[ @19.95 ]];
-  // A type mismatch is false rather than a coincidence: '10' is not 10.
+  // '10' is not 10.
   [self expect:@"$..book[?(@.price == '8.95')]" count:0];
-  // Comparing something that is not there is false, except for !=.
+  // Except for !=.
   [self expect:@"$..book[?(@.nothing > 1)]" count:0];
   [self expect:@"$..book[?(@.nothing != 1)]" count:4];
 
-  // The filter tree is a tree, not a string: the parts are inspectable, which
-  // is what lets a caller explain one.
   NSError *err = nil;
   RDLJSONPath *path = [RDLJSONPath pathWithString:@"$..book[?(@.price < 10)]" error:&err];
   RDLJSONPathStep *step = [path.steps lastObject];
@@ -228,8 +200,6 @@
 #pragma mark - What is refused
 
 - (void)testMalformedAndUnsupportedPathsAreReported {
-  // A report still renders when a path selects the wrong nodes, so silence is
-  // the failure worth avoiding: everything here says what is wrong.
   [self expectRefused:@"" because:@"an empty string is not a path"];
   [self expectRefused:@"$.a[" because:@"the bracket is not closed"];
   [self expectRefused:@"$.a." because:@"the step is empty"];

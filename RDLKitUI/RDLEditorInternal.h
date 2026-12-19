@@ -1,7 +1,5 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-// What the parts of RDLEditor -- RDLEditor.m, and its data, arranging and
-// structure categories -- share: the editor's own state, and the helpers more
-// than one of them uses.
+// State and helpers shared by RDLEditor.m and its categories.
 #import "RDLTablixStructure.h"
 #import "RDLEditor.h"
 #import "RDLItemFactory.h"
@@ -13,7 +11,6 @@
 #import "RDLDocument.h"
 #import "RDLRichTextCodec.h"
 
-// The undo step an edit is recorded in.
 extern NSString *const kRDLEditActionName;
 
 BOOL RDLValuesEqual(id a, id b);
@@ -23,27 +20,18 @@ void RDLRenameDataSetInItems(NSArray *items, NSString *from, NSString *to);
 @interface RDLEditor () {
 @package
   NSInteger _groupDepth;
-  // A burst of edits nobody is told about until it ends, and the last change
-  // made during it.
   NSInteger _coalescingDepth;
   RDLChange *_heldChange;
-  // Property keys already inverted during the open group, so a drag records
-  // one inverse instead of one per mouse-moved event.
+  // Keys already inverted in the open group, so a drag records one inverse.
   NSMutableSet *_groupRegistered;
-  // Whether the open group has reached the undo manager yet, and the name it
-  // will have when it does. It reaches it with its first inverse: a group in
-  // which nothing changed -- a field applied twice, the second time with what
-  // it already had -- would otherwise be an empty step at the top of the
-  // stack, and Command-Z would undo nothing.
+  // The group reaches the undo manager with its first inverse, so a no-op group isn't an empty undo step.
   BOOL _groupOpened;
   NSString *_groupName;
-  // Report items a tablix restore took out of a tablix, by name, for a later
-  // restore to put back (see -restoreStructureOfTablix:fromXML:).
+  // Items a tablix restore removed, by name, for a later restore to put back.
   NSMutableDictionary<NSString *, RDLItem *> *_retiredItems;
 }
 @end
 
-// The editor's own methods that one part calls in another.
 @interface RDLEditor (RDLEditorInternal)
 - (NSUndoManager *)undo;
 - (RDLEditor *)undoProxy;

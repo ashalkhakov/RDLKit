@@ -5,11 +5,7 @@
 #import "RDLParameterPrompts.h"
 #import "RDLPane.h"
 
-// The pane lays out downwards from the top, so the view it lays out into has
-// to agree about which way is down. Without this the stack is an ordinary
-// view, y grows upwards inside it, and the first thing added -- the
-// Parameters heading -- ends up at the bottom with everything above it in
-// reverse.
+// Flipped, laying out top-down.
 @interface RDLFlippedStack : NSView
 @end
 
@@ -19,8 +15,6 @@
 }
 @end
 
-// RDLDataView.xib holds the stack, its headings and what each says when there
-// is nothing under it, and a prototype of each line a dataset has.
 @interface RDLDataView ()
 @property (nonatomic, strong) IBOutlet NSView *stack;
 @property (nonatomic, strong) IBOutlet NSTextField *parametersHeading;
@@ -33,10 +27,8 @@
 
 @implementation RDLDataView {
   BOOL _reloading;
-  // The prompts, which are a view of their own because the preview's bar asks
-  // the same question this pane does.
+  // A view of their own: the preview's bar asks the same.
   RDLParameterPrompts *_prompts;
-  // The lines made for the datasets last time, taken away on a reload.
   NSMutableArray<NSView *> *_dataSetLines;
 }
 
@@ -50,9 +42,7 @@
 - (void)setDocument:(RDLDocument *)document {
   if (_document == document)
     return;
-  // Only what this pane observes: a blanket removal also takes the
-  // registrations its text views and fields made for it as their
-  // delegate, and their -textDidChange: and -controlText... never came.
+  // Only this name: a blanket removal also dropped the registrations its fields made for it as delegate.
   [[NSNotificationCenter defaultCenter] removeObserver:self name:RDLDocumentDidChangeNotification object:nil];
   _document = document;
   if (_stack == nil && RDLLoadPaneNib(self, @"RDLDataView")) {
@@ -64,8 +54,7 @@
     __weak RDLDataView *weakSelf = self;
     _prompts = [[RDLParameterPrompts alloc] initWithFrame:NSMakeRect(0, 0, 240, 0) document:nil];
     _prompts.whenValueGiven = ^{
-      // What a query read may have changed with the value, so the whole pane
-      // is built again and not only the prompts.
+      // A query may have changed with the value, so the whole pane rebuilds.
       [weakSelf reload];
     };
   }
@@ -79,12 +68,9 @@
   [self reload];
 }
 
-// This pane shows parameters and datasets only, so an item or band edit is
-// none of its business. Rebuilding on every change is what made the old
-// design need re-entrancy guards everywhere.
+// Ignores item and band edits; rebuilding on every change needed re-entrancy guards everywhere.
 - (void)documentDidChange:(NSNotification *)note {
-  // Our own edit: the controls already show what was just written, and the
-  // one being used has to survive the writing.
+  // Our own edit: the control in use must survive.
   if (_prompts.applying)
     return;
   RDLChange *change = [note userInfo][RDLChangeKey];
@@ -100,7 +86,6 @@
   return YES;
 }
 
-// Puts `view` at the left margin, `y` down, and says how far down it ends.
 static CGFloat RDLPlaceLine(NSView *view, CGFloat y, CGFloat advance) {
   [view setFrameOrigin:NSMakePoint(NSMinX([view frame]), y)];
   return y + advance;
@@ -115,8 +100,7 @@ static CGFloat RDLPlaceLine(NSView *view, CGFloat y, CGFloat advance) {
 }
 
 - (void)reload {
-  // Not a notification guard: tearing down the subviews below can end an
-  // active field edit, which calls back into -paramChanged: mid-rebuild.
+  // Not a notification guard: tearing down subviews can end a field edit, which calls -paramChanged: mid-rebuild.
   if (_reloading || _stack == nil)
     return;
   _reloading = YES;
@@ -139,10 +123,6 @@ static CGFloat RDLPlaceLine(NSView *view, CGFloat y, CGFloat advance) {
     y += asked;
   }
   y += 8;
-  // What the report will read, and what it has read: a summary, not an editor.
-  // Datasets and the sources they come from are set up in the designer's own
-  // panes; here they are the inputs a render is about to use, and the only
-  // thing to say about them is whether they have any rows yet.
   y = RDLPlaceLine(_dataHeading, y, 20);
   [_noDataSetsLabel setHidden:[report.dataSets count] > 0];
   if ([report.dataSets count] == 0)

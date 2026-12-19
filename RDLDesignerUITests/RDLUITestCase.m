@@ -1,10 +1,7 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
 #import "RDLUITestCase.h"
 
-// The source tree this suite was built from: the samples and the fixtures
-// are read from there rather than from a bundle, on both platforms.
-// RDL_UI_SOURCE_ROOT names another copy of it -- on a Mac whose checkout is
-// on a volume the app may not read without asking, one it may.
+// RDL_UI_SOURCE_ROOT names another copy, for a checkout the app may not read without asking.
 static NSString *RDLUISourceRoot(void) {
   NSString *named = [[[NSProcessInfo processInfo] environment] objectForKey:@"RDL_UI_SOURCE_ROOT"];
   if ([named length])
@@ -15,9 +12,7 @@ static NSString *RDLUISourceRoot(void) {
   return [[file stringByDeletingLastPathComponent] stringByDeletingLastPathComponent];
 }
 
-// The keep-alive window below: one the app counts as a window it could make
-// main, so it does not quit, and never key -- when a panel closes, the key
-// window goes back to the report, not to this.
+// Can become main, so the app does not quit; never key, so focus returns to the report.
 @interface RDLUIKeepAliveWindow : NSWindow
 @end
 
@@ -27,16 +22,12 @@ static NSString *RDLUISourceRoot(void) {
 }
 @end
 
-// The app quits when its last window closes. A test closes every report it
-// opened and the library is out of sight, so a window of this suite's own
-// stays open, small and out of the way, for as long as the suite runs.
+// The app quits when its last window closes.
 static NSWindow *gKeepAlive;
 
 @implementation RDLUITestCase
 
-// Every report window the size of the smallest screen the suite runs on --
-// a CI runner's 1024x768 -- so a run here is the run there, whatever the
-// screen: the canvas and its panes have the room they have on that one.
+// The size of a CI runner's 1024x768 screen, so a run here is the run there.
 - (void)sizeWindowOf:(RDLDocument *)doc {
   NSWindow *w = [[self designerOf:doc] window];
   NSRect visible = [[w screen] ?: [NSScreen mainScreen] visibleFrame];
@@ -50,8 +41,7 @@ static NSWindow *gKeepAlive;
   RDLUIInstall();
   self.continueAfterFailure = YES;
   if (gKeepAlive == nil) {
-    // Titled: an app counts the windows that could become its main window,
-    // and a borderless one cannot.
+    // A borderless window cannot become main.
     gKeepAlive = [[RDLUIKeepAliveWindow alloc] initWithContentRect:NSMakeRect(0, 0, 160, 20)
                                              styleMask:NSWindowStyleMaskTitled
                                                backing:NSBackingStoreBuffered
@@ -73,11 +63,7 @@ static NSWindow *gKeepAlive;
   [super tearDown];
 }
 
-// A person's clicks land in the app in front. A run started from a terminal
-// is not always let take the front on macOS (an app may no longer activate
-// itself while another is in use), and a click into a window of an app that
-// is not in front only brings it there. Opening the app again, as the Finder
-// or `open -a` would, does bring it forward.
+// macOS may not let an app activate itself from a terminal; reopening it, as the Finder would, brings it forward.
 - (void)comeToTheFront {
   if ([NSApp isActive])
     return;
@@ -186,8 +172,7 @@ static NSWindow *gKeepAlive;
                                                                 [[NSUUID UUID] UUIDString]]];
   [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES
                                              attributes:nil error:NULL];
-  // The sample and everything beside it it may read: its data and its
-  // subreports.
+  // Copied with the sample: its data and subreports.
   for (NSString *file in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:samples error:NULL]) {
     if ([file hasPrefix:@"."] || [file hasSuffix:@".plist"])
       continue;
@@ -263,7 +248,6 @@ static NSWindow *gKeepAlive;
   [[field window] makeKeyAndOrderFront:nil];
   [field scrollRectToVisible:[field bounds]];
   RDLUIClick(field);
-  // Everything in it, as a triple click or Select All would take it.
   NSWindow *w = [field window];
   RDLUIKeyInWindow(w, 'a', NSEventModifierFlagCommand);
   RDLUITypeInWindow(w, text);

@@ -33,10 +33,7 @@
 #import <objc/runtime.h>
 #import "RDLReportDesignerParts.h"
 
-// Below this the split has nothing left to take the difference from and a pane
-// collapses to nothing -- on this platform the canvas, on GNUstep the
-// inspector, either way a window with a piece of itself missing and no way to
-// get it back. So the window is not allowed to be smaller.
+// Smaller, a split pane collapses irrecoverably (the canvas on macOS, the inspector on GNUstep).
 static const CGFloat kRDLCentrePaneMinimum = 320.0;
 static const CGFloat kRDLWindowMinimumHeight = 480.0;
 
@@ -45,19 +42,15 @@ NSSize RDLReportDesignerMinimumSize(void) {
                     kRDLWindowMinimumHeight);
 }
 
-// How many of a report's notes the opening message lists before it counts
-// the rest.
 static const NSUInteger kRDLOpeningNotesShown = 8;
 
-// The class's methods are in four files: this one has making it, its view, the host's view of it and its commands; RDLReportDesignerSplit.m, RDLReportDesignerElements.m and RDLReportDesignerPanes.m the rest, as categories.
+// Also split into RDLReportDesignerSplit.m, RDLReportDesignerElements.m and RDLReportDesignerPanes.m.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wincomplete-implementation"
 #pragma clang diagnostic ignored "-Wprotocol"
 @implementation RDLReportDesigner
 
-// Text fields get an expression-aware field editor so `complete:` uses the
-// RDL completion range (Cocoa's stock editor beeps on the empty partial word
-// right after `Fields!`, which made completion a no-op on Mac).
+// Cocoa's stock field editor beeps on the empty partial word after `Fields!`, so completion did nothing on macOS.
 - (id)fieldEditorForClient:(id)client {
   if (![client isKindOfClass:[NSTextField class]])
     return nil;
@@ -67,21 +60,15 @@ static const NSUInteger kRDLOpeningNotesShown = 8;
     _fieldEditor = [[RDLExpressionFieldEditor alloc] initWithFrame:NSZeroRect];
     [_fieldEditor setFieldEditor:YES];
     [_fieldEditor setRichText:NO];
-    // The stock field editor allows undo; a replacement must opt in or
-    // Cmd+Z stops working in every text field of the window.
+    // A replacement field editor must opt in, or Cmd+Z stops working in every text field.
     [_fieldEditor setAllowsUndo:YES];
   }
-  // One field editor serves every text field in the window, so clear its
-  // typing history when it moves to a different control.
+  // One field editor serves every field, so its typing history is cleared when it moves.
   [_fieldEditor resetTypingUndo];
   return _fieldEditor;
 }
 
-// What the host window's delegate returns from -windowWillReturnUndoManager:
-// while this designer has focus. Cmd+Z reaches it only when no text field is
-// being edited: a field editor is asked first and returns its own typing undo
-// manager (see RDLExpressionFieldEditor), which is also what keeps AppKit from
-// registering against a manager that groups explicitly.
+// Field editors answer Cmd+Z first with their own manager (RDLExpressionFieldEditor), since this one groups explicitly.
 - (NSUndoManager *)undoManager {
   return _context.document.undoManager;
 }
@@ -103,8 +90,7 @@ static const NSUInteger kRDLOpeningNotesShown = 8;
 - (instancetype)initWithContext:(RDLEditingContext *)context {
   self = [super initWithNibName:@"RDLReportDesigner" bundle:RDLKitUIBundle()];
   if (self) {
-    // Set before -view forces the nib in: -setUpView hands the context to the
-    // three custom views the XIB placed.
+    // Set before -view loads the nib: -setUpView hands it to the XIB's custom views.
     _context = context;
     _embedsSidePanes = YES;
     _embedsGroupsPane = YES;
@@ -128,9 +114,6 @@ static const NSUInteger kRDLOpeningNotesShown = 8;
   return self;
 }
 
-// The split panes, the scroll views, the outline column and the +/- bar are
-// all in RDLReportDesigner.xib. The custom views come out of it built but
-// empty, so this is where the editing session reaches them.
 - (void)loadView {
   [super loadView];
   [self setUpView];
@@ -144,8 +127,7 @@ static const NSUInteger kRDLOpeningNotesShown = 8;
   _dataView.document = _context.document;
   _outlineSource = [[RDLOutlineDataSource alloc] initWithOutlineView:_outline
                                                              context:_context];
-  // The tab bars come out of the XIB as empty DMTabBar views: it takes its
-  // items in code, and its icons are drawn rather than loaded.
+  // DMTabBar takes its items in code; its icons are drawn.
   [self buildTabBars];
   [self buildPanes];
   [self fillZoomControl];
@@ -153,14 +135,11 @@ static const NSUInteger kRDLOpeningNotesShown = 8;
   [self syncInspectorToSelection];
 }
 
-// The view has been put in a window: what reading the report noted is said
-// then, once the window is on screen, not while it is being put there.
+// Notes are shown once the window is on screen, not while the view is being put there.
 - (void)designerViewDidMoveToWindow {
   if ([[self view] window] != nil && !_presentedOpeningNotes) {
     [self performSelector:@selector(presentOpeningNotes) withObject:nil afterDelay:0];
-    // The page from its top: a host that moved the editor from view to view
-    // (hosted, or embedsSidePanes off) leaves the clip view wherever each
-    // resize put it.
+    // A host that moved the editor between views leaves the clip view wherever each resize put it.
     [self performSelector:@selector(scrollCanvasToTop) withObject:nil afterDelay:0];
   }
 }
@@ -188,7 +167,6 @@ static const NSUInteger kRDLOpeningNotesShown = 8;
   return [lines componentsJoinedByString:@"\n"];
 }
 
-// What reading the report noted, said once, on a window someone can see.
 - (void)presentOpeningNotes {
   NSString *notes = [RDLReportDesigner openingNotesForReport:_context.report];
   NSWindow *window = [[self view] window];
@@ -202,9 +180,7 @@ static const NSUInteger kRDLOpeningNotesShown = 8;
   [alert beginSheetModalForWindow:window completionHandler:nil];
 }
 
-// The outline mirrors the report tree, so it only needs rebuilding when the
-// tree or the report itself changes -- not when an item property is tweaked,
-// unless that property is the name or type the row displays.
+// Rebuild the outline only for tree changes, or a property the row shows (name, type).
 - (void)documentDidChange:(NSNotification *)note {
   RDLChange *change = [note userInfo][RDLChangeKey];
   BOOL affectsTree = change.scope == RDLChangeScopeStructure ||
@@ -214,12 +190,10 @@ static const NSUInteger kRDLOpeningNotesShown = 8;
     [self updateRulers];
   if (affectsTree)
     [self reloadUI];
-  // The panes read the report itself, so they follow any change to it.
   [self reloadPanes];
   [self tellDelegateAboutChange];
 }
 
-// The host hears of every change, and of the report becoming dirty or clean.
 - (void)tellDelegateAboutChange {
   id<RDLReportDesignerDelegate> delegate = self.delegate;
   if ([delegate respondsToSelector:@selector(reportDesignerDidChange:)])
@@ -232,7 +206,6 @@ static const NSUInteger kRDLOpeningNotesShown = 8;
   }
 }
 
-// Zoom is view state, not a document change; it arrives on its own notice.
 - (void)viewStateDidChange:(NSNotification *)note {
   RDL_UNUSED(note);
   [self syncZoomControl];
@@ -246,10 +219,6 @@ static const NSUInteger kRDLOpeningNotesShown = 8;
   [self syncInspectorToSelection];
 }
 
-// The centre shows whatever is being edited rather than drawn -- a dataset or
-// a data source -- and otherwise the report itself. Which one is the
-// selection's answer, so selecting an element in the outline or on the canvas
-// hands the centre back without anyone having to remember to.
 - (void)syncCentreToSelection {
   RDLSelection *selection = _context.selection;
   BOOL dataset = selection.scope == RDLSelectionScopeDataSet ||
@@ -266,7 +235,7 @@ static const NSUInteger kRDLOpeningNotesShown = 8;
   else if (source)
     [self showCentreTab:3];
   else if ([showing isEqualToString:@"dataset"] || [showing isEqualToString:@"dataSource"])
-    [self centerModeChanged:nil];  // back to whatever Preview/Source says
+    [self centerModeChanged:nil];
 }
 
 - (void)dealloc {
@@ -279,24 +248,17 @@ static const NSUInteger kRDLOpeningNotesShown = 8;
 
 #pragma mark - The inspectors
 
-// Made when first wanted, here because they keep what they made in the
-// properties' own variables.
 - (RDLInspectorView *)reportInspector {
   if (_reportInspector == nil && self.reportInspectorHost != nil) {
     _reportInspector = [[RDLInspectorView alloc] initWithFrame:[self.reportInspectorHost bounds]
                                                        context:self.context];
     _reportInspector.shows = RDLInspectorShowsReport;
-    // The report's own settings stack past the bottom of any pane -- the
-    // paper, its margins, its columns, the language, the code -- so this one
-    // scrolls.
     RDLFillHostScrolling(self.reportInspectorHost, _reportInspector);
     [_reportInspector reload];
   }
   return _reportInspector;
 }
 
-// How what is selected looks: the same sections, in the tab that is for them,
-// so a font or a padding is not hunted for among what a thing is.
 - (RDLInspectorView *)styleInspector {
   if (_styleInspector == nil && self.styleInspectorHost != nil) {
     _styleInspector = [[RDLInspectorView alloc] initWithFrame:[self.styleInspectorHost bounds]
@@ -308,8 +270,7 @@ static const NSUInteger kRDLOpeningNotesShown = 8;
   return _styleInspector;
 }
 
-// Brings the inspectors made so far up to date, leaving unmade the ones not
-// yet wanted.
+// Leaves unbuilt the ones not yet wanted.
 - (void)reloadBuiltInspectors {
   [_reportInspector reload];
   [_styleInspector reload];
@@ -348,8 +309,7 @@ static const NSUInteger kRDLOpeningNotesShown = 8;
 - (void)loadReport:(RDLReport *)report baseURL:(NSURL *)baseURL {
   if (report == nil)
     return;
-  // RDLDocument resolves against the folder of the file it names: a folder
-  // given as such is named by a file inside it.
+  // RDLDocument resolves against the folder of the file it names.
   [_context.document loadReport:report originURL:[self originForBaseURL:baseURL]];
   _presentedOpeningNotes = NO;
   _wasDirty = NO;
@@ -422,8 +382,6 @@ static const NSUInteger kRDLOpeningNotesShown = 8;
   return _embedsSidePanes;
 }
 
-// Without the side panes the split has nothing to divide: the editor takes
-// its place, and the panes are the host's to put where it likes.
 - (void)setEmbedsSidePanes:(BOOL)embeds {
   if (embeds == _embedsSidePanes)
     return;
@@ -470,10 +428,7 @@ static const NSUInteger kRDLOpeningNotesShown = 8;
 
 #pragma mark - Hosted
 
-// A page of a side pane as a part of the host's: its view, which the tab view
-// item gives up for an empty one -- the tab view selecting the item again
-// (the designer's own selection does) would otherwise take it back from
-// wherever the host has put it.
+// The item gets an empty view, or reselecting it would take the view back from the host.
 static NSViewController *RDLTakePage(NSTabViewItem *item, NSString *title) {
   NSViewController *part = [[NSViewController alloc] init];
   part.view = [item view];
@@ -493,8 +448,6 @@ static NSViewController *RDLTakePage(NSTabViewItem *item, NSString *title) {
   self.embedsSidePanes = NO;
   self.embedsGroupsPane = NO;
 
-  // The navigator: Outline and Datasets; the palette the host's library, the
-  // problems the host's to list.
   NSTabViewItem *insert = [_leftTabView tabViewItemAtIndex:2];
   _insertController = RDLTakePage(insert, @"Insert");
   [_leftTabView selectTabViewItemAtIndex:0];
@@ -502,8 +455,7 @@ static NSViewController *RDLTakePage(NSTabViewItem *item, NSString *title) {
     [_leftTabView removeTabViewItem:[_leftTabView tabViewItemAtIndex:2]];
   RDLFillTabBar(_leftTabBar, self, @selector(leftTabChanged:), 0, _leftTabView);
 
-  // The inspectors, each built now: a host's tab shows it without the
-  // designer hearing the tab chosen.
+  // Built now: a host's tab shows them without the designer hearing the tab chosen.
   [self reportInspector];
   [self styleInspector];
   NSMutableArray *inspectors = [NSMutableArray array];
@@ -515,7 +467,7 @@ static NSViewController *RDLTakePage(NSTabViewItem *item, NSString *title) {
   _groupsController.view = _groupsHost;
   _groupsController.title = @"Groups";
 
-  // The report shown, never its source: the host's text is that.
+  // The host's text is the source.
   [_centerMode setHidden:YES];
   [self showCentreTab:0];
 }
@@ -538,9 +490,9 @@ static NSViewController *RDLTakePage(NSTabViewItem *item, NSString *title) {
   static NSArray *commands = nil;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    // RDLReportDesignerCommands.xib's menu: a submenu a group.
+    // Each submenu is a command group.
     NSNib *nib = [[NSNib alloc] initWithNibNamed:@"RDLReportDesignerCommands" bundle:RDLKitUIBundle()];
-    // An owner the XIB does not use: GNUstep will not load one without.
+    // GNUstep won't load a nib without an owner.
     NSObject *owner = [[NSObject alloc] init];
     NSArray *objects = nil;
     if (![nib instantiateWithOwner:owner topLevelObjects:&objects])
@@ -564,8 +516,6 @@ static NSViewController *RDLTakePage(NSTabViewItem *item, NSString *title) {
   return commands;
 }
 
-// The commands this controller performs itself, rather than the canvas: what
-// its view answers for it in the responder chain.
 + (BOOL)performsCommand:(SEL)action {
   static NSSet *own = nil;
   static dispatch_once_t once;
@@ -628,7 +578,6 @@ static NSViewController *RDLTakePage(NSTabViewItem *item, NSString *title) {
   [self exportUsingBackend:[_context.document exportBackendForPathExtension:@"html"]];
 }
 
-// The report printed, page for page as it exports -- not the canvas.
 - (void)printReport:(id)sender {
   RDL_UNUSED(sender);
   NSPrintOperation *operation = [_context.document printOperationWithSettings:@{} error:NULL];
@@ -715,10 +664,7 @@ static NSViewController *RDLTakePage(NSTabViewItem *item, NSString *title) {
 
 @end
 
-// The designer's view, and its place in the responder chain: whatever has
-// focus inside the designer reaches the designer's commands through it, on
-// both platforms -- AppKit puts a view controller in the chain only on macOS,
-// and gnustep-gui not at all. Undo asked of a view inside it is the designer's.
+// Puts the designer in the responder chain: AppKit adds view controllers only on macOS, gnustep-gui never.
 @implementation RDLDesignerRootView
 
 - (BOOL)respondsToSelector:(SEL)selector {

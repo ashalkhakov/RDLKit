@@ -5,9 +5,7 @@
 #import "RDLKit.h"
 #import "RDLPane.h"
 
-// Where the document is. Not an RDL vocabulary -- RDL says it by which key the
-// connect string uses -- but it is the question a person is answering, so the
-// pane asks it that way and writes the right key.
+// Not RDL vocabulary: RDL encodes it as which connect-string key is used.
 typedef NS_ENUM(NSInteger, RDLDocumentLocation) {
   RDLDocumentLocationFile = 0,
   RDLDocumentLocationEmbedded,
@@ -26,14 +24,12 @@ typedef NS_ENUM(NSInteger, RDLDocumentLocation) {
 @end
 
 @implementation RDLDataSourceView {
-  // Whether the source names a provider this pane does not model.
   BOOL _unknownProvider;
   RDLEditingContext *_context;
   BOOL _filling;
 }
 
-// The delimiters worth offering, and what each one writes. Named rather than
-// typed: nobody can put a tab into a properties line.
+// Named: nobody can type a tab into a properties line.
 + (NSArray<NSString *> *)delimiterNames {
   return @[ @"Comma", @"Tab", @"Semicolon", @"Pipe", @"Space" ];
 }
@@ -79,10 +75,7 @@ typedef NS_ENUM(NSInteger, RDLDocumentLocation) {
   _filling = YES;
   BOOL any = _dataSource != nil;
   RDLDataProviderKind kind = _dataSource.providerKind;
-  // A provider this kit does not read -- SQL, OLEDB, anything a server offers
-  // -- is shown as the file has it and left alone. Taking it for JSON, which
-  // is what an unrecognised one used to become, meant that touching any
-  // control here rewrote both the provider and the connect string.
+  // Unknown providers are left as written; treating them as JSON rewrote the provider and connect string on any edit.
   _unknownProvider = any && kind == RDLDataProviderKindUnspecified;
   if (kind == RDLDataProviderKindUnspecified)
     kind = RDLDataProviderKindJSON;
@@ -108,9 +101,6 @@ typedef NS_ENUM(NSInteger, RDLDocumentLocation) {
   _filling = NO;
 }
 
-// What a kind of document needs asking about: delimited text has a header row
-// and a separator, and the other two do not. Showing the questions that do not
-// apply is how a pane ends up looking like a connect string again.
 - (void)syncVisibility {
   BOOL any = _dataSource != nil;
   BOOL csv = [self chosenKind] == RDLDataProviderKindCSV;
@@ -137,24 +127,17 @@ typedef NS_ENUM(NSInteger, RDLDocumentLocation) {
 
 #pragma mark - Pane -> model
 
-// Every control writes the whole source, because the connect string is one
-// line: which key names the document depends on the kind, and the options
-// depend on it too.
+// The connect string is one line, so every control writes the whole source.
 - (void)changed:(id)sender {
   (void)sender;
   if (_filling || _dataSource == nil || _unknownProvider)
     return;
   RDLDataProviderKind kind = [self chosenKind];
-  // Both are kept, and the connect string says which is read: a report worth
-  // testing carries a few representative rows for checking the layout and
-  // names the real document as well, and choosing one used to throw the other
-  // away. What is not in the pane is what the source had, since only one of
-  // the two is on show at a time.
+  // Both embedded rows and the document are kept; the connect string says which is read.
   BOOL embedded = [self chosenLocation] == RDLDocumentLocationEmbedded;
   NSMutableDictionary<NSString *, NSString *> *options = [NSMutableDictionary dictionary];
   if (kind == RDLDataProviderKindCSV) {
-    // Written both ways round, because "the default" is a header row and a
-    // report that says nothing gets one.
+    // Written both ways: an absent setting means a header row.
     options[@"hasheaders"] = [_headerCheck state] == NSOnState ? @"true" : @"false";
     NSString *delimiter = [_delimiterPop titleOfSelectedItem];
     if ([delimiter length] && ![delimiter isEqualToString:@"Comma"])
@@ -172,9 +155,6 @@ typedef NS_ENUM(NSInteger, RDLDocumentLocation) {
   [self syncVisibility];
 }
 
-// Renaming a source carries the datasets that read from it; the editor does
-// that, because a rename that left them pointing at nothing would empty the
-// report the next time it was bound.
 - (void)rename:(id)sender {
   (void)sender;
   if (_filling || _dataSource == nil)

@@ -6,8 +6,7 @@
 
 static NSInteger gEventNumber;
 static BOOL RDLUIPerformItem(NSMenuItem *item);
-// The drain markers NSApp has been handed, wherever it was handed them -- a
-// modal session started by a click takes the marker posted after it.
+// A modal session started by a click takes the marker posted after it.
 static NSMutableIndexSet *gMarkersSeen;
 static const short kRDLUIDrained = 0x5244;
 
@@ -25,8 +24,7 @@ NSString *RDLUIArtifactsDirectory(void) {
 
 #pragma mark - Time
 
-// The mode the run loop is in: inside a modal session that is the panel's,
-// and events have to be taken in it for the session to see them handled.
+// Inside a modal session events have to be taken in the panel's mode for the session to see them.
 static NSString *RDLUICurrentMode(void) {
   NSString *mode = [[NSRunLoop currentRunLoop] currentMode];
   return mode ?: NSDefaultRunLoopMode;
@@ -68,12 +66,10 @@ static void RDLUIPost(NSEvent *event) {
     [NSApp postEvent:event atStart:NO];
 }
 
-// Everything posted so far, handled: posted events go to the back of the
-// queue, so a marker posted after them comes back out last.
+// Posted events go to the back of the queue, so a marker posted after them comes out last.
 static void RDLUIDrain(void) {
   const short kDrained = kRDLUIDrained;
-  // AppKit-defined, for no window: a modal session on GNUstep drops every
-  // event that is not for its own window except these.
+  // A modal session on GNUstep drops every event not for its own window except AppKit-defined ones.
   NSEvent *marker = [NSEvent otherEventWithType:NSEventTypeAppKitDefined
                                        location:NSZeroPoint
                                   modifierFlags:0
@@ -121,7 +117,6 @@ static NSPoint RDLUIInWindow(NSView *view, NSPoint point) {
   return [view convertPoint:point toView:nil];
 }
 
-// Whether a click at `point` would reach `view` (or a view inside it).
 static BOOL RDLUIReachable(NSView *view, NSPoint point) {
   if (!NSPointInRect(point, [view visibleRect]))
     return NO;
@@ -131,12 +126,10 @@ static BOOL RDLUIReachable(NSView *view, NSPoint point) {
 }
 
 void RDLUIClickAt(NSView *view, NSPoint point, NSUInteger clicks, NSEventModifierFlags flags) {
-  // Where a person can click it: scrolled into sight first, as they would.
   if (!RDLUIReachable(view, point))
     [view scrollRectToVisible:NSMakeRect(point.x - 20, point.y - 20, 40, 40)];
   if (!RDLUIReachable(view, point)) {
-    // Under a ruler or a floating header the visible rectangle still
-    // counts it seen: bring it to the middle instead.
+    // Under a ruler or a floating header the visible rectangle still counts it seen.
     NSRect seen = [view visibleRect];
     [view scrollRectToVisible:NSMakeRect(point.x - NSWidth(seen) / 2, point.y - NSHeight(seen) / 2,
                                          NSWidth(seen), NSHeight(seen))];
@@ -183,8 +176,7 @@ NSMenu *RDLUIContextMenu(NSView *view, NSPoint point) {
 
 #pragma mark - Keyboard
 
-// The virtual key codes of a US keyboard, for the keys whose handlers look
-// at the code rather than the character.
+// For the keys whose handlers look at the code rather than the character.
 static unsigned short RDLUIKeyCode(unichar c) {
   switch (c) {
   case NSLeftArrowFunctionKey: return 123;
@@ -208,8 +200,7 @@ static unsigned short RDLUIKeyCode(unichar c) {
   return 0;
 }
 
-// The menu item whose key equivalent `chars` with `flags` is, anywhere under
-// `menu`. A capital letter is its own shifted key, as NSMenu reads one.
+// A capital letter is its own shifted key, as NSMenu reads one.
 static NSMenuItem *RDLUIMenuItemForKey(NSMenu *menu, NSString *chars, NSEventModifierFlags flags) {
   NSEventModifierFlags wanted = flags & (NSEventModifierFlagCommand | NSEventModifierFlagOption |
                                          NSEventModifierFlagControl);
@@ -232,9 +223,7 @@ static NSMenuItem *RDLUIMenuItemForKey(NSMenu *menu, NSString *chars, NSEventMod
 }
 
 void RDLUIKeyInWindow(NSWindow *window, unichar character, NSEventModifierFlags flags) {
-  // The window that would be key: with no app in front -- a test run started
-  // from a terminal is not always let have focus -- there is no key window,
-  // and a key goes to the one a person would be typing in, the frontmost.
+  // A run started from a terminal may have no key window; a key then goes to the frontmost.
   NSWindow *target = window ?: [NSApp modalWindow] ?: [NSApp keyWindow] ?: [RDLUIWindows() firstObject];
   if (getenv("RDL_UI_TRACE"))
     NSLog(@"RDLUI key %C flags %lx to '%@' active=%d key='%@' main='%@' fr=%@", character, (unsigned long)flags,
@@ -246,10 +235,7 @@ void RDLUIKeyInWindow(NSWindow *window, unichar character, NSEventModifierFlags 
   NSString *bare = chars;
   if (flags & NSEventModifierFlagShift)
     bare = [chars lowercaseString];
-  // A key equivalent is what the menu bar answers: the item it names is
-  // found, validated and performed, as NSMenu does with a key from the
-  // window server. Posted to the queue instead, macOS hands a made-up event
-  // with Command held to the window and never to the menu bar.
+  // macOS hands a posted event with Command held to the window, never to the menu bar.
   if (flags & NSEventModifierFlagCommand) {
     NSMenuItem *item = RDLUIMenuItemForKey([NSApp mainMenu], chars, flags);
     if (item != nil) {
@@ -280,9 +266,7 @@ void RDLUIKey(unichar character, NSEventModifierFlags flags) {
   RDLUIKeyInWindow(nil, character, flags);
 }
 
-// Typed as a keyboard types: every key is queued before any is handled.
-// What a key starts -- an autocompletion list, which runs a loop of its own
-// waiting for the next key -- finds the rest of the typing already there.
+// An autocompletion list runs its own loop waiting for the next key, so the rest must already be queued.
 void RDLUITypeInWindow(NSWindow *window, NSString *text) {
   NSWindow *target = window ?: [NSApp modalWindow] ?: [NSApp keyWindow] ?: [RDLUIWindows() firstObject];
   for (NSUInteger i = 0; i < [text length]; i++) {
@@ -331,11 +315,6 @@ NSMenuItem *RDLUIMenuItem(NSString *path) {
   return item;
 }
 
-// Validated and performed, as a click on it would be. By the item, not its
-// title: Undo's title says what it undoes, and changes when it is validated.
-// What an action with no target reaches from `window`: its first responder
-// and the responders after it, the window, its delegate, then the
-// application and its delegate -- NSApp's own search, from a given window.
 static id RDLUIResponderFor(SEL action, NSWindow *window) {
   for (NSResponder *r = [window firstResponder]; r != nil; r = [r nextResponder])
     if ([r respondsToSelector:action])
@@ -355,13 +334,8 @@ static id RDLUIResponderFor(SEL action, NSWindow *window) {
   return nil;
 }
 
-// Validated and performed, as a click on it would be. By the item, not its
-// title: Undo's title says what it undoes, and changes when it is validated.
-//
-// With the application in front this is NSMenu's own path. A run started
-// from a terminal is not always let come to the front, and then there is no
-// key window for an untargeted item to start from; it starts from the
-// window a person would be looking at, the frontmost of the app's own.
+// By the item, not its title: Undo's title changes when it is validated.
+// With no key window (run from a terminal) an untargeted item starts from the frontmost window.
 static BOOL RDLUIPerformItem(NSMenuItem *item) {
   if (item == nil)
     return NO;
@@ -469,9 +443,7 @@ NSWindow *RDLUIWindowOf(NSString *controllerClass) {
 static NSMutableArray *gModalHandlers;
 static NSMutableArray<NSString *> *gPanelProblems;
 static __weak NSWindow *gHandledPanel;
-// Each modal session and sheet begun counts one: GNUstep shows successive
-// alerts in the same panel object, so the window alone does not say whether
-// this is the panel already handled or a new one.
+// GNUstep shows successive alerts in the same panel object, so the window alone cannot tell them apart.
 static NSUInteger gPanelSessions, gHandledSession;
 static __weak NSWindow *gUnexpectedPanel;
 static NSDate *gUnexpectedSince;
@@ -508,7 +480,6 @@ BOOL RDLUIClickButtonIn(NSWindow *panel, NSArray<NSString *> *titles) {
   return NO;
 }
 
-// The panel in front, if a modal session or a sheet is up.
 static NSWindow *RDLUIFrontPanel(void) {
   NSWindow *modal = [NSApp modalWindow];
   if (modal != nil && [modal isVisible])
@@ -519,9 +490,7 @@ static NSWindow *RDLUIFrontPanel(void) {
   return nil;
 }
 
-// A modal session ended from a timer -- which is where a handler runs, and
-// where its clicks were handled -- ends only once another event arrives, on
-// both platforms (NSApplication's -stopModal documents it). This is that event.
+// A modal session ended from a timer ends only once another event arrives (see -stopModal).
 static void RDLUIWake(void) {
   RDLUIPost([NSEvent otherEventWithType:NSEventTypeAppKitDefined
                                location:NSZeroPoint
@@ -548,9 +517,7 @@ static void RDLUIWake(void) {
   if (panel == nil)
     return;
   if (panel == gHandledPanel && gHandledSession == gPanelSessions) {
-    // A handler ran and the panel is still up a long while later: what it
-    // clicked did not close it. Say so, and close it, rather than wait for
-    // ever.
+    // What the handler clicked did not close it: close it rather than wait for ever.
     if (gHandledSince != nil && [gHandledSince timeIntervalSinceNow] < -15) {
       [gPanelProblems addObject:[NSString stringWithFormat:@"\"%@\" stayed up after its handler ran", [panel title]]];
       RDLUISnapshot(@"panel-stuck");
@@ -575,8 +542,7 @@ static void RDLUIWake(void) {
     RDLUIWake();
     return;
   }
-  // Nobody asked for this one. Give a handler queued a moment late its
-  // chance, then say so and get it out of the way.
+  // Give a handler queued a moment late its chance.
   static NSUInteger unexpectedSession;
   if (panel != gUnexpectedPanel || unexpectedSession != gPanelSessions) {
     unexpectedSession = gPanelSessions;
@@ -604,7 +570,6 @@ static void RDLUIWake(void) {
 
 #pragma mark - File panels
 
-// The next answers file panels give, and the one the panel in hand gave.
 static NSMutableArray<NSURL *> *gFileAnswers;
 static NSURL *gFileAnswer;
 
@@ -621,13 +586,11 @@ static BOOL RDLUITakeFileAnswer(id panel) {
   }
   gFileAnswer = gFileAnswers[0];
   [gFileAnswers removeObjectAtIndex:0];
-  // What the panel would show, for whatever reads it back.
   if ([panel isKindOfClass:[NSSavePanel class]] && [panel respondsToSelector:@selector(setDirectoryURL:)])
     [panel setDirectoryURL:[gFileAnswer URLByDeletingLastPathComponent]];
   return YES;
 }
 
-// Whether `cls` itself defines `sel`, rather than inheriting it.
 static BOOL RDLUIDefines(Class cls, SEL sel) {
   unsigned int count = 0;
   Method *methods = class_copyMethodList(cls, &count);
@@ -645,9 +608,6 @@ static void RDLUIReplace(Class cls, SEL sel, id block) {
   class_replaceMethod(cls, sel, imp_implementationWithBlock(block), method_getTypeEncoding(m));
 }
 
-// Each way either platform's documents and panels run a file panel, answered
-// from the queue rather than shown; and what a panel says it chose, answered
-// the same way while it holds an answer.
 static void RDLUIInstallFilePanels(void) {
   NSInteger ok = NSModalResponseOK, cancel = NSModalResponseCancel;
   for (Class cls in @[ [NSSavePanel class], [NSOpenPanel class] ]) {
@@ -679,8 +639,7 @@ static void RDLUIInstallFilePanels(void) {
       dispatch_async(dispatch_get_main_queue(), ^{ handler(code); });
     });
   }
-  // The document controller's own ways of asking which files to open, which
-  // on macOS do not all go through the panel methods above.
+  // On macOS these do not all go through the panel methods above.
   Class dc = [NSDocumentController class];
   RDLUIReplace(dc, @selector(URLsFromRunningOpenPanel), ^NSArray *(id controller) {
     return RDLUITakeFileAnswer(controller) ? @[ gFileAnswer ] : nil;
@@ -690,10 +649,7 @@ static void RDLUIInstallFilePanels(void) {
     void (^handler)(NSArray *) = [done copy];
     dispatch_async(dispatch_get_main_queue(), ^{ handler(urls); });
   });
-  // A document's Save As and Save To. Its panel's OK saves to the URL chosen,
-  // through -saveToURL:ofType:forSaveOperation:delegate:...; the panel on
-  // macOS reads its answer from places of its own, so the document is
-  // answered at that documented point instead, on both platforms.
+  // The panel on macOS reads its answer from places of its own, so the document is answered here instead.
   RDLUIReplace([NSDocument class], @selector(runModalSavePanelForSaveOperation:delegate:didSaveSelector:contextInfo:),
                ^(NSDocument *doc, NSSaveOperationType op, id delegate, SEL didSave, void *context) {
     if (!RDLUITakeFileAnswer(doc)) {
@@ -705,16 +661,13 @@ static void RDLUIInstallFilePanels(void) {
     }
     NSURL *url = gFileAnswer;
     gFileAnswer = nil;
-    // The type the panel would have chosen: the one the chosen file's
-    // extension names, as the panel works it out; the document's own when
-    // the extension names none.
     NSString *type = [[NSDocumentController sharedDocumentController] typeForContentsOfURL:url error:NULL];
     if (type == nil || ![[doc writableTypesForSaveOperation:op] containsObject:type])
       type = [doc fileType] ?: [[doc writableTypesForSaveOperation:op] firstObject];
     [doc saveToURL:url ofType:type forSaveOperation:op delegate:delegate didSaveSelector:didSave
        contextInfo:context];
   });
-  // What it chose. Kept per class: NSOpenPanel answers some of these itself.
+  // Kept per class: NSOpenPanel answers some of these itself.
   for (Class cls in @[ [NSSavePanel class], [NSOpenPanel class] ]) {
     struct { SEL sel; int kind; } readers[] = {
       { @selector(URL), 0 }, { @selector(filename), 1 }, { @selector(URLs), 2 }, { @selector(filenames), 3 },
@@ -790,7 +743,6 @@ NSArray<NSString *> *RDLUISnapshot(NSString *name) {
 #pragma mark - Layout
 
 static BOOL RDLUIIsControl(NSView *v) {
-  // A label with nothing in it shows nothing to overlap.
   if ([v isKindOfClass:[NSTextField class]] && ![(NSTextField *)v isEditable] &&
       [[(NSTextField *)v stringValue] length] == 0)
     return NO;
@@ -831,8 +783,7 @@ static void RDLUICheckLayout(NSView *view, NSMutableArray *problems) {
                                                        NSStringFromSize(overlap.size)]];
     }
   }
-  // A control's own insides (a checkbox's title, a pop-up's arrow) are the
-  // toolkit's to place.
+  // A control's own insides are the toolkit's to place.
   for (NSView *sub in subviews)
     if (![sub isKindOfClass:[NSControl class]])
       RDLUICheckLayout(sub, problems);
@@ -857,17 +808,12 @@ void RDLUIInstall(void) {
   gMarkersSeen = [NSMutableIndexSet indexSet];
   RDLUIInstallFilePanels();
 #if !defined(GNUSTEP)
-  // macOS does not always let an app come to the front while another is in
-  // use, and then a click into one of its windows only brings that window
-  // forward, unless the view clicked takes the first click -- as text fields
-  // do and the canvas does not. With the app in front the click would be
-  // the view's, and that is what the suite tests: every view takes it.
+  // Without the app in front a click only brings its window forward unless the view takes the first click.
   RDLUIReplace([NSView class], @selector(acceptsFirstMouse:), ^BOOL(id view, NSEvent *event) {
     (void)view, (void)event;
     return YES;
   });
 #endif
-  // Count modal sessions and sheets as they begin (see gPanelSessions).
   for (NSString *name in @[ @"beginModalSessionForWindow:", @"beginSheet:modalForWindow:modalDelegate:didEndSelector:contextInfo:" ]) {
     SEL sel = NSSelectorFromString(name);
     Method m = class_getInstanceMethod([NSApplication class], sel);
@@ -893,7 +839,6 @@ void RDLUIInstall(void) {
       ((void (*)(id, SEL, NSWindow *, id))original)(w, @selector(beginSheet:completionHandler:), s, done);
     }));
   }
-  // A drain marker is noted, not dispatched, wherever NSApp is handed it.
   Method send = class_getInstanceMethod([NSApplication class], @selector(sendEvent:));
   IMP dispatch = method_getImplementation(send);
   method_setImplementation(send, imp_implementationWithBlock(^(NSApplication *app, NSEvent *event) {

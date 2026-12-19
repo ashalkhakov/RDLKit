@@ -3,7 +3,6 @@
 #import "RDLDocument.h"
 #import "RDLKit.h"
 
-// A column of prompts, and the gap to the next one.
 static const CGFloat kPromptWidth = 220;
 static const CGFloat kPromptGap = 20;
 static const CGFloat kPromptLeft = 10;
@@ -13,13 +12,9 @@ static const CGFloat kPromptLeft = 10;
 
 @implementation RDLParameterPrompts {
   BOOL _reloading;
-  // The controls a parameter of several values is given by, and whose they
-  // are, from the last reload: each checkbox with the value it gives, and each
-  // list with its parameter's place.
   NSMutableArray<NSButton *> *_choiceButtons;
   NSMutableArray<NSString *> *_choiceValues;
   NSMapTable<NSTextView *, NSNumber *> *_valueLists;
-  // A DateTime parameter's picker, by its tag; its box, where it may be null.
   NSMutableDictionary<NSNumber *, NSDatePicker *> *_datePickers;
   NSMutableDictionary<NSNumber *, NSButton *> *_dateBoxes;
 }
@@ -36,18 +31,14 @@ static const CGFloat kPromptLeft = 10;
   [self reload];
 }
 
-// Laid out downwards from the top, so this view has to agree about which way
-// is down. Without it the first prompt ends up at the bottom with the rest
-// above it in reverse.
+// Laid out top-down.
 - (BOOL)isFlipped {
   return YES;
 }
 
 #pragma mark - What a value looks like
 
-// A value as the text that gives it again: a date in ISO form, which a
-// DateTime parameter reads back whatever the culture, and anything else as
-// CStr writes it.
+// Dates in ISO form, which DateTime parameters read back whatever the culture; else as CStr writes it.
 static NSString *RDLParameterValueText(id value) {
   if ([value isKindOfClass:[NSDate class]]) {
     NSDateFormatter *iso = [[NSDateFormatter alloc] init];
@@ -58,8 +49,7 @@ static NSString *RDLParameterValueText(id value) {
   return value ? [RDLExpression formatValue:value format:nil language:nil] : @"";
 }
 
-// A DateTime parameter's text as a date: the ISO form the prompts write
-// (with or without its time), else nil.
+// nil unless ISO form, with or without time.
 static NSDate *RDLParameterDateOfText(NSString *text) {
   if ([text length] == 0)
     return nil;
@@ -74,7 +64,6 @@ static NSDate *RDLParameterDateOfText(NSString *text) {
   return nil;
 }
 
-// Whether a date has a time of day other than midnight, here.
 static BOOL RDLParameterDateHasTime(NSDate *date) {
   NSDateComponents *parts =
       [[NSCalendar currentCalendar] components:NSCalendarUnitHour | NSCalendarUnitMinute | NSCalendarUnitSecond
@@ -82,8 +71,7 @@ static BOOL RDLParameterDateHasTime(NSDate *date) {
   return parts.hour || parts.minute || parts.second;
 }
 
-// Whether a parameter after the one at `index` reads its valid values or
-// default from a dataset, whose filters may read the one that changed.
+// A later parameter's dataset filters may read the one that changed.
 static BOOL RDLLaterParameterReadsADataSet(NSArray<RDLParameter *> *parameters, NSInteger index) {
   for (NSUInteger i = (NSUInteger)index + 1; i < [parameters count]; i++)
     if (parameters[i].validValuesReference || parameters[i].defaultValuesReference)
@@ -104,8 +92,7 @@ static BOOL RDLLaterParameterReadsADataSet(NSArray<RDLParameter *> *parameters, 
 
 #pragma mark - Building the controls
 
-// The parameters this report asks for: not a Hidden one, nor one with no
-// Prompt, which nobody may give a value.
+// Hidden or prompt-less parameters can't be given a value.
 - (NSArray<RDLParameter *> *)asked {
   NSMutableArray<RDLParameter *> *asked = [NSMutableArray array];
   for (RDLParameter *p in _document.report.parameters)
@@ -118,10 +105,9 @@ static BOOL RDLLaterParameterReadsADataSet(NSArray<RDLParameter *> *parameters, 
   return [[self asked] count];
 }
 
-// How deep one parameter's block is, so a column knows whether the next one
-// fits in it. The same numbers the building below walks by.
+// Must match the layout below.
 - (CGFloat)heightOfPrompt:(RDLParameter *)p state:(RDLParameterValue *)state {
-  CGFloat height = 16; // its prompt
+  CGFloat height = 16;
   if (p.multiValue)
     height += state.validValues ? (CGFloat)(20 * [state.validValues count] + 8) : 66;
   else
@@ -132,8 +118,7 @@ static BOOL RDLLaterParameterReadsADataSet(NSArray<RDLParameter *> *parameters, 
 }
 
 - (CGFloat)reload {
-  // Not a notification guard: tearing down the subviews below can end an
-  // active field edit, which calls back into -paramChanged: mid-rebuild.
+  // Not a notification guard: tearing down subviews can end a field edit, which calls -paramChanged: mid-rebuild.
   if (_reloading)
     return NSHeight(self.frame);
   _reloading = YES;
@@ -150,18 +135,13 @@ static BOOL RDLLaterParameterReadsADataSet(NSArray<RDLParameter *> *parameters, 
   RDLParameterValues *resolved = [doc parameterValues];
   CGFloat x = kPromptLeft, y = 0, deepest = 0;
   for (RDLParameter *p in asked) {
-    // The parameter's place among the report's, which is how a control says
-    // which one it gives.
     NSInteger tag = (NSInteger)[report.parameters indexOfObjectIdenticalTo:p];
     RDLParameterValue *state = [resolved valueNamed:p.name];
-    // A bar across the top is only so deep: what does not fit starts another
-    // column beside it, rather than running off the bottom.
+    // Overflow starts a new column rather than running off the bottom.
     if (_columnHeight > 0 && y > 0 && y + [self heightOfPrompt:p state:state] > _columnHeight) {
       x += kPromptWidth + kPromptGap;
       y = 0;
     }
-    // Prompt is what a parameter is called when it is being asked for; the
-    // name is what expressions call it, and goes in the tooltip with the type.
     NSString *prompt = [p.prompt length] ? p.prompt : (p.name ?: @"");
     NSTextField *l = [self label:prompt frame:NSMakeRect(x, y, kPromptWidth, 14)];
     [l setFont:[NSFont userFontOfSize:10]];
@@ -175,9 +155,7 @@ static BOOL RDLLaterParameterReadsADataSet(NSArray<RDLParameter *> *parameters, 
     if (p.multiValue) {
       y = [self addSeveralValuesOf:p state:state tag:tag atX:x atY:y];
     } else if (state.validValues) {
-      // A parameter that lists what it accepts is chosen from, not typed into
-      // -- which is what ValidValues is for, and what stops a typo rendering
-      // an empty report. Each is shown by its label and gives its value.
+      // ValidValues are chosen, not typed, so a typo can't render an empty report.
       NSPopUpButton *pop =
           [[NSPopUpButton alloc] initWithFrame:NSMakeRect(x, y, kPromptWidth, 22) pullsDown:NO];
       for (RDLParameterChoice *choice in state.validValues) {
@@ -196,8 +174,7 @@ static BOOL RDLLaterParameterReadsADataSet(NSArray<RDLParameter *> *parameters, 
       y = [self addDateOf:p current:current tag:tag atX:x atY:y];
     } else {
       NSTextField *f = [[NSTextField alloc] initWithFrame:NSMakeRect(x, y, kPromptWidth, 22)];
-      // The default as written: an expression shows its source, which is what
-      // the user would have to type to restore it.
+      // An expression default shows its source.
       [f setStringValue:current];
       [f setTag:tag];
       [f setDelegate:self];
@@ -206,7 +183,6 @@ static BOOL RDLLaterParameterReadsADataSet(NSArray<RDLParameter *> *parameters, 
       [self addSubview:f];
       y += 28;
     }
-    // What a report server would say about the value, beside it.
     if (state.problem != RDLParameterProblemUnspecified) {
       NSTextField *problem =
           [self label:state.problemDescription ?: @"" frame:NSMakeRect(x, y - 4, kPromptWidth, 26)];
@@ -224,11 +200,7 @@ static BOOL RDLLaterParameterReadsADataSet(NSArray<RDLParameter *> *parameters, 
   return deepest;
 }
 
-// A date is asked for with a date picker, not typed: the day (and its time,
-// where the value has one), stepped or typed in the picker's own fields. One
-// that may be null has a box before it, ticked while it has a value: unticked,
-// the picker is dimmed and the parameter has none. Returns where the next
-// control goes.
+// A nullable date has a checkbox; unticked, the parameter has no value. Returns the next control's y.
 - (CGFloat)addDateOf:(RDLParameter *)p current:(NSString *)current tag:(NSInteger)tag atX:(CGFloat)x atY:(CGFloat)y {
   NSDate *date = RDLParameterDateOfText(current);
   CGFloat left = x;
@@ -270,8 +242,6 @@ static BOOL RDLLaterParameterReadsADataSet(NSArray<RDLParameter *> *parameters, 
   [self giveDateOf:[sender tag]];
 }
 
-// The parameter of the tag given the picker's date, or none where its box is
-// not ticked.
 - (void)giveDateOf:(NSInteger)tag {
   if (_reloading)
     return;
@@ -288,9 +258,7 @@ static BOOL RDLLaterParameterReadsADataSet(NSArray<RDLParameter *> *parameters, 
     [self rebuildSoon];
 }
 
-// A parameter of several values is asked for as a report server asks: a box to
-// tick for each value it accepts, or a list to write them in, one a line.
-// Returns where the next control goes.
+// Checkboxes per valid value, or a list one per line, as a report server asks. Returns the next control's y.
 - (CGFloat)addSeveralValuesOf:(RDLParameter *)p
                         state:(RDLParameterValue *)state
                           tag:(NSInteger)tag
@@ -339,8 +307,7 @@ static BOOL RDLLaterParameterReadsADataSet(NSArray<RDLParameter *> *parameters, 
 
 #pragma mark - Giving a value
 
-// The controls are built again once the one in use is done with -- never while
-// it is, which is what made a popup's choice look as though it had not taken.
+// Rebuilding while a popup is in use made its choice look as though it hadn't taken.
 - (void)rebuildSoon {
   if (_whenValueGiven)
     [self performSelector:@selector(callWhenValueGiven) withObject:nil afterDelay:0];
@@ -371,7 +338,6 @@ static BOOL RDLLaterParameterReadsADataSet(NSArray<RDLParameter *> *parameters, 
     }
   } else if ([sender isKindOfClass:[NSButton class]]) {
     i = [(NSButton *)sender tag];
-    // Every box of the same parameter, ticked, in the order the report lists them.
     for (NSUInteger b = 0; b < [_choiceButtons count]; b++)
       if ([_choiceButtons[b] tag] == i && [_choiceButtons[b] state] == NSOnState)
         [values addObject:_choiceValues[b]];
@@ -390,8 +356,6 @@ static BOOL RDLLaterParameterReadsADataSet(NSArray<RDLParameter *> *parameters, 
   [self rebuildSoon];
 }
 
-// A parameter's value, from whichever control was offered for it: a popup when
-// the report says what it accepts, a field when it does not.
 - (void)paramChanged:(NSControl *)sender {
   if (_reloading)
     return;
@@ -406,14 +370,11 @@ static BOOL RDLLaterParameterReadsADataSet(NSArray<RDLParameter *> *parameters, 
   _applying = YES;
   [_document setParamValue:value forName:[params[i] name]];
   _applying = NO;
-  // A choice made may change the lists after it, and what is wrong.
   if (chosen && RDLLaterParameterReadsADataSet(params, i))
     [self rebuildSoon];
 }
 
-// As it is typed, rather than only on Return: a parameter value is something
-// to try, and the report beside it is the answer. Nothing is rebuilt while
-// this happens, so the field keeps the caret it had.
+// Applied as typed; nothing is rebuilt meanwhile, so the field keeps its caret.
 - (void)controlTextDidChange:(NSNotification *)note {
   id sender = [note object];
   if ([sender isKindOfClass:[NSControl class]])
@@ -424,7 +385,6 @@ static BOOL RDLLaterParameterReadsADataSet(NSArray<RDLParameter *> *parameters, 
   id sender = [note object];
   if ([sender isKindOfClass:[NSTextField class]]) {
     [self paramChanged:sender];
-    // Typing is finished, so what is wrong with the value can be said.
     [self rebuildSoon];
   }
 }

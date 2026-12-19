@@ -55,8 +55,7 @@ static void RDLCollectGroupVariables(NSArray<RDLTablixMember *> *members, NSMuta
 
 + (instancetype)scopeWithReport:(RDLReport *)report dataSetName:(NSString *)dataSetName {
   RDLDataSet *ds = [report dataSetNamed:dataSetName];
-  // An unnamed or unknown dataset falls back to the report's first, which is
-  // what a single-dataset report always wants.
+  // Falls back to the report's first dataset.
   if (ds == nil)
     ds = report.dataSets.firstObject;
   NSMutableArray *fields = [NSMutableArray array];
@@ -74,14 +73,12 @@ static void RDLCollectGroupVariables(NSArray<RDLTablixMember *> *members, NSMuta
       [params addObject:p.name];
   }
   RDLExpressionScope *scope = [self scopeWithFieldNames:fields parameterNames:params];
-  // Text boxes are what ReportItems! reads.
   NSMutableOrderedSet<NSString *> *items = [NSMutableOrderedSet orderedSet];
   for (RDLItem *item in [report allItemsIncludingNested])
     if ([item isKindOfClass:[RDLTextbox class]] && [item.name length])
       [items addObject:item.name];
   scope.reportItemNames = [items array];
-  // The report's variables, and every group's, which the expressions within
-  // the group read.
+  // Includes every group's variables.
   NSMutableOrderedSet<NSString *> *variables = [NSMutableOrderedSet orderedSet];
   for (RDLVariable *variable in report.variables)
     if ([variable.name length])
@@ -99,8 +96,7 @@ static void RDLCollectGroupVariables(NSArray<RDLTablixMember *> *members, NSMuta
 
 @end
 
-// The collection identifier ending right before `loc` (e.g. "Fields" for
-// "…=Fields!"), or nil when the caret is not after a `!` accessor.
+// nil when the caret is not after a `!` accessor.
 static NSString *RDLCollectionBefore(NSString *text, NSUInteger loc) {
   if (loc == 0 || loc > [text length] || [text characterAtIndex:loc - 1] != '!')
     return nil;
@@ -122,8 +118,7 @@ NSArray<NSString *> *RDLExpressionCompletions(NSString *text, NSRange charRange,
   NSString *partial = charRange.location + charRange.length <= [text length]
                           ? [text substringWithRange:charRange]
                           : @"";
-  // With the expression field editor the range covers the whole `Coll!member`
-  // accessor, so completions must carry the `Coll!` prefix back.
+  // The expression field editor's range covers the whole `Coll!member`, so completions carry the prefix.
   NSRange bang = [partial rangeOfString:@"!" options:NSBackwardsSearch];
   NSString *replacePrefix = @"";
   if (bang.location != NSNotFound) {
@@ -131,7 +126,6 @@ NSArray<NSString *> *RDLExpressionCompletions(NSString *text, NSRange charRange,
     partial = [partial substringFromIndex:NSMaxRange(bang)];
     charRange = NSMakeRange(charRange.location + NSMaxRange(bang), [partial length]);
   }
-  // Code.Name: the report's own functions, called with their bracket open.
   NSRange codeDot = [partial rangeOfString:@"Code." options:NSCaseInsensitiveSearch | NSAnchoredSearch];
   if (codeDot.location == 0) {
     NSString *member = [partial substringFromIndex:NSMaxRange(codeDot)];
@@ -181,8 +175,7 @@ NSArray<NSString *> *RDLExpressionCompletions(NSString *text, NSRange charRange,
                     options:NSCaseInsensitiveSearch | NSAnchoredSearch].location == 0)
       [out addObject:cand];
   }
-  // Outside a member context an empty partial word would list the entire
-  // vocabulary; that is only useful right after `!`.
+  // An empty partial word lists everything, useful only right after `!`.
   if (!memberContext && [partial length] == 0)
     return @[];
   if ([replacePrefix length]) {
@@ -202,7 +195,6 @@ BOOL RDLShouldAutoComplete(NSString *text, NSRange selectedRange) {
     return NO;
   if ([text characterAtIndex:loc - 1] == '!')
     return YES;
-  // Right after Code. too, which is how the report's own functions are reached.
   NSUInteger wordStart = loc;
   while (wordStart > 0) {
     unichar c = [text characterAtIndex:wordStart - 1];
@@ -213,7 +205,6 @@ BOOL RDLShouldAutoComplete(NSString *text, NSRange selectedRange) {
   if ([[text substringWithRange:NSMakeRange(wordStart, loc - wordStart)]
           rangeOfString:@"Code." options:NSCaseInsensitiveSearch | NSAnchoredSearch].location == 0)
     return YES;
-  // Keep the list up while a member prefix is being typed (`Fields!Na`).
   NSInteger i = (NSInteger)loc - 1;
   while (i >= 0) {
     unichar c = [text characterAtIndex:(NSUInteger)i];
@@ -236,8 +227,7 @@ NSRange RDLExpressionCompletionRange(NSString *text, NSUInteger caret) {
       break;
     start--;
   }
-  // A leading `Coll!` accessor joins the range so it is never empty right
-  // after the `!`.
+  // So the range is never empty right after the `!`.
   if (start >= 0 && [text characterAtIndex:(NSUInteger)start] == '!') {
     start--;
     while (start >= 0) {
@@ -283,12 +273,7 @@ BOOL RDLIsTypingEvent(void) {
   [_typingUndoManager removeAllActions];
 }
 
-// A completion list ended by typing -- a letter, a dot, a bracket, a space --
-// keeps what was typed. AppKit ends the list with the completion picked out
-// whenever a key it does not use arrives, and the completions here run on
-// past the dot ("Name.Value"): typing =Fields!Name.Value straight through, as
-// a person who knows the name does, came out as =Fields!Name.Value.Value.
-// Return, Tab, the right arrow and a click on the list still take it.
+// AppKit ends the list on any unused key with the completion chosen, giving =Fields!Name.Value.Value when typed through; keep what was typed.
 - (void)insertCompletion:(NSString *)word
      forPartialWordRange:(NSRange)charRange
                 movement:(NSInteger)movement

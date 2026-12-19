@@ -1,6 +1,4 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-// A tablix expanded for its data into rows and columns, with its page rules
-// applied.
 #import "RDLLayoutEngine.h"
 #import "RDLReport.h"
 #import "RDLExpression.h"
@@ -29,8 +27,6 @@ static BOOL RDLPeersHaveRows(NSArray<RDLTablixMember *> *peers, NSArray *rows, B
   return !anyGroup;
 }
 
-// Build the rendered column list from TablixColumnHierarchy. Returns nil when
-// there is no dynamic column group (static layout keeps the fast path).
 static BOOL RDLAnyDynamicMember(NSArray<RDLTablixMember *> *members) {
   for (RDLTablixMember *m in members) {
     if ([m.groupName length] && [m.groupExpressions count])
@@ -41,9 +37,7 @@ static BOOL RDLAnyDynamicMember(NSArray<RDLTablixMember *> *members) {
   return NO;
 }
 
-// Recursively expand column members into leaf plan entries. `leafStart` is the
-// body-column index of the first leaf under `members`; each dynamic group
-// instance re-expands the same underlying body columns.
+// `leafStart` is the body-column index of the first leaf; each group instance re-expands the same body columns.
 static void RDLColPlanWalk(NSArray<RDLTablixMember *> *members, NSArray *dataRows, RDLTablix *tab,
                             RDLEvalScope *scope, NSArray<RDLColHeaderNode *> *chain,
                             NSInteger leafStart, NSMutableArray *plan) {
@@ -53,15 +47,12 @@ static void RDLColPlanWalk(NSArray<RDLTablixMember *> *members, NSArray *dataRow
     BOOL nested = [m.members count] > 0;
     NSInteger count = nested ? RDLLeafCount(m.members) : 1;
     BOOL dynamic = [m.groupName length] && [m.groupExpressions count];
-    // A group's Hidden is decided per instance, below; a static member's in
-    // the scope of the columns around it.
+    // A static member's Hidden is decided in the scope of the columns around it; a group's per instance.
     if (!dynamic && RDLIsHiddenInGroup(m.hidden, dataRows, nil, scope)) {
       leaf += count;
       continue;
     }
-    // HideIfNoRows: skipped like a hidden member, and like a hidden one it
-    // still consumes its leaves: the body columns are matched to members by
-    // position, so a member that is not drawn must still be counted.
+    // Still consumes its leaves: body columns are matched to members by position.
     if (m.hideIfNoRows && !RDLPeersHaveRows(members, dataRows, [dataRows count] == 0, scope)) {
       leaf += count;
       continue;
@@ -125,10 +116,7 @@ static NSArray<RDLColPlanEntry *> *RDLColumnPlan(RDLTablix *tab, NSArray *dataRo
   return plan;
 }
 
-// The instances of the column groups around the whole of a span of body
-// columns. Two rendered columns belong to one spanning cell when these are the
-// same for both: a span inside a group is drawn once per instance of it, and a
-// span reaching past a group's columns covers all of its instances at once.
+// Two rendered columns share a spanning cell when these are the same for both.
 static NSArray<RDLColHeaderNode *> *RDLSpanInstances(RDLColPlanEntry *e, NSInteger first,
                                                      NSInteger span) {
   NSMutableArray *out = [NSMutableArray array];
@@ -151,8 +139,6 @@ static NSMutableArray *RDLBodyCells(RDLTablixRow *bodyRow, NSArray<RDLTablixColu
       RDLTablixCell *cell = e.bodyCol < [bodyRow.cells count] ? bodyRow.cells[e.bodyCol] : nil;
       NSInteger span = cell.colSpan > 1 ? cell.colSpan : 1;
       NSInteger first = (NSInteger)e.bodyCol;
-      // ColSpan: take in the rendered columns that follow, for as long as they
-      // are this span's columns in the same instances of the groups around it.
       NSArray<RDLColHeaderNode *> *around = span > 1 ? RDLSpanInstances(e, first, span) : nil;
       CGFloat width = e.width;
       NSUInteger j = i + 1;
@@ -170,8 +156,7 @@ static NSMutableArray *RDLBodyCells(RDLTablixRow *bodyRow, NSArray<RDLTablixColu
       cix.height = height;
       cix.item = cell.item;
       cix.rowSpan = cell.rowSpan > 1 ? cell.rowSpan : 1;
-      // A spanning cell reads the rows of the groups around the whole span --
-      // none, when it reaches past every column group.
+      // None, when it reaches past every column group.
       NSArray<RDLColHeaderNode *> *scopes = span > 1 ? around : e.headerChain;
       cix.colRows = span > 1 ? [[around lastObject] rows] : e.colRows;
       NSMutableDictionary *byName = [NSMutableDictionary dictionary];
@@ -207,8 +192,7 @@ static NSMutableArray *RDLBodyCells(RDLTablixRow *bodyRow, NSArray<RDLTablixColu
   return cells;
 }
 
-// Rows shared between a row instance and a column instance (pointer identity;
-// both sides are subsets of the same dataset row array).
+// By pointer identity: both are subsets of the same row array.
 NSArray *RDLIntersectRows(NSArray *rowsA, NSArray *colRows) {
   if (rowsA == nil)
     return colRows;
@@ -220,8 +204,6 @@ NSArray *RDLIntersectRows(NSArray *rowsA, NSArray *colRows) {
   return out;
 }
 
-// The group row sets in force for one cell: the row groups around its row,
-// and the column groups over its column.
 NSDictionary<NSString *, NSArray *> *RDLNamedRowsFor(RDLTablixInst *inst,
                                                             RDLTablixCellInst *cell) {
   if ([cell.colRowsByName count] == 0)
@@ -231,19 +213,13 @@ NSDictionary<NSString *, NSArray *> *RDLNamedRowsFor(RDLTablixInst *inst,
   return named;
 }
 
-// What a data region nested in a cell reads: the cell's own instance, and in a
-// crosstab only the part of it that is in the cell's column.
+// In a crosstab, only the part in the cell's column.
 NSArray *RDLRegionRowsFor(RDLTablixInst *inst, RDLTablixCellInst *cell) {
   NSArray *base = cell.regionRows ?: inst.regionRows ?: inst.groupRows ?: @[];
   return cell.colRows ? RDLIntersectRows(base, cell.colRows) : base;
 }
 
-// Runs `body` with the scope as a cell sees it when it is placed: its row's
-// data, groups and variables, and in a crosstab its column's; then puts the
-// scope back.
-// Runs `body` in the scope a cell sees when it is placed: its row's data,
-// groups and variables, and in a crosstab its column's. The scope it is given
-// is the cell's; the one passed in is left alone.
+// The scope `body` gets is the cell's; the one passed in is left alone.
 static void RDLInCellScope(RDLTablixInst *inst, RDLTablixCellInst *cell, RDLEvalScope *scope,
                            void (^body)(RDLEvalScope *)) {
   body([scope scopeBy:^(RDLEvalScope *in) {
@@ -269,18 +245,12 @@ static void RDLInCellScope(RDLTablixInst *inst, RDLTablixCellInst *cell, RDLEval
   }]);
 }
 
-// How tall one cell's contents want to be, evaluated as they will be when the
-// cell is placed: in its row's scope, and in a crosstab in its column's too.
-// `height` is what the cell is being fitted to: the row, or for a cell that
-// spans rows, the rows it spans. A cell's own height can be taller than the row
-// it is measured with -- a crosstab corner is as tall as every header tier --
-// and measuring it at that height stretched the first tier to match.
+// `height` is the row, or the rows a spanning cell spans; measuring at the cell's own taller height stretched the first tier.
 static CGFloat RDLMeasureCell(RDLTablixInst *inst, RDLTablixCellInst *cell, CGFloat height,
                               RDLEvalScope *scope, CGFloat bodyAvail) {
   __block CGFloat need = 0;
   RDLInCellScope(inst, cell, scope, ^(RDLEvalScope *cellScope) {
-    // Measured at the size it is placed at: an item in a cell takes the cell's
-    // box, and has no height of its own for a text box to grow from or shrink to.
+    // An item in a cell takes the cell's box, with no height of its own.
     RDLItem *contents = cell.item;
     CGFloat savedW = contents.width, savedH = contents.height;
     contents.width = cell.width;
@@ -292,7 +262,6 @@ static CGFloat RDLMeasureCell(RDLTablixInst *inst, RDLTablixCellInst *cell, CGFl
   return need;
 }
 
-// Makes a row shorter, and the cells that were as tall as it with it.
 static void RDLShrinkRow(RDLTablixInst *inst, CGFloat height) {
   if (height >= inst.height)
     return;
@@ -302,7 +271,6 @@ static void RDLShrinkRow(RDLTablixInst *inst, CGFloat height) {
   inst.height = height;
 }
 
-// Makes a row taller, and the cells that were as tall as it with it.
 static void RDLGrowRow(RDLTablixInst *inst, CGFloat height) {
   if (height <= inst.height)
     return;
@@ -331,11 +299,9 @@ static void RDLApplyRowSpan(NSArray<RDLTablixInst *> *insts) {
   }
 }
 
-// How close to a page boundary counts as on it, so that arithmetic noise does
-// not leave a row a hair above the boundary it was moved to.
+// So arithmetic noise does not leave a row a hair above the boundary it was moved to.
 
-// Which body slice -- which printed page, before horizontal chunks -- a point
-// in continuous body coordinates falls on, and how far down that slice it is.
+// Slices are printed pages before horizontal chunks.
 NSInteger RDLSliceIndex(CGFloat y, CGFloat bodyAvail) {
   return (NSInteger)floor((y + RDLPageEpsilon) / bodyAvail);
 }
@@ -343,8 +309,7 @@ CGFloat RDLIntoSlice(CGFloat y, CGFloat bodyAvail) {
   return y - (CGFloat)RDLSliceIndex(y, bodyAvail) * bodyAvail;
 }
 
-// PageBreak/Disabled switches a break off; it is evaluated against the row the
-// break belongs to, so a group can break for some instances and not others.
+// Evaluated against the row the break belongs to, so a group can break for some instances only.
 RDLPageBreakLocation RDLEffectiveBreak(RDLPageBreakLocation loc, RDLValue *disabled, id row,
                                               RDLEvalScope *scope) {
   if (disabled == nil)
@@ -357,15 +322,12 @@ BOOL RDLBreaksAtStart(RDLPageBreakLocation loc) {
 BOOL RDLBreaksAtEnd(RDLPageBreakLocation loc) {
   return loc == RDLPageBreakLocationEnd || loc == RDLPageBreakLocationStartAndEnd;
 }
-// Report Builder's "between each instance of a group", with "also at the
-// start" and "also at the end" on top of it: every group break location but
-// None breaks between instances.
+// Every group break location but None breaks between instances, as in Report Builder.
 static BOOL RDLBreaksBetween(RDLPageBreakLocation loc) {
   return RDLBreaksAtStart(loc) || RDLBreaksAtEnd(loc) || loc == RDLPageBreakLocationBetween;
 }
 
-// The header rows a tablix repeats at the top of every page it continues onto:
-// the run of RepeatOnNewPage rows it starts with.
+// The run of RepeatOnNewPage rows it starts with.
 NSUInteger RDLRepeatedHeaderCount(NSArray<RDLTablixInst *> *insts) {
   NSUInteger n = 0;
   while (n < [insts count] && insts[n].repeatOnNewPage)
@@ -470,7 +432,7 @@ static NSArray<RDLRecursiveNode *> *RDLRecursiveOrder(NSArray<NSArray *> *parts,
     if (isRoot)
       RDLAppendRecursive(keys[i], 0, rowsByKey, childKeys, placed, out);
   }
-  // Anything still unplaced sits in a cycle; emit it rather than lose it.
+  // Anything unplaced sits in a cycle; emit it rather than lose it.
   for (NSUInteger i = 0; i < [keys count]; i++)
     RDLAppendRecursive(keys[i], 0, rowsByKey, childKeys, placed, out);
   return out;
@@ -481,10 +443,7 @@ static NSArray *RDLWalkMembers(NSArray<RDLTablixMember *> *list, NSArray *curren
                                 NSArray<RDLColPlanEntry *> *plan, NSArray<NSString *> *scopeNames,
                                 BOOL dataIsEmpty);
 
-// A member's TablixHeader, beside the rows it heads: a cell in the header column
-// at its level, as tall as all of those rows together and measured against
-// them. A group's heads each of its instances; a static member's -- a subtotal's
-// label, say -- heads its own rows.
+// A group's heads each instance; a static member's (a subtotal label, say) its own rows.
 static void RDLPrependMemberHeader(RDLTablixMember *m, NSArray<RDLTablixInst *> *insts, CGFloat headerX,
                                    CGFloat headerW, NSArray *regionRows) {
   if (m.header == nil || [insts count] == 0)
@@ -517,21 +476,16 @@ static NSArray *RDLWalkMembers(NSArray<RDLTablixMember *> *list, NSArray *curren
     BOOL nested = [m.members count] > 0;
     NSInteger count = nested ? RDLLeafCount(m.members) : 1;
     BOOL hasGroup = [m.groupName length] > 0;
-    // A group adds its name to the chain for everything inside it.
     NSArray<NSString *> *innerScopes =
         hasGroup ? [(scopeNames ?: @[]) arrayByAddingObject:m.groupName] : (scopeNames ?: @[]);
     NSArray *exprs = m.groupExpressions;
     CGFloat childX = headerX + m.header.size;
-    // A group's Hidden -- a group instance's, or a detail row's -- is decided
-    // per instance, below. A static member's is decided in the scope of the
-    // group around it, so a total can hide itself when that group's is zero.
+    // A static member's Hidden is decided in the surrounding group's scope, so a total can hide itself when it is zero.
     if (!hasGroup && RDLIsHiddenInGroup(m.hidden, currentRows, nil, scope)) {
       leaf += count;
       continue;
     }
-    // HideIfNoRows: skipped like a hidden member, and like a hidden one it
-    // still consumes its leaves: the body rows are matched to members by
-    // position, so a member that is not drawn must still be counted.
+    // Still consumes its leaves: body rows are matched to members by position.
     if (m.hideIfNoRows && !RDLPeersHaveRows(list, currentRows, dataIsEmpty, scope)) {
       leaf += count;
       continue;
@@ -540,8 +494,6 @@ static NSArray *RDLWalkMembers(NSArray<RDLTablixMember *> *list, NSArray *curren
     if (hasGroup && [exprs count]) {
       NSArray *parts = RDLSortParts(RDLGroupInstances(m, currentRows, scope), m.sortExpressions,
                                     m.groupName, scope);
-      // Group/Parent: the same partitions, ordered as a tree and each carrying
-      // its depth.
       NSArray<RDLRecursiveNode *> *nodes =
           m.parentExpression ? RDLRecursiveOrder(parts, m, scope) : nil;
       if (nodes) {
@@ -555,8 +507,7 @@ static NSArray *RDLWalkMembers(NSArray<RDLTablixMember *> *list, NSArray *curren
       RDLTablixInst *endsGroup = nil;
       for (NSArray *part in parts) {
         RDLRecursiveNode *node = nodes ? nodes[(NSUInteger)partIndex] : nil;
-        // This instance's Variables, in scope for its Hidden and for everything
-        // inside it -- the groups within it work theirs out on top of these.
+        // The groups within work theirs out on top of these.
         NSDictionary *outerVariables = scope.variableValues;
         NSDictionary *groupVariables = RDLGroupVariables(m, part, outerVariables, scope);
         scope.variableValues = groupVariables;
@@ -622,8 +573,7 @@ static NSArray *RDLWalkMembers(NSArray<RDLTablixMember *> *list, NSArray *curren
     }
 
     if (hasGroup && !nested) {
-      // The Details group: its own filters, then its own sort, then each row's
-      // Hidden. The placeholder row of an empty dataset is left alone.
+      // The placeholder row of an empty dataset is left alone.
       NSArray *details = currentRows;
       if (!dataIsEmpty) {
         details = RDLApplySort(RDLApplyFilters(currentRows, m.filters, scope), m.sortExpressions,
@@ -666,11 +616,7 @@ static NSArray *RDLWalkMembers(NSArray<RDLTablixMember *> *list, NSArray *curren
   return out;
 }
 
-// GroupsBeforeRowHeaders and LayoutDirection: where the columns go. The first
-// instances of the outermost column group may come before the row headers,
-// and a right-to-left tablix is the left-to-right one mirrored, row headers
-// and all. Worked on the finished cells, so everything that measured or
-// matched them by position has already done so.
+// Worked on the finished cells, after everything that matched them by position.
 static void RDLArrangeColumns(NSArray<RDLTablixInst *> *insts, RDLTablix *tab,
                               NSArray<RDLColPlanEntry *> *plan, CGFloat headerW) {
   CGFloat before = 0;
@@ -715,17 +661,13 @@ static void RDLArrangeColumns(NSArray<RDLTablixInst *> *insts, RDLTablix *tab,
     }
 }
 
-// How much of the tablix a row takes up: its height, or for a row split across
-// pages, from its top to the end of its last piece -- what each page leaves
-// below its piece, and the header rows repeated above the next, included.
+// For a split row, to the end of its last piece, repeated headers on the next page included.
 CGFloat RDLRowExtent(RDLTablixInst *inst) {
   RDLRowPiece *last = [inst.pieces lastObject];
   return last ? last.layoutTop + (last.contentBottom - last.contentTop) : inst.height;
 }
 
-// The lines a row's text is set in, from the row's top. Only text boxes in the
-// row's own cells count: a cell spanning rows belongs to more than this row,
-// and what a rectangle holds is cut wherever the page ends.
+// Only text boxes in the row's own cells: a spanning cell belongs to more rows, and a rectangle is cut anywhere.
 static NSArray<RDLLineSpan *> *RDLRowLines(RDLTablixInst *inst, RDLEvalScope *scope) {
   NSMutableArray<RDLLineSpan *> *lines = [NSMutableArray array];
   if (scope == nil)
@@ -749,9 +691,7 @@ static NSArray<RDLLineSpan *> *RDLRowLines(RDLTablixInst *inst, RDLEvalScope *sc
   return lines;
 }
 
-// Where below `from`, and no lower than `limit`, a page can end without cutting
-// a line in two: the lowest such place. NO, with `limit` in `cut`, when every
-// place between them cuts one.
+// The lowest place not cutting a line; NO, with `limit` in `cut`, when every place cuts one.
 static BOOL RDLRowCut(NSArray<RDLLineSpan *> *lines, CGFloat from, CGFloat limit, CGFloat *cut) {
   CGFloat at = limit;
   BOOL moved = YES;
@@ -778,10 +718,7 @@ NSArray *RDLApplyPageRules(NSArray<RDLTablixInst *> *insts, CGFloat bodyAvail, C
   CGFloat repeatH = 0;
   for (NSUInteger i = 0; i < repeatCount; i++)
     repeatH += insts[i].height;
-  // What has to fit on the page a row starts: the row itself, and the rows it
-  // keeps with -- a header with the row below it, a footer with the row above
-  // it -- followed along the chain, so a total is not left alone at the top of
-  // a page and a group's header not alone at the foot of one.
+  // Headers keep with the row below, footers with the row above, followed along the chain.
   NSUInteger count = [insts count];
   NSMutableArray<NSNumber *> *chain = [NSMutableArray arrayWithCapacity:count];
   for (NSUInteger k = 0; k < count; k++)
@@ -812,28 +749,19 @@ NSArray *RDLApplyPageRules(NSArray<RDLTablixInst *> *insts, CGFloat bodyAvail, C
           y += bodyAvail - into;
       }
     }
-    // A row is not split, and does not leave the rows it keeps with behind.
-    // Without this the row is placed where it lands and drawn across the
-    // boundary, which on paper is over the page footer.
+    // Otherwise the row would be drawn across the boundary, over the page footer.
     CGFloat need = [chain[i] doubleValue];
     CGFloat into = RDLIntoSlice(tablixTop + y, bodyAvail);
     CGFloat remain = bodyAvail - into;
     if (into > RDLPageEpsilon && need <= bodyAvail + 0.001 && need > remain + 0.001)
       y += remain;
-    // A page this tablix continues onto starts with its repeated header rows,
-    // which placeTablix draws there. The rows that follow start below them;
-    // counting the room here, rather than offsetting the rows when they are
-    // drawn, is what keeps the last row on a page out of the page footer.
+    // Room for the repeated headers is counted here so the last row stays out of the page footer.
     if (i >= repeatCount && repeatH > 0 && RDLSliceIndex(tablixTop + y, bodyAvail) > firstSlice) {
       CGFloat at = RDLIntoSlice(tablixTop + y, bodyAvail);
       if (at < repeatH - RDLPageEpsilon)
         y += repeatH - at;
     }
-    // A row taller than any page can hold is split: each page takes as much of
-    // it as fits, cut between two lines of its text rather than through one,
-    // and the next page goes on from there, under the repeated header rows.
-    // It used to be drawn across the boundary and cut at the body band, which
-    // sliced a line in half.
+    // Taller than any page: split between lines of its text, continuing under the repeated headers.
     inst.pieces = nil;
     CGFloat repeatRoom = i >= repeatCount ? repeatH : 0;
     CGFloat capacity = bodyAvail - repeatRoom;
@@ -856,8 +784,7 @@ NSArray *RDLApplyPageRules(NSArray<RDLTablixInst *> *insts, CGFloat bodyAvail, C
         CGFloat cut = content + room;
         BOOL clean = RDLRowCut(lines, content, content + room, &cut);
         if (!clean && [pieces count] == 0 && into > RDLPageEpsilon) {
-          // Not one line fits in what is left of this page: the row starts on
-          // the next one instead.
+          // Not one line fits: start the row on the next page.
           y += room + repeatRoom;
           continue;
         }
@@ -886,9 +813,7 @@ NSArray<RDLTablixInst *> *RDLExpandTablix(RDLTablix *tab, RDLReport *report, RDL
   if ([body.rows count] == 0)
     return @[];
   RDLDataSet *ds = [report dataSetNamed:tab.dataSetName];
-  // A tablix inside a tablix cell reads that cell's rows -- the detail row or
-  // the group it sits in -- when it reads the same dataset, or names none.
-  // That is what makes a table in a group's cell a master-detail layout.
+  // A nested tablix reads its cell's rows when it reads the same dataset or names none: master-detail.
   BOOL inCell = scope.nestedRegionRows != nil;
   if (inCell && ds == nil)
     ds = scope.dataSet;
@@ -918,8 +843,7 @@ NSArray<RDLTablixInst *> *RDLExpandTablix(RDLTablix *tab, RDLReport *report, RDL
   NSArray<RDLColPlanEntry *> *plan = RDLColumnPlan(tab, dataRows, scope);
   NSArray *members = tab.rowHierarchy.members;
   CGFloat headerW = RDLHeaderWidth(members);
-  // The outermost scope is the dataset itself, which is what an unqualified
-  // InScope("Sales") is asking about.
+  // An unqualified InScope("Sales") asks about the dataset itself.
   NSArray<NSString *> *rootScopes = [ds.name length] ? @[ ds.name ] : @[];
   NSArray *walked;
   if ([members count]) {
@@ -941,8 +865,7 @@ NSArray<RDLTablixInst *> *RDLExpandTablix(RDLTablix *tab, RDLReport *report, RDL
                              [dataRows count] == 0);
   }
 
-  // RowNumber of the region's dataset counts its detail rows as they are shown;
-  // a group's header or footer takes the count so far.
+  // A group's header or footer takes the detail count so far.
   NSInteger regionRow = 0;
   for (RDLTablixInst *inst in walked) {
     if (inst.detail)
@@ -950,8 +873,7 @@ NSArray<RDLTablixInst *> *RDLExpandTablix(RDLTablix *tab, RDLReport *report, RDL
     inst.regionRowNumber = regionRow;
   }
 
-  // Crosstab: emit one column-header row per column-group tier. Consecutive
-  // leaves sharing a header node are merged into a single spanning cell.
+  // Leaves sharing a header node merge into one spanning cell.
   NSArray<RDLTablixInst *> *tierRows = nil;
   if (plan) {
     NSUInteger tiers = 0;
@@ -1014,13 +936,7 @@ NSArray<RDLTablixInst *> *RDLExpandTablix(RDLTablix *tab, RDLReport *report, RDL
     }
   }
 
-  // The corner: a grid of cells over the row headers, one row beside each
-  // column-header tier of a crosstab (or beside the header row a tablix
-  // without column groups starts with), one column over each level of row
-  // headers, with RowSpan and ColSpan as in the body. Only its first cell used
-  // to be placed, stretched over the whole corner. A corner that does not match
-  // the grid is taken leniently: a row's last cell takes the rest of the width,
-  // and the last corner row reaches down through the remaining tiers.
+  // A corner that does not match the grid is read leniently: last cells take the rest of the width and tiers.
   if (headerW > 0 && [tab.cornerRows count]) {
     NSArray<RDLTablixInst *> *beside = tierRows;
     if ([beside count] == 0) {
@@ -1082,16 +998,11 @@ NSArray<RDLTablixInst *> *RDLExpandTablix(RDLTablix *tab, RDLReport *report, RDL
 
   RDLApplyRowSpan(walked);
 
-  // CanGrow: rows grow so what their cells hold is not clipped. A cell that
-  // spans rows -- a RowSpan, or a group's header beside the group's rows -- is
-  // measured afterwards, against the rows it spans once they have grown, and
-  // what it still needs goes on the last of them. Measured with the first row
-  // alone, it stretched that row and left the rest of the group as it was.
+  // Spanning cells are measured after the rows they span have grown; what they still need goes on the last row.
   if (scope) {
     RDLEvalScope *measuring = ds ? [scope scopeBy:^(RDLEvalScope *in) { in.dataSet = ds; }] : scope;
     for (RDLTablixInst *inst in walked) {
-      // A row grows to its tallest cell, and shrinks to it when every cell
-      // holding something is a text box that can shrink.
+      // Shrinks only when every non-empty cell is a text box that can shrink.
       CGFloat grown = inst.height, fitted = 0;
       BOOL measured = NO, shrinks = YES;
       for (RDLTablixCellInst *cell in inst.cells) {
@@ -1109,8 +1020,7 @@ NSArray<RDLTablixInst *> *RDLExpandTablix(RDLTablix *tab, RDLReport *report, RDL
       else
         RDLGrowRow(inst, grown);
     }
-    // Last row first, and within a row the innermost header first, so an
-    // outer span is measured over rows its inner spans have already grown.
+    // Innermost first, so an outer span is measured over already-grown rows.
     for (NSInteger i = (NSInteger)[walked count] - 1; i >= 0; i--) {
       RDLTablixInst *inst = walked[(NSUInteger)i];
       for (RDLTablixCellInst *cell in [inst.cells reverseObjectEnumerator]) {
@@ -1152,8 +1062,6 @@ NSArray<RDLTablixInst *> *RDLExpandTablix(RDLTablix *tab, RDLReport *report, RDL
   }
   RDLArrangeColumns(walked, tab, plan, headerW);
 
-  // The row a nested tablix sits in is not split across pages, so page rules
-  // inside a cell have nothing to act on -- and measured from the top of the
-  // cell they would put breaks in the wrong places.
+  // A nested tablix's row is never split, and page rules measured from the cell's top would misplace breaks.
   return inCell ? walked : RDLApplyPageRules(walked, bodyAvail, tablixTop, scope);
 }

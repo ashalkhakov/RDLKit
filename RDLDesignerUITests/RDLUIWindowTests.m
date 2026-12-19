@@ -1,10 +1,5 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-//
-// The window itself, the inspector and the source pane
-// (RDL-DESIGNER-USE-CASES.md, B, F and M): every tab of both side panes
-// shown, checked for controls that overlap or are cut off, and photographed;
-// the groups pane opened and shut; names, positions and padding typed into
-// the inspector and undone; broken source refused and reverted.
+// The designer window, the inspector and the source pane.
 #import "RDLUITestCase.h"
 
 @interface RDLUIWindowTests : RDLUITestCase
@@ -12,7 +7,6 @@
 
 @implementation RDLUIWindowTests
 
-// The view a tab view is showing, and whether anything in it can be seen.
 static BOOL RDLUIShowsSomething(NSView *view) {
   if (view == nil || [view isHiddenOrHasHiddenAncestor] || NSIsEmptyRect([view visibleRect]))
     return NO;
@@ -21,10 +15,6 @@ static BOOL RDLUIShowsSomething(NSView *view) {
          }) != nil;
 }
 
-// WIN-01, WIN-06: left, Outline, Datasets, Insert and Problems; right,
-// Report, Attributes and Style -- each shows something, and nothing in it
-// overlaps or runs out of its pane. Selecting an element brings Attributes
-// forward from Report.
 - (void)testEveryPaneShowsAndFits {
   RDLDocument *doc = [self openWithFileMenu:[self copyOfSample:@"AtelierInvoice"]];
   NSWindow *window = [[self designerOf:doc] window];
@@ -46,7 +36,6 @@ static BOOL RDLUIShowsSomething(NSView *view) {
   for (NSString *problem in RDLUILayoutProblems(window))
     XCTFail(@"designer window: %@", problem);
 
-  // WIN-06: from the Report tab, a click on an element brings Attributes.
   XCTAssertTrue([self clickTab:@"Report" inBar:@"rightTabBar" of:doc]);
   RDLItem *other = [doc.report.body.items count] > 1 ? doc.report.body.items[1] : first;
   [self clickItem:other inDocument:doc flags:0];
@@ -55,9 +44,6 @@ static BOOL RDLUIShowsSomething(NSView *view) {
                  @"selecting an element brings Attributes forward");
 }
 
-// WIN-03: View > Row and Column Groups shows the groups pane and says so
-// with a tick; again, and it goes; again, and it is back at the height it
-// had.
 - (void)testTheGroupsPaneComesAndGoes {
   RDLDocument *doc = [self openWithFileMenu:[self copyOfSample:@"RegionalSales"]];
   RDLDesignerWindow *designer = [self designerOf:doc];
@@ -84,9 +70,6 @@ static BOOL RDLUIShowsSomething(NSView *view) {
   XCTAssertEqualWithAccuracy(NSHeight([groups frame]), height, 2, @"and comes back at the height it had");
 }
 
-// INSP-02, UND-01: a name typed into the inspector is refused with a reason
-// when it is not an RDL name; a good one is taken, and one undo puts the old
-// name back -- in the model and in the field.
 - (void)testNamesAreTypedRefusedAndUndone {
   RDLDocument *doc = [self newBlankReport];
   [[self contextOf:doc].selection selectBandWithKey:@"body"];
@@ -109,8 +92,6 @@ static BOOL RDLUIShowsSomething(NSView *view) {
   XCTAssertEqualObjects([name stringValue], was, @"and the field shows it");
 }
 
-// INSP-06, INSP-05: the Style tab's padding and colour, typed; each a step
-// of its own.
 - (void)testTheStyleTabSetsPaddingAndColour {
   RDLDocument *doc = [self newBlankReport];
   [[self contextOf:doc].selection selectBandWithKey:@"body"];
@@ -125,7 +106,6 @@ static BOOL RDLUIShowsSomething(NSView *view) {
   NSColorWell *well = [style valueForKey:@"colorWell"];
   NSColor *shown = [[well color] colorUsingColorSpaceName:NSCalibratedRGBColorSpace];
   XCTAssertNotNil(shown);
-  // Command-Z in a field undoes the typing in it; on the canvas, the report.
   [self clickItem:box inDocument:doc flags:0];
   NSString *undoing = [[doc undoManager] undoActionName];
   id responder = [[[self designerOf:doc] window] firstResponder];
@@ -139,9 +119,6 @@ static BOOL RDLUIShowsSomething(NSView *view) {
   RDLUISnapshot(@"INSP-06-style");
 }
 
-// SRC-01, SRC-03, SRC-04: the Source pane shows the report as it would be
-// saved; source that does not parse is refused with a reason and changes
-// nothing; Revert puts the text back.
 - (void)testTheSourcePaneRefusesBrokenSourceAndReverts {
   RDLDocument *doc = [self openWithFileMenu:[self copyOfSample:@"Letter"]];
   NSSegmentedControl *mode = [self outlet:@"centerMode" of:doc];

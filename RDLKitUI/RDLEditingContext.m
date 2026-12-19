@@ -18,15 +18,9 @@ NSString * const RDLViewStateDidChangeNotification = @"RDLViewStateDidChangeNoti
     _editor = [[RDLEditor alloc] initWithDocument:_document];
     _zoom = 1.0;
     _showsGrid = YES;
-    // So a document can be asked what is selected in it -- what the menu, the
-    // generator and "edit this subreport" all need. Weak on that side: the
-    // window controller holding this context is what decides its lifetime.
+    // The document holds this weakly; the window controller owns its lifetime.
     _document.context = self;
-    // A change to the report as a whole may have taken away what is selected:
-    // re-parsing an edited source builds a new object graph, so the items the
-    // selection holds are no longer in the report even though they look like
-    // the ones that are. The selection checks itself rather than each such
-    // edit remembering to tell it.
+    // Re-parsing source builds a new object graph, so the selection checks itself on whole-report changes.
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(documentDidChange:)
                                                  name:RDLDocumentDidChangeNotification
@@ -68,7 +62,6 @@ NSString * const RDLViewStateDidChangeNotification = @"RDLViewStateDidChangeNoti
   if (report == nil)
     return;
   [_document loadReport:report];
-  // The old report's items are gone, so any held reference must go with them.
   [_selection reset];
 }
 
@@ -80,17 +73,12 @@ NSString * const RDLViewStateDidChangeNotification = @"RDLViewStateDidChangeNoti
   RDLReport *report = [RDLSamples reportWithId:sampleId];
   if (report == nil)
     return;
-  // With the folder the sample came from, so its data documents and its
-  // subreports are found where they actually are.
+  // So the sample's data documents and subreports are found beside it.
   [_document loadReport:report originURL:[RDLSamples URLForSampleWithId:sampleId]];
-  // The old report's items are gone, so any held reference must go with them.
   [_selection reset];
 }
 
-// How far the canvas zooms, and by how much a step of the keyboard or the
-// toolbar moves it. 400% is there because a tablix's handle band and group
-// brackets scale with the zoom, so reading a deeply nested group is a matter
-// of zooming in far enough.
+// 400% because handle bands and group brackets scale with zoom; deep nesting needs zooming in.
 const CGFloat RDLMinimumZoom = 0.4;
 const CGFloat RDLMaximumZoom = 4.0;
 
@@ -105,7 +93,6 @@ const CGFloat RDLMaximumZoom = 4.0;
   RDLTablix *owner = nil;
   if ([self.report cellContainingItem:selection.item tablix:&owner] != nil)
     return owner;
-  // Something inside a Rectangle that is a cell's contents.
   for (RDLItem *item in [self.report allItemsIncludingNested]) {
     if (![item isKindOfClass:[RDLTablix class]])
       continue;
@@ -142,14 +129,10 @@ const CGFloat RDLMaximumZoom = 4.0;
 }
 
 NSArray<NSNumber *> *RDLZoomStops(void) {
-  // The whole range, smallest first: what the zoom control lists is what the
-  // keyboard steps through, so a press always moves both.
   return @[ @0.4, @0.5, @0.75, @1.0, @1.25, @1.5, @2.0, @3.0, @4.0 ];
 }
 
-// A zoom counts as being on a stop when it is within this of it, so a zoom
-// typed or arrived at by other means still steps to the next stop rather than
-// to itself.
+// A zoom near a stop counts as on it, so stepping moves to the next stop rather than to itself.
 static const CGFloat kRDLZoomSame = 0.001;
 
 - (void)zoomIn {
@@ -188,10 +171,7 @@ static const CGFloat kRDLZoomSame = 0.001;
   return [[self insertionPoint] localizedDescription];
 }
 
-// A data region the factory could bind to nothing gets a dataset of its own,
-// empty, reading from the report's first source if it has one: a region
-// pointing at no dataset falls back to whichever is first when the report
-// gains one, which is some other region's. In the same step as the insertion.
+// An unbound data region gets an empty dataset of its own; one naming none would fall back to another region's.
 - (void)giveDataSetTo:(RDLItem *)item {
   if (![item isKindOfClass:[RDLDataRegion class]])
     return;
@@ -224,8 +204,6 @@ static const CGFloat kRDLZoomSame = 0.001;
     [_editor endGroup];
     return;
   }
-  // Insert directly after the selection when there is one, so the new element
-  // appears where the user is looking rather than at the end of the band.
   NSUInteger index = [point.items count];
   if (point.sibling) {
     NSUInteger at = [point.items indexOfObjectIdenticalTo:point.sibling];
@@ -245,15 +223,12 @@ static const CGFloat kRDLZoomSame = 0.001;
   return [_editor canMoveItem:[self selectedItem] inStacking:move];
 }
 
-// The cell the selection points at, when that cell is empty. An item selected
-// in a cell also resolves to a cell, but that one is full.
 - (RDLInsertionPoint *)selectedEmptyCell {
   RDLInsertionPoint *point = [self insertionPoint];
   return point.cellTablix != nil && point.cell.item == nil ? point : nil;
 }
 
-// The cell a point is in -- made first, for a corner the file wrote no cell
-// for. Call inside the undo group of what goes in it.
+// Makes the cell first for a corner the file wrote none for. Call inside the undo group of what goes in it.
 - (RDLTablixCell *)cellAtPoint:(RDLInsertionPoint *)point {
   if (point.cell != nil || point.cornerRow < 0)
     return point.cell;
@@ -269,8 +244,7 @@ static const CGFloat kRDLZoomSame = 0.001;
   RDLItem *item = [RDLItemFactory itemOfKind:RDLItemKindTextbox atPoint:point inReport:self.report];
   if (![item isKindOfClass:[RDLTextbox class]])
     return nil;
-  // Blank: the stand-in words a text box inserted from the menu gets would be
-  // text nobody asked for in a cell that was only being given a border.
+  // Blank: placeholder text is unwanted in a cell only being given a border.
   RDLTextbox *blank = (RDLTextbox *)item;
   blank.value = nil;
   return blank;
@@ -286,10 +260,7 @@ static const CGFloat kRDLZoomSame = 0.001;
   return YES;
 }
 
-// A cell holds one report item, so putting a second thing in one means the
-// cell holds a Rectangle and both things go in that -- which is what Report
-// Builder does when you drop another item into a cell that already has a text
-// box in it. An empty cell just takes what it is given.
+// A cell holds one item, so a second wraps both in a Rectangle, as Report Builder does.
 - (void)addItem:(RDLItem *)item
          toCell:(RDLTablixCell *)cell
        ofTablix:(RDLTablix *)tablix
@@ -303,9 +274,7 @@ static const CGFloat kRDLZoomSame = 0.001;
   RDLRectangle *box = [existing isKindOfClass:[RDLRectangle class]] ? (RDLRectangle *)existing : nil;
   [_editor beginGroup:@"Add to Cell"];
   if (box == nil) {
-    // Wrap what is there. The rectangle takes the cell, and the item that was
-    // in the cell goes to the top of it -- its own position means nothing in a
-    // cell, and inside a rectangle it does.
+    // An item's own position means nothing in a cell but does inside a rectangle.
     box = [[RDLRectangle alloc] init];
     box.name = [self.report itemNameWithPrefix:@"Rectangle" besides:nil];
     box.width = existing.width > 0 ? existing.width : 1.6;
@@ -315,7 +284,6 @@ static const CGFloat kRDLZoomSame = 0.001;
     [box.items addObject:existing];
     [_editor setItem:box inCell:cell ofTablix:tablix];
   }
-  // Below whatever is already in the box, so nothing lands on top of anything.
   CGFloat top = 0;
   for (RDLItem *sibling in box.items)
     top = MAX(top, sibling.top + sibling.height);
@@ -327,15 +295,11 @@ static const CGFloat kRDLZoomSame = 0.001;
 }
 
 - (void)deleteSelectedItem {
-  // A band selected is the band itself: deleting a page header or footer is
-  // the only way to be rid of one, and it is what Delete on its row in the
-  // outline means. The body is not one of these -- a report is its body.
+  // Deleting is the only way to remove a page header or footer. The body can't be removed.
   if (_selection.scope == RDLSelectionScopeBand) {
     [_editor removePageSectionWithKey:_selection.bandKey];
     return;
   }
-  // Everything selected goes, as one step: a box drawn round five things and
-  // Delete is one act, and one undo puts them all back.
   NSArray<RDLItem *> *items = _selection.items;
   if ([items count] > 1) {
     [_editor beginGroup:@"Delete"];
@@ -350,21 +314,17 @@ static const CGFloat kRDLZoomSame = 0.001;
 - (void)deleteItem:(RDLItem *)item {
   if (item == nil)
     return;
-  // An item that is a cell's contents is not in any band's item list: deleting
-  // it empties the cell, and the cell stays where it is.
+  // Deleting a cell's contents empties the cell.
   RDLTablix *tablix = nil;
   RDLTablixCell *cell = [self.report cellContainingItem:item tablix:&tablix];
   if (cell != nil) {
     NSInteger row = -1, column = -1;
     NSUInteger bodyRow = 0, bodyColumn = 0;
     if ([tablix getRow:&bodyRow column:&bodyColumn ofCell:cell]) {
-      // In grid terms, which is what a selection holds: a crosstab's
-      // column-heading rows and a grouped tablix's row-header columns come
-      // before the body's own.
+      // Header rows and columns come before the body's in grid terms.
       row = (NSInteger)[RDLTablixGeometry gridRowOf:tablix forBodyRow:bodyRow];
       column = (NSInteger)[RDLTablixGeometry gridColumnOf:tablix forBodyColumn:bodyColumn];
     } else if ([tablix getCornerRow:&bodyRow column:&bodyColumn ofCell:cell]) {
-      // The corner is the grid's top left, row for row and column for column.
       row = (NSInteger)bodyRow;
       column = (NSInteger)bodyColumn;
     }
@@ -389,7 +349,6 @@ static NSString * const kRDLItemPboardType = @"com.rdlkit.item-xml";
   NSPasteboard *pb = [NSPasteboard generalPasteboard];
   [pb declareTypes:@[ kRDLItemPboardType, NSStringPboardType ] owner:nil];
   [pb setString:xml forType:kRDLItemPboardType];
-  // Also as plain text, so the XML can be pasted into an editor.
   [pb setString:xml forType:NSStringPboardType];
   return YES;
 }
@@ -409,7 +368,6 @@ static NSString * const kRDLItemPboardType = @"com.rdlkit.item-xml";
 }
 
 - (void)duplicateSelectedItem {
-  // Copy and paste in one step, without disturbing the pasteboard.
   NSString *xml = [RDLEditor XMLStringForItem:[self selectedItem]];
   [self insertCopiedItem:[RDLEditor itemFromXMLString:xml]];
 }
@@ -417,12 +375,9 @@ static NSString * const kRDLItemPboardType = @"com.rdlkit.item-xml";
 - (void)insertCopiedItem:(RDLItem *)item {
   if (item == nil)
     return;
-  // Whatever it is, it goes where the selection says: every kind is allowed
-  // everywhere.
   RDLInsertionPoint *point = [self insertionPoint];
   [self.report renameItemTreeApart:item];
-  // Into the cell, when that is what is selected: a cell holds one item, and
-  // where it sits is the cell's business, so there is nothing to offset.
+  // A cell places its item, so there is nothing to offset.
   if (point.cellTablix != nil) {
     [_editor beginGroup:@"Paste"];
     [_editor setItem:item inCell:[self cellAtPoint:point] ofTablix:point.cellTablix];
@@ -430,7 +385,6 @@ static NSString * const kRDLItemPboardType = @"com.rdlkit.item-xml";
     [_selection selectItem:item inBandWithKey:point.bandKey];
     return;
   }
-  // Offset the copy so it does not hide exactly behind the original.
   CGFloat step = [RDLEditor gridStep] * 2;
   item.left = [RDLEditor snap:item.left + step];
   item.top = [RDLEditor snap:item.top + step];

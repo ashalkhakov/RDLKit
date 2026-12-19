@@ -9,7 +9,6 @@
 
 #pragma mark - RDLNumber
 
-// The arithmetic operators, for the one method that does them all.
 typedef NS_ENUM(NSInteger, RDLArithmetic) {
   RDLArithmeticUnspecified = 0,
   RDLArithmeticAdd,
@@ -255,13 +254,11 @@ static BOOL RDLIsWholeType(RDLNumericType type) {
   }
 }
 
-// The value as a Decimal, for a whole number or a Decimal.
 - (RDLDecimal)exactDecimal {
   return _type == RDLNumericTypeDecimal ? _decimal : RDLDecimalWithLong(_whole);
 }
 
-// A number as \ and the bitwise operators take one: a whole number as it is,
-// anything else rounded to even into a Long.
+// A whole number as it is, anything else rounded to even into a Long.
 - (RDLNumber *)wholeOperandWithFailure:(RDLNumberFailure *)failure {
   if ([self isWhole])
     return self;
@@ -508,8 +505,7 @@ static BOOL RDLIsWholeType(RDLNumericType type) {
   return object == self || ([object isKindOfClass:[RDLNumber class]] && [self isEqualToNumber:object]);
 }
 
-// Equal numbers of any type hash alike: a whole value by itself, anything
-// else by its Double, the nearest any of them can say.
+// Equal numbers of any type hash alike.
 - (NSUInteger)hash {
   if ([self isWhole])
     return (NSUInteger)_whole;
@@ -525,7 +521,6 @@ static BOOL RDLIsWholeType(RDLNumericType type) {
 
 #pragma mark Converting
 
-// A whole-number target's range and the type its result is carried in.
 static void RDLWholeTargetRange(RDLConversionTarget target, int64_t *minimum, uint64_t *maximum,
                                 RDLNumericType *carried) {
   switch (target) {
@@ -597,8 +592,7 @@ static void RDLWholeTargetRange(RDLConversionTarget target, int64_t *minimum, ui
                                      type:carried];
   } else {
     double d = rint(_floating);
-    // Every bound but the largest Long and ULong is exact as a Double, and one
-    // past those is the power of two they round to.
+    // Every bound but the largest Long and ULong is exact as a Double; one past those is the power of two they round to.
     if (!(isnan(d) || d < (double)minimum || d >= (double)maximum + 1.0))
       result = carried == RDLNumericTypeDecimal ? [RDLNumber decimalWithUnsignedLong:(uint64_t)d]
                                                 : [RDLNumber numberWithWhole:(int64_t)d type:carried];
@@ -660,8 +654,7 @@ static double RDLDoubleWhole(double d, RDLWholeRounding rounding) {
   double d = _floating;
   if (fabs(d) < kRDLDoubleRoundingMagnitudeLimit) {
     double power = pow((double)kRDLTen, (double)digits);
-    // rint follows the rounding mode, which is to even unless changed; round
-    // takes a half away from zero.
+    // rint rounds half to even (the default mode); round takes a half away from zero.
     d = (away ? round(d * power) : rint(d * power)) / power;
   }
   return [RDLNumber numberWithDouble:d];

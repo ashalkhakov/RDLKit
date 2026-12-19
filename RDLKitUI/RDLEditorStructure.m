@@ -1,10 +1,6 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
 #import "RDLEditorInternal.h"
 
-// Structure: inserting and removing items, the tablix's rows, columns, cells
-// and groups, and charts.
-
-// The methods the class declares are implemented here.
 #pragma clang diagnostic ignored "-Wobjc-protocol-method-implementation"
 
 @implementation RDLEditor (RDLStructure)
@@ -46,9 +42,7 @@
   [self insertItem:item into:container bandKey:bandKey atIndex:[container count]];
 }
 
-// Whether `item` is `container`'s own list, or one inside it: dropping a
-// rectangle into itself, or into something it holds, would take it out of the
-// report altogether.
+// Dropping a rectangle into itself or its contents would take it out of the report.
 static BOOL RDLContainerIsWithin(NSMutableArray *container, RDLItem *item) {
   if (item.childItems == container)
     return YES;
@@ -68,13 +62,11 @@ static BOOL RDLContainerIsWithin(NSMutableArray *container, RDLItem *item) {
     return NO;
   NSUInteger was = [from indexOfObjectIdenticalTo:item];
   NSUInteger to = MIN(index, [container count]);
-  // Dropping an item just after itself, or where it already is, is not a move.
   if (from == container && (to == was || to == was + 1))
     return NO;
   [self beginGroup:@"Move"];
   [[self undoProxy] moveItem:item into:from bandKey:wasBand atIndex:was];
   [from removeObjectAtIndex:was];
-  // Taking it out of the same list shifts everything after it down one.
   if (from == container && to > was)
     to -= 1;
   [container insertObject:item atIndex:MIN(to, [container count])];
@@ -92,7 +84,6 @@ static BOOL RDLContainerIsWithin(NSMutableArray *container, RDLItem *item) {
   if (index == NSNotFound)
     return NO;
   [self beginGroup:@"Delete"];
-  // Undo restores it at the same index, so sibling order survives.
   [[self undoProxy] insertItem:item into:container bandKey:bandKey atIndex:index];
   [container removeObjectAtIndex:index];
   [self endGroup];
@@ -105,8 +96,7 @@ static BOOL RDLContainerIsWithin(NSMutableArray *container, RDLItem *item) {
 - (void)setItem:(RDLItem *)item inCell:(RDLTablixCell *)cell ofTablix:(RDLTablix *)tablix {
   if (cell == nil || ![tablix isKindOfClass:[RDLTablix class]] || cell.item == item)
     return;
-  // The inverse names the cell by where it is: undoing or redoing a structural
-  // edit puts copies of the cells back, and the cell object is gone by then.
+  // By position: undo puts back copies of the cells, so the cell object is gone by then.
   NSUInteger row = 0, column = 0;
   BOOL corner = NO;
   if (![tablix getRow:&row column:&column ofCell:cell]) {
@@ -120,18 +110,14 @@ static BOOL RDLContainerIsWithin(NSMutableArray *container, RDLItem *item) {
   cell.item = item;
   [self.document.report adoptItems];
   [self endGroup];
-  // A structural change: the item is somewhere it was not, which the outline
-  // and the canvas both have to rebuild for.
   [self noteChange:[RDLChange structureChange:tablix bandKey:nil]];
 }
 
-// The width a column inserted from the canvas starts at, in inches.
+// In inches.
 static const CGFloat kRDLInsertedColumnWidth = 1.2;
 static NSString * const kRDLStructureToken = @"structure";
 
-// A structural edit of a tablix: the tablix as it was, kept as XML for undo,
-// then the change, which may decline. One snapshot per open group, so a column
-// border dragged across many events costs one and undoes in one step.
+// Snapshot as XML for undo, one per open group, so a column drag undoes in one step.
 - (BOOL)changeStructureOfTablix:(RDLTablix *)tablix action:(NSString *)action change:(BOOL (^)(void))change {
   if (![tablix isKindOfClass:[RDLTablix class]])
     return NO;
@@ -173,9 +159,7 @@ static NSString * const kRDLStructureToken = @"structure";
   return cell;
 }
 
-// What a structural edit, or a dialog's copy, may have changed, from one tablix
-// into another -- into the same object, so what points at the tablix still
-// does.
+// Into the same object, so references to it stay valid.
 static void RDLTransplantTablix(RDLTablix *into, RDLTablix *from) {
   into.tablixBody = from.tablixBody;
   into.rowHierarchy = from.rowHierarchy;
@@ -187,8 +171,7 @@ static void RDLTransplantTablix(RDLTablix *into, RDLTablix *from) {
   into.filters = from.filters;
 }
 
-// The places a tablix holds a report item: its body's cells, its corner's,
-// and its members' headers -- each answering -item and -setItem:.
+// Each slot answers -item and -setItem:.
 static void RDLCollectHeaderSlots(NSArray<RDLTablixMember *> *members, NSMutableArray *slots) {
   for (RDLTablixMember *member in members) {
     if (member.header != nil)
@@ -210,8 +193,7 @@ static NSArray *RDLItemSlotsOfTablix(RDLTablix *tablix) {
 
 #pragma mark - Charts
 
-// What the chart panels edit, from one chart into another -- into the same
-// object, so what points at the chart still does.
+// Into the same object, so references to it stay valid.
 static void RDLTransplantChart(RDLChart *into, RDLChart *from) {
   into.series = from.series;
   into.categoryMembers = from.categoryMembers;
@@ -269,15 +251,13 @@ static void RDLTransplantChart(RDLChart *into, RDLChart *from) {
                     }];
 }
 
-// Undo of a structural edit: the tablix as it was, put back into the same one.
 - (void)restoreStructureOfTablix:(RDLTablix *)tablix fromXML:(NSString *)xml {
   RDLTablix *saved = (RDLTablix *)[RDLEditor itemFromXMLString:xml];
   if (![saved isKindOfClass:[RDLTablix class]] || ![tablix isKindOfClass:[RDLTablix class]])
     return;
   [self beginGroup:nil];
   [[self undoProxy] restoreStructureOfTablix:tablix fromXML:[RDLEditor XMLStringForItem:tablix]];
-  // The items in its cells as they are now, and those an earlier restore took
-  // out, by name -- a name is the report's own key for an item.
+  // By name, the report's key for an item.
   if (_retiredItems == nil)
     _retiredItems = [NSMutableDictionary dictionary];
   NSMutableDictionary<NSString *, RDLItem *> *live = [_retiredItems mutableCopy];
@@ -287,11 +267,7 @@ static void RDLTransplantChart(RDLChart *into, RDLChart *from) {
       live[item.name] = item;
   }
   RDLTransplantTablix(tablix, saved);
-  // The snapshot's cells hold copies. Each is swapped for the item it is a
-  // copy of, which is in the state the copy describes (everything done to it
-  // since has been undone, or is about to be redone): the steps on the stack
-  // hold that object, and an edit to a cell made before a row went in used to
-  // undo into a copy the page no longer showed, changing nothing on it.
+  // The snapshot's cells hold copies; swap each for the original object, which the undo steps reference.
   for (id slot in RDLItemSlotsOfTablix(tablix)) {
     RDLItem *copy = [slot valueForKey:@"item"];
     RDLItem *original = [copy.name length] ? live[copy.name] : nil;
@@ -306,8 +282,7 @@ static void RDLTransplantChart(RDLChart *into, RDLChart *from) {
   [self noteChange:[RDLChange structureChange:tablix bandKey:nil]];
 }
 
-// Exactly the width given: a width typed in the inspector is meant as typed,
-// and the canvas snaps the one a drag makes before it gets here.
+// Exactly as given: the canvas snaps a dragged width before it gets here.
 - (void)setTablixColumn:(NSUInteger)index width:(CGFloat)width ofTablix:(RDLTablix *)tablix {
   [self changeStructureOfTablix:tablix
                          action:@"Resize Column"
@@ -465,9 +440,7 @@ static void RDLTransplantChart(RDLChart *into, RDLChart *from) {
                                 }];
 }
 
-// The groups along an axis, outermost first and each followed by those inside
-// it -- the order the groups pane lists them in, which is the order a move is
-// spoken of in.
+// Outermost first, each followed by those inside it, as the groups pane lists them.
 static void RDLCollectGroupsInOrder(NSArray<RDLTablixMember *> *members,
                                     NSMutableArray<RDLTablixMember *> *into) {
   for (RDLTablixMember *member in members) {
@@ -491,8 +464,7 @@ static void RDLCollectGroupsInOrder(NSArray<RDLTablixMember *> *members,
   NSUInteger to = MIN(index > from ? index - 1 : index, [groups count] - 1);
   if (to == from)
     return NO;
-  // Only groups nested one inside the next can trade places, and a details
-  // group groups on nothing so it has nothing to trade.
+  // Only nested groups can trade places; a details group groups on nothing.
   for (NSUInteger i = MIN(from, to); i < MAX(from, to); i++)
     if ([[hierarchy pathToMember:groups[i + 1]] indexOfObjectIdenticalTo:groups[i]] == NSNotFound ||
         [groups[i].groupExpressions count] == 0 || [groups[i + 1].groupExpressions count] == 0)
@@ -554,8 +526,7 @@ static void RDLCollectGroupsInOrder(NSArray<RDLTablixMember *> *members,
     [was addObject:[expression source] ?: @""];
   BOOL sameGrouping = [name isEqualToString:member.groupName] && [sources isEqualToArray:was] &&
                       [filters isEqualToArray:member.filters];
-  // Inside the one change, so one snapshot undoes both; and the grouping
-  // first, since that is what can be refused.
+  // One change, so one snapshot undoes both; the grouping first, since it can be refused.
   return [self changeStructureOfTablix:tablix
                                 action:@"Group Properties"
                                 change:^BOOL {
@@ -581,8 +552,7 @@ NSArray<NSString *> *RDLGroupSettingKeys(void) {
             @"toggleItem", @"keepTogether", @"variables" ];
 }
 
-// Two settings the same, the way the file would say them: an expression by its
-// source, a sort row by row.
+// As the file would say them: an expression by its source, a sort row by row.
 static BOOL RDLSettingsEqual(id a, id b) {
   if (a == b)
     return YES;
@@ -605,7 +575,7 @@ BOOL RDLGroupHasSettings(RDLTablixMember *member, RDLTablixMember *settings) {
   return YES;
 }
 
-// The settings into the group, where they differ. YES when any did.
+// YES when any differed.
 static BOOL RDLTakeGroupSettings(RDLTablixMember *member, RDLTablixMember *settings) {
   BOOL changed = NO;
   for (NSString *key in RDLGroupSettingKeys()) {

@@ -6,8 +6,7 @@
 #import "RDLEditor.h"
 #import "RDLPane.h"
 
-// How long after a change the report is checked again. A check reads the whole
-// report, so it waits for typing to stop rather than running on each character.
+// Checks read the whole report, so they wait for typing to stop.
 static const NSTimeInterval kRDLCheckDelay = 0.4;
 
 @interface RDLProblemsView () <NSTableViewDataSource, NSTableViewDelegate>
@@ -41,9 +40,7 @@ static const NSTimeInterval kRDLCheckDelay = 0.4;
 - (void)setContext:(RDLEditingContext *)context {
   if (_context == context)
     return;
-  // Only what this pane observes: a blanket removal also takes the
-  // registrations its text views and fields made for it as their
-  // delegate, and their -textDidChange: and -controlText... never came.
+  // Only this name: a blanket removal also drops what its text views registered for it as delegate.
   [[NSNotificationCenter defaultCenter] removeObserver:self name:RDLDocumentDidChangeNotification object:nil];
   _context = context;
   if (context == nil) {
@@ -65,8 +62,7 @@ static const NSTimeInterval kRDLCheckDelay = 0.4;
 
 #pragma mark - Checking
 
-// Errors before warnings, each group in the order the checker walks the report,
-// which is the order they appear in it.
+// Errors first, each in report order.
 static NSArray<RDLDiagnostic *> *RDLWorstFirst(NSArray<RDLDiagnostic *> *found) {
   NSMutableArray<RDLDiagnostic *> *errors = [NSMutableArray array];
   NSMutableArray<RDLDiagnostic *> *warnings = [NSMutableArray array];
@@ -105,7 +101,6 @@ static NSArray<RDLDiagnostic *> *RDLWorstFirst(NSArray<RDLDiagnostic *> *found) 
 
 #pragma mark - Choosing one
 
-// What the row is about: the item it names, wherever in the report that is.
 - (RDLItem *)itemOfProblem:(RDLDiagnostic *)problem {
   if ([problem.itemName length] == 0)
     return nil;
@@ -148,7 +143,6 @@ static NSArray<RDLDiagnostic *> *RDLWorstFirst(NSArray<RDLDiagnostic *> *found) 
   return problem.message ?: @"";
 }
 
-// The whole complaint, with what it is about, where a row is too narrow for it.
 - (NSString *)tableView:(NSTableView *)tableView
          toolTipForCell:(NSCell *)cell
                    rect:(NSRectPointer)rect

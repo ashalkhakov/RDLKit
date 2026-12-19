@@ -2,10 +2,7 @@
 #import "RDLTestSupport.h"
 #import "RDLChartRenderer.h"
 
-// Grouping prepends a row-header column nobody budgeted for. It must come out
-// of the columns, not off the right-hand edge of the page: a tablix that used
-// to fill its width kept doing so and quietly pushed its last column onto an
-// extra horizontal page.
+// Grouping prepends a row-header column nobody budgeted for; it must come out of the columns, not spill onto a new page.
 static RDLTablix *RDLFitTablix(CGFloat width) {
   RDLTablix *t = [[RDLTablix alloc] init];
   t.name = @"T";
@@ -67,25 +64,7 @@ static NSString *RDLLegacyChartRDL(void) {
          @"</Report>\n";
 }
 
-// A Word table becoming a data region.
-//
-// The point is the columns: a tablix scaffolded as static rows opens in the
-// designer with none, because the designer edits `columnSpecs`. Giving it
-// columns means giving it a dataset, and the dataset's field names have to come
-// from somewhere -- the headings when they are Latin, ColumnN when they are not.
-// RDLDataSet.fields holds RDLField objects and nothing else.
-//
-// It used to accept bare names too, and that cost a crash the compiler could
-// not have caught: an RDLField reached -isEqualToString: inside the tablix
-// editor's field popup, once the importer started declaring real fields. The
-// invariant is worth pinning, because nothing about `NSArray *` enforces it.
-// Recursive group hierarchies (Group/Parent) and the fixed-header properties.
-//
-// A recursive group is how RDL expresses an org chart, a bill of materials or a
-// threaded discussion: one flat dataset where each row names its parent. The
-// rows are then nested by matching a row's Parent to another row's group
-// expression, `Level()` is the depth rather than the nesting of the scopes, and
-// an aggregate marked Recursive covers the node's whole subtree.
+// A flat dataset where each row names its parent: how RDL expresses an org chart.
 static RDLReport *RDLOrgChart(NSString *cellExpr) {
   RDLReport *r = [RDLReport emptyReportNamed:@"Org"];
   RDLDataSet *ds = [[RDLDataSet alloc] init];
@@ -100,8 +79,7 @@ static RDLReport *RDLOrgChart(NSString *cellExpr) {
     @{ @"Id" : @"5", @"Boss" : @"99", @"Name" : @"Eve", @"Pay" : @20 },
   ];
   [r.dataSets addObject:ds];
-  // Its rows come from a source, so the report still has them after being
-  // written out and read back.
+  // So the report still has its rows after being written out and read back.
   RDLAttachInlineSource(r, ds, @"Staff");
 
   RDLTablix *t = [[RDLTablix alloc] init];
@@ -152,16 +130,6 @@ static NSArray<NSString *> *RDLTextsOf(RDLReport *r) {
 @end
 @implementation RDLLayoutTests
 
-// GNUstep asserts that the shared application exists before anything touches a
-// font -- "The shared NSApplication instance must be created before methods
-// that need the backend may be called" -- and measuring text does. Cocoa is
-// laxer and does not mind.
-//
-// Per test rather than per class: +setUp is a later addition to XCTest and
-// GNUstep's implementation does not call it, which the font assertion proved
-// by surviving one. -setUp every implementation has, and -sharedApplication
-// is idempotent.
-// The number of times a piece of text was laid out, across every page.
 static NSUInteger RDLCountLaidText(NSArray<RDLLaidOutPage *> *pages, NSString *text) {
   NSUInteger n = 0;
   for (RDLLaidOutPage *p in pages)
@@ -173,8 +141,7 @@ static NSUInteger RDLCountLaidText(NSArray<RDLLaidOutPage *> *pages, NSString *t
 
 #pragma mark - Pagination
 
-// Pages with a body exactly 3in tall: 5in paper, half-inch margins, and a
-// half-inch page header and footer.
+// Body exactly 3in tall: 5in paper, half-inch margins, and a half-inch page header and footer.
 static RDLReport *RDLShortPages(NSString *name) {
   RDLReport *r = [RDLReport emptyReportNamed:name];
   r.page.pageHeight = 5;
@@ -196,7 +163,6 @@ static RDLTextbox *RDLNoteAt(NSString *text, CGFloat top) {
   return tb;
 }
 
-// The 1-based page a piece of text is first laid out on, or 0 when it is not.
 static NSInteger RDLPageOfText(NSArray<RDLLaidOutPage *> *pages, NSString *text) {
   for (RDLLaidOutPage *p in pages)
     for (RDLLaidOutItem *it in p.items)
@@ -216,9 +182,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   return nil;
 }
 
-// Each break is worked out from where the item lands after the ones above it
-// have moved. Worked out from each item's own design position, the second and
-// third items both went to page two, one on top of the other.
+// Worked out from each item's design position, the second and third items both went to page two.
 - (void)testConsecutiveStartBreaksLandOnSuccessivePages {
   RDLReport *r = RDLShortPages(@"Three Sheets");
   [r.body.items addObject:RDLNoteAt(@"Alpha", 0)];
@@ -237,8 +201,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
                                               [got componentsJoinedByString:@", "]]);
 }
 
-// BreakLocation End puts what follows on a new page, and Disabled switches the
-// break off.
 - (void)testABreakAtTheEndStartsWhatFollowsOnANewPage {
   RDLReport *r = RDLShortPages(@"Cover Note");
   RDLTextbox *cover = RDLNoteAt(@"Cover", 0);
@@ -259,8 +221,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
                                               (long)RDLPageOfText(pages, @"Contents")]);
 }
 
-// A group that breaks at its end breaks between its instances too, which is
-// what Report Builder's "between each instance" plus "also at the end" writes.
+// What Report Builder's "between each instance" plus "also at the end" writes.
 - (void)testAGroupBreakingAtItsEndPutsEachInstanceOnItsOwnPage {
   RDLReport *r = RDLGroupedJobs();
   RDLTablix *tab = (RDLTablix *)r.body.items[0];
@@ -283,9 +244,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
                                               (long)lacquer, (long)wax]);
 }
 
-// The header drawn again at the top of a continuation page takes room. The
-// rows that follow it are counted into what is left, so the last row on the
-// page is still above the page footer.
 - (void)testRepeatedHeadersLeaveRoomForThemselves {
   RDLReport *r = RDLShortPages(@"Long List");
   RDLDataSet *ds = [[RDLDataSet alloc] init];
@@ -340,8 +298,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   }
 }
 
-// A subreport taller than the page goes on onto the next one. It used to be
-// culled by its design height, so everything past the first page vanished.
+// It used to be culled by its design height, losing everything past the first page.
 - (void)testATallSubreportContinuesOntoTheNextPage {
   RDLReport *child = [RDLReport emptyReportNamed:@"Appendix"];
   child.body.height = 5;
@@ -365,9 +322,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
                                               (unsigned long)[pages count]]);
 }
 
-// What runs past the body band is cut at it, in every backend, rather than
-// drawn over the page footer: the laid-out item says it is body content, and
-// the page says where the body is.
 - (void)testBodyItemsAreCutAtTheBodyBand {
   RDLReport *r = RDLShortPages(@"Straddle");
   RDLTextbox *tall = RDLNoteAt(@"Tall", 2.5);
@@ -399,9 +353,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     XCTFail(@"%@", @"the HTML should cut the tall box at the foot of page 1 and the head of page 2");
 }
 
-// What an unsupported item looks like on the page. A custom item draws its
-// AltReportItem, as SSRS does when the extension is missing; a gauge or a map
-// is a box that says so, instead of a hole in the report.
+// A custom item draws its AltReportItem, as SSRS does when the extension is missing.
 - (void)testUnsupportedItemsDrawAsPlaceholders {
   RDLReport *r = [RDLParser reportFromXMLString:
       @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2010/01/"
@@ -432,9 +384,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     XCTFail(@"%@", @"the gauge should be drawn as a placeholder that names it");
 }
 
-// Grouping has to read the renamed column too: a group on Region that looked
-// for a "Region" key in rows whose column is TERRITORY put every row in one blank group, and the
-// report showed one heading where there should be two.
+// A group on Region whose column is TERRITORY must not put every row in one blank group.
 - (void)testAGroupSplitsOnTheColumnItsFieldNames {
   RDLReport *r = RDLSalesWithRenamedColumns();
   RDLTablix *tab = [[RDLTablix alloc] init];
@@ -459,10 +409,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     XCTFail(@"%@", @"and each detail row should show its amount");
 }
 
-// An aggregate that names a group sums over that group's rows. In a matrix
-// cell there are two groups in force -- the row group and the column group --
-// and the scope used to carry only their intersection, so naming either one
-// fell back to the cell: Sum(x, "ColumnGroup") gave the cell, not the column.
+// In a matrix cell both the row and column group are in force, not just their intersection.
 - (void)testAnAggregateNamingAGroupUsesThatGroupsRows {
   RDLReport *mx = RDLGroupedJobs();
   RDLTablix *mtab = (RDLTablix *)mx.body.items.firstObject;
@@ -472,9 +419,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   [mtab rebuildTablix];
   RDLTextbox *cell = (RDLTextbox *)mtab.tablixBody.rows.firstObject.cells.firstObject.item;
 
-  // The row group: every cell in the Oil row is Oil's total, 1840 + 420 + 95.
-  // Taken over the intersection instead, only the Desk column would say
-  // anything and it would say 1840.
+  // Oil's total, 1840 + 420 + 95; over the intersection only the Desk column would say anything.
   cell.value = RDLV(@"=Sum(Fields!Amount.Value, \"JobsByFinish_Finish\")");
   NSUInteger oilTotals =
       RDLCountLaidText([RDLGenerator pagesForReport:mx parameters:@{}], @"2355");
@@ -482,8 +427,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     XCTFail(@"%@", [NSString stringWithFormat:@"the Oil row's total should fill the row, "
                                               @"found it %lu times", (unsigned long)oilTotals]);
 
-  // The column group: the Desk column shows Desk's total in every row, even
-  // the ones where Desk has no job of that finish.
+  // Even in rows where Desk has no job of that finish.
   cell.value = RDLV(@"=Sum(Fields!Amount.Value, \"JobsByFinish_Job\")");
   NSUInteger deskTotals =
       RDLCountLaidText([RDLGenerator pagesForReport:mx parameters:@{}], @"1840");
@@ -493,9 +437,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
                                               (unsigned long)deskTotals]);
 }
 
-// ReportItems!Name.Value is another textbox's value. It used to be the name
-// itself, and a page header -- the usual place for it, repeating something
-// from the body -- was laid out before the body it would have read from.
+// The page header is the usual place for it, and must be laid out after the body it reads.
 - (void)testAPageHeaderReadsTheBodysReportItems {
   RDLReport *r = [RDLReport emptyReportNamed:@"Running Head"];
   RDLTextbox *title = [[RDLTextbox alloc] init];
@@ -580,17 +522,12 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     XCTFail(@"%@", @"bindJSONString did not reach layout");
 }
 
-// What the binder does to a dataset that already declares its fields. This
-// used to be checked through a designer document method that wrapped this
-// call; the wrapper is gone, and the behaviour it was really testing is the
-// kit's.
 - (void)testBindingJSONKeepsADeclaredSchema {
   RDLReport *r = RDLMiniInvoice();
   RDLDataSet *items = [r dataSetNamed:@"Items"];
   NSArray *declared = [items fields];
   NSError *err = nil;
-  // Keys in the other order from the declaration, since a JSON object's keys
-  // are unordered and inferring the schema from them would reorder the columns.
+  // Inferring the schema from a JSON object's unordered keys would reorder the columns.
   if (![RDLGenerator bindJSONString:@"[{\"Amount\":5,\"Sku\":\"Z\"}]"
                           toDataSet:@"Items"
                            inReport:r
@@ -600,8 +537,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     XCTFail(@"%@", @"binding JSON must not reorder a declared field list");
   if ([[items rows] count] != 1)
     XCTFail(@"%@", @"binding JSON should replace the rows");
-  // A JSON object is not a list of rows, and is refused rather than bound as
-  // one row of something.
+  // Refused rather than bound as one row of something.
   if ([RDLGenerator bindJSONString:@"{\"not\":\"an array\"}"
                          toDataSet:@"Items"
                           inReport:r
@@ -616,7 +552,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   if (![keys isEqualToArray:@[ @"pageHeader", @"body", @"pageFooter" ]])
     XCTFail(@"%@", [NSString stringWithFormat:@"bandKeys order %@", keys]);
 
-  // Render order matters: layout stacks the bands in exactly this sequence.
+  // Layout stacks the bands in exactly this sequence.
   NSArray *bands = [r allBands];
   if ([bands count] != 3)
     XCTFail(@"%@", [NSString stringWithFormat:@"allBands count %lu",
@@ -630,14 +566,11 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
       XCTFail(@"%@", @"allBands[2] should be the page footer");
   }
 
-  // bandKeys paired with bandWithKey: is the replacement for the band-key
-  // literal that used to be copied around the codebase.
   for (NSString *k in keys) {
     if ([r bandWithKey:k] == nil)
       XCTFail(@"%@", [NSString stringWithFormat:@"bandWithKey: nil for %@", k]);
   }
 
-  // A report with a missing band must not put a hole in the array.
   RDLReport *bare = [[RDLReport alloc] init];
   bare.body = [[RDLBand alloc] init];
   NSArray *bareBands = [bare allBands];
@@ -686,7 +619,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
 
 - (void)testTablixAdvanced {
 
-  // ---- Nested column groups: Finish > Job two-tier column headers. ----
   RDLReport *r = RDLGroupedJobs();
   [r.body.items removeAllObjects];
   RDLTablix *tab = [[RDLTablix alloc] init];
@@ -783,7 +715,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   if (!n1840 || !n610)
     XCTFail(@"%@", @"nested column cells should hold per-(Finish,Job) sums");
 
-  // Round-trip: writer keeps the nested column member tree.
   NSString *nxml = [RDLWriter XMLStringFromReport:r];
   NSError *nerr = nil;
   RDLReport *nparsed = [RDLParser reportFromXMLString:nxml error:&nerr];
@@ -800,7 +731,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
       XCTFail(@"%@", @"round-trip lost the nested column group");
   }
 
-  // ---- Horizontal pagination with RepeatRowHeaders. ----
   RDLReport * (^wideReport)(BOOL) = ^RDLReport *(BOOL repeat) {
     RDLReport *w = RDLGroupedJobs();
     w.page.pageWidth = 4.5;
@@ -997,7 +927,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
 
 - (void)testTablixEditing {
 
-  // Explicit per-column aggregates drive subtotal cells (Report Builder style).
   RDLReport *r = RDLGroupedJobs();
   RDLTablix *tab = (RDLTablix *)r.body.items.firstObject;
   tab.showGrandTotal = YES;
@@ -1019,14 +948,12 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   if (totalRow.cells.lastObject.item.style.textAlign != RDLTextAlignRight)
     XCTFail(@"%@", @"aggregate row should inherit column align");
 
-  // The columns getter should surface the derived designer metadata.
   NSArray<RDLTablixColumnSpec *> *derived = tab.columnSpecs;
   if (![derived.lastObject.aggregate isEqualToString:@"Sum"])
     XCTFail(@"%@", [NSString stringWithFormat:@"derived aggregate %@", derived.lastObject.aggregate]);
   if (derived.lastObject.align != RDLTextAlignRight)
     XCTFail(@"%@", @"derived align should be Right");
 
-  // Round-trip: writer XML → parser keeps the row group, showGrandTotal, aggregates.
   NSString *xml = [RDLWriter XMLStringFromReport:r];
   NSError *err = nil;
   RDLReport *parsed = [RDLParser reportFromXMLString:xml error:&err];
@@ -1048,7 +975,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
       XCTFail(@"%@", @"round-trip lost the column's total");
   }
 
-  // Layout: grand total row shows dataset-wide Sum (all seven jobs = 3468).
+  // All seven jobs = 3468.
   NSArray *pages = [RDLGenerator pagesForReport:r parameters:@{}];
   BOOL sawTotal = NO, sawGrandSum = NO;
   for (RDLLaidOutPage *p in pages) {
@@ -1064,7 +991,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   if (!sawGrandSum)
     XCTFail(@"%@", @"layout missing dataset-wide Sum 3468");
 
-  // Flat tablix with a grand total: no group needed.
   RDLReport *flat = RDLGroupedJobs();
   RDLTablix *ftab = (RDLTablix *)flat.body.items.firstObject;
   ftab.rowGroups = @[];
@@ -1090,7 +1016,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   if (!flatTotal)
     XCTFail(@"%@", @"flat grand total should sum whole dataset");
 
-  // Count aggregate on a non-numeric column.
   RDLReport *cnt = RDLGroupedJobs();
   RDLTablix *ctab = (RDLTablix *)cnt.body.items.firstObject;
   ctab.columnSpecs = @[
@@ -1104,7 +1029,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   if ([[(RDLTextbox *)sub.cells.lastObject.item value].source length] != 0)
     XCTFail(@"%@", @"explicit aggregates disable the last-column Sum fallback");
 
-  // Matrix (crosstab) via the designer convenience: a row group and a column group.
   RDLReport *mx = RDLGroupedJobs();
   RDLTablix *mtab = (RDLTablix *)mx.body.items.firstObject;
   mtab.rowGroups = @[ @"Finish" ];
@@ -1124,14 +1048,12 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   if (![mcell isEqualToString:@"=Sum(Fields!Amount.Value)"])
     XCTFail(@"%@", [NSString stringWithFormat:@"matrix cell %@", mcell]);
 
-  // The columns getter should recover the measure spec.
   NSArray<RDLTablixColumnSpec *> *mcols = mtab.columnSpecs;
   if ([mcols count] != 1 || ![mcols.firstObject.aggregate isEqualToString:@"Sum"] ||
       ![mcols.firstObject.value isEqualToString:@"=Fields!Amount.Value"])
     XCTFail(@"%@", [NSString stringWithFormat:@"matrix derived columns %@", mcols]);
 
-  // Layout: Job values pivot into columns, Finish values become row headers,
-  // and cells hold the scoped sums (Oil x Desk = 1840).
+  // Oil x Desk = 1840.
   NSArray *mpages = [RDLGenerator pagesForReport:mx parameters:@{}];
   BOOL mDesk = NO, mChair = NO, mOil = NO, mWax = NO;
   NSInteger deskSums = 0;
@@ -1163,7 +1085,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   if (deskSums < 2)
     XCTFail(@"%@", @"matrix should show Desk sum 1840 in the Oil row and the totals row");
 
-  // Round-trip: writer XML → parser keeps both groups and the measure.
   NSString *mxml = [RDLWriter XMLStringFromReport:mx];
   NSError *merr = nil;
   RDLReport *mparsed = [RDLParser reportFromXMLString:mxml error:&merr];
@@ -1189,7 +1110,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
       XCTFail(@"matrix round-trip lost the measure: %@", measure.value);
   }
 
-  // Clearing the column group falls back to the plain table build.
   mtab.columnGroups = @[];
   mtab.showGrandTotal = NO;
   mtab.columnSpecs = @[
@@ -1200,8 +1120,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   if ([mtab.tablixBody.columns count] != 2 || [mtab.tablixBody.rows count] != 3)
     XCTFail(@"%@", @"clearing the column group should rebuild the grouped table");
 
-  // Nested row groups: outer Finish, inner Job — two header levels, two
-  // subtotal scopes, plus a grand total.
   RDLReport *nx = RDLGroupedJobs();
   RDLTablix *ntab = (RDLTablix *)nx.body.items.firstObject;
   ntab.rowGroups = @[ @"Finish", @"Job" ];
@@ -1211,7 +1129,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     RDLTestColumn(2.1, @"Amount", @"=Fields!Amount.Value", @"Sum", RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
   ];
   [ntab rebuildTablix];
-  // Rows: header, detail, inner subtotal, outer subtotal, grand total.
   if ([ntab.tablixBody.rows count] != 5)
     XCTFail(@"%@", [NSString stringWithFormat:@"nested body rows %lu",
                                                (unsigned long)[ntab.tablixBody.rows count]]);
@@ -1236,7 +1153,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     }
   }
 
-  // Layout: both header levels appear and subtotals evaluate per scope.
   // Oil group = Desk 1840 + Chair 420 + Frame 95 = 2355; grand total 3468.
   NSArray *npages = [RDLGenerator pagesForReport:nx parameters:@{}];
   BOOL nOil = NO, nDesk = NO, nTotal = NO, nOilSum = NO, nGrand = NO, nDeskSum = NO;
@@ -1270,7 +1186,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   if (!nTotal || !nGrand)
     XCTFail(@"%@", @"nested grand total row should show 3468");
 
-  // Round-trip: both group levels survive writer → parser.
   NSString *nxml = [RDLWriter XMLStringFromReport:nx];
   NSError *nerr = nil;
   RDLReport *nparsed = [RDLParser reportFromXMLString:nxml error:&nerr];
@@ -1291,7 +1206,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
       XCTFail(@"%@", @"nested round-trip lost the grand total");
   }
 
-  // Clearing the child group falls back to single-level grouping.
   ntab.rowGroups = @[ @"Finish" ];
   ntab.showGrandTotal = NO;
   [ntab rebuildTablix];
@@ -1301,11 +1215,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
 
 - (void)testTablixRebuild {
 
-  // The ordering hazard, stated as a test. The deprecated `columns` setter
-  // rebuilds immediately, so a group assigned *after* it was ignored until
-  // something reassigned the columns. columnSpecs + -rebuildTablix separates
-  // "what the columns are" from "when to project them", so assignment order
-  // no longer matters.
+  // Assignment order of columnSpecs and groups must not matter.
   RDLReport *r = RDLGroupedJobs();
   RDLTablix *tab = (RDLTablix *)r.body.items.firstObject;
   tab.rowGroups = @[];
@@ -1317,11 +1227,9 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     RDLTestColumn(2.8, @"Job", @"=Fields!Job.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
     RDLTestColumn(2.1, @"Amount", @"=Fields!Amount.Value", @"Sum", RDLTextAlignUnspecified, RDLTablixColumnKindText, nil),
   ];
-  // Assigning the spec alone must NOT touch the built structures.
   if ([tab.tablixBody.rows count] != flatRows)
     XCTFail(@"%@", @"assigning columnSpecs must not rebuild on its own");
 
-  // Now set the grouping *after* the spec — the case the old setter got wrong.
   tab.rowGroups = @[ @"Finish" ];
   tab.showGrandTotal = YES;
   [tab rebuildTablix];
@@ -1335,19 +1243,16 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     XCTFail(@"%@", [NSString stringWithFormat:@"grand total cell %@",
                                                [(RDLTextbox *)totalRow.cells.lastObject.item value]]);
 
-  // The stored spec is what comes back out, verbatim.
   NSArray<RDLTablixColumnSpec *> *specs = tab.columnSpecs;
   if ([specs count] != 2 || ![specs.lastObject.aggregate isEqualToString:@"Sum"])
     XCTFail(@"%@", [NSString stringWithFormat:@"columnSpecs round-trip %@", specs]);
 
-  // Rebuilding twice is idempotent (it fully replaces, never appends).
+  // Rebuilding fully replaces, never appends.
   [tab rebuildTablix];
   if ([tab.tablixBody.rows count] != 4)
     XCTFail(@"%@", @"-rebuildTablix should be idempotent");
 
-  // A report parsed from disk is its body and hierarchies: the builder's
-  // inputs are not guessed back from them, since nothing rebuilds a tablix
-  // that has a body.
+  // Nothing rebuilds a tablix that has a body, so the builder's inputs are not guessed back.
   NSString *xml = [RDLWriter XMLStringFromReport:r];
   NSError *err = nil;
   RDLReport *parsed = [RDLParser reportFromXMLString:xml error:&err];
@@ -1363,16 +1268,12 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     XCTFail(@"%@", @"a parsed tablix should be the body and hierarchies written, and no builder inputs");
 }
 
-// The body's rows and columns belong to the hierarchies' innermost members by
-// position alone, and a span covers the cells after it. Anything that edits a
-// tablix in place rather than rebuilding it works from these lookups, and
-// checks what it made against the structural problems.
+// Rows and columns belong to the innermost members by position alone.
 - (void)testTablixStructureLookups {
   RDLReport *r = RDLGroupedJobs();
   RDLTablix *tab = (RDLTablix *)r.body.items.firstObject;
   tab.showGrandTotal = YES;
   [tab rebuildTablix];
-  // Header, the Finish group around its details and its total, the grand total.
   NSArray<RDLTablixMember *> *leaves = [tab.rowHierarchy leafMembers];
   if ([leaves count] != [tab.tablixBody.rows count] || [leaves count] != 4)
     XCTFail(@"%lu leaf members for %lu rows, want 4 and 4", (unsigned long)[leaves count],
@@ -1391,7 +1292,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     XCTFail(@"%@", @"a member of no hierarchy should be found nowhere");
   if ([[tab.columnHierarchy leafMembers] count] != [tab.tablixBody.columns count])
     XCTFail(@"%@", @"a column leaf member for every body column");
-  // The way down to a leaf, and the header levels on the way.
   if (![[tab.rowHierarchy pathToLeaf:1] isEqualToArray:@[ group, details ]] ||
       ![[tab.rowHierarchy pathToLeaf:3] isEqualToArray:@[ tab.rowHierarchy.members.lastObject ]] ||
       [tab.rowHierarchy pathToLeaf:4] != nil)
@@ -1426,7 +1326,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   if ([tab getRow:&cellRow column:&cellColumn ofCell:[[RDLTablixCell alloc] init]])
     XCTFail(@"%@", @"a cell of no tablix should not be found");
 
-  // A header cell merged over both columns: the second is under it.
   RDLTablixRow *header = tab.tablixBody.rows.firstObject;
   header.cells[0].colSpan = 2;
   header.cells[1].item = nil;
@@ -1442,7 +1341,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   if ([[tab structuralProblems] count])
     XCTFail(@"a span over an empty cell is consistent: %@", [tab structuralProblems]);
 
-  // And what is not.
   NSString *consistent = [RDLWriter XMLStringFromReport:r];
   NSDictionary<NSString *, void (^)(RDLTablix *)> *damages = @{
     @"under the span" : ^(RDLTablix *t) {
@@ -1472,7 +1370,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
       XCTFail(@"damage saying '%@' should be reported: %@", want, problems);
   }
 
-  // Every sample the designer offers is consistent.
   NSString *samples = [[RDLSourceDirectory() stringByDeletingLastPathComponent]
       stringByAppendingPathComponent:@"RDLDesigner/Samples"];
   NSUInteger tablixes = 0;
@@ -1485,9 +1382,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     NSError *error = nil;
     RDLReport *sample = [RDLParser reportFromXMLString:xml error:&error];
     if (sample == nil) {
-      // Named, because the alternative is an exception from inside NSXML that
-      // says neither which file nor why -- which is what a stray AppleDouble
-      // `._Something.rdl` beside the samples produced.
+      // Otherwise NSXML throws without naming the file, as a stray AppleDouble `._Something.rdl` did.
       XCTFail(@"%@ could not be read as a report: %@", name,
               [error localizedDescription] ?: @"no reason given");
       continue;
@@ -1504,9 +1399,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     XCTFail(@"%@", @"the samples should hold tablixes to check");
 }
 
-// A static member's TablixHeader is drawn beside the rows it heads, as a
-// group's is: the label of a subtotal, or of a band of fixed rows. It used to
-// be drawn for a group only, so an upgraded matrix's "Total" never showed.
+// An upgraded matrix's "Total" is a static member's header.
 - (void)testAStaticMemberDrawsItsHeader {
   RDLReport *r = [RDLReport emptyReportNamed:@"Labels"];
   RDLTablix *tab = [[RDLTablix alloc] init];
@@ -1541,12 +1434,10 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     h.item = box(text);
     return h;
   };
-  // A static member with members of its own, heading both of their rows.
   RDLTablixMember *both = [[RDLTablixMember alloc] init];
   both.header = header(@"Both");
   [both.members addObject:[[RDLTablixMember alloc] init]];
   [both.members addObject:[[RDLTablixMember alloc] init]];
-  // And one with none, heading its own.
   RDLTablixMember *alone = [[RDLTablixMember alloc] init];
   alone.header = header(@"Alone");
   [tab.rowHierarchy.members addObject:both];
@@ -1564,10 +1455,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
       XCTFail(@"%@ should be laid out, among %@", want, texts);
 }
 
-// HideIfNoRows on a static member: the column header the report says not to
-// draw when the dataset came back empty. Carried through the file as well as
-// acted on, since a report that loses it prints a header over nothing on the
-// next run.
+// A report that loses it prints a header over nothing on the next run.
 - (void)testTablixHideIfNoRows {
   RDLReport *r = RDLGroupedJobs();
   RDLTablix *tab = (RDLTablix *)r.body.items.firstObject;
@@ -1577,7 +1465,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   RDLTablixMember *header = [tab.rowHierarchy.members firstObject];
   header.hideIfNoRows = YES;
 
-  // With rows, the header is drawn.
   NSArray *pages = [RDLGenerator pagesForReport:r parameters:@{}];
   BOOL drawn = NO;
   for (RDLLaidOutPage *p in pages)
@@ -1586,7 +1473,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   if (!drawn)
     XCTFail(@"%@", @"the header should be drawn when the dataset has rows");
 
-  // With none, it is not.
   r.dataSets[0].rows = @[];
   pages = [RDLGenerator pagesForReport:r parameters:@{}];
   for (RDLLaidOutPage *p in pages)
@@ -1594,7 +1480,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
       if ([RDLLaidText(it) isEqualToString:@"Job"])
         XCTFail(@"%@", @"HideIfNoRows was ignored: the header was drawn over no rows");
 
-  // And it survives the file.
   NSError *err = nil;
   RDLReport *back = [RDLParser reportFromXMLString:[RDLWriter XMLStringFromReport:r] error:&err];
   RDLTablix *pt = nil;
@@ -1605,10 +1490,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     XCTFail(@"%@", @"HideIfNoRows did not survive the round trip");
 }
 
-// The two Tablix properties that describe how the region is laid out rather
-// than what is in it. Neither backend acts on them yet -- RTL would mirror the
-// region, and GroupsBeforeRowHeaders moves column groups over the corner --
-// but a report that has them must not lose them on the next save.
+// Neither backend acts on these yet, but a save must not lose them.
 - (void)testTablixLayoutPropertiesRoundTrip {
   RDLReport *r = RDLGroupedJobs();
   RDLTablix *tab = (RDLTablix *)r.body.items.firstObject;
@@ -1633,14 +1515,11 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
 
 - (void)testTablixFit {
 
-  // Ungrouped: nothing is taken away.
   RDLTablix *plain = RDLFitTablix(7.5);
   [plain rebuildTablix];
   if (fabs(RDLColumnsWidth(plain) - 7.5) > 1e-6 || fabs(plain.width - 7.5) > 1e-6)
     XCTFail(@"%@", @"an ungrouped tablix should keep its authored column widths");
 
-  // Grouped, columns already filling the width: the 1.2in header comes out of
-  // them and the tablix still ends where it did.
   RDLTablix *grouped = RDLFitTablix(7.5);
   grouped.rowGroups = @[ @"G" ];
   [grouped rebuildTablix];
@@ -1653,13 +1532,11 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   // Proportional, not equalised.
   if (fabs([grouped.columnSpecs[0] width] - 2.8 * (6.3 / 7.5)) > 1e-6)
     XCTFail(@"%@", @"columns should shrink in proportion to what they were");
-  // And it has to settle: the widths are written back to columnSpecs, so a
-  // second rebuild must not shrink them again.
+  // The widths are written back to columnSpecs, so a second rebuild must not shrink them again.
   [grouped rebuildTablix];
   if (fabs(RDLColumnsWidth(grouped) - 6.3) > 1e-6)
     XCTFail(@"%@", @"rebuilding a fitted tablix should not shrink it again");
 
-  // Two group levels take two header columns' worth.
   RDLTablix *nested = RDLFitTablix(7.5);
   nested.rowGroups = @[ @"G", @"H" ];
   [nested rebuildTablix];
@@ -1667,14 +1544,12 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     XCTFail(@"%@", [NSString stringWithFormat:@"two-level grouped columns → %.4f, wanted 5.1",
                                                RDLColumnsWidth(nested)]);
 
-  // Room to spare: left exactly as authored.
   RDLTablix *roomy = RDLFitTablix(20.0);
   roomy.rowGroups = @[ @"G" ];
   [roomy rebuildTablix];
   if (fabs(RDLColumnsWidth(roomy) - 7.5) > 1e-6)
     XCTFail(@"%@", @"a tablix with room for the header should keep its columns");
 
-  // No width of its own: the report it was adopted into supplies the bound.
   RDLReport *r = [RDLReport emptyReportNamed:@"Fit"]; // 7.5in body
   RDLTablix *unsized = RDLFitTablix(0);
   unsized.rowGroups = @[ @"G" ];
@@ -1687,7 +1562,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     XCTFail(@"%@", [NSString stringWithFormat:@"unsized grouped columns → %.4f, wanted 6.3",
                                                RDLColumnsWidth(unsized)]);
 
-  // Already wider than the page: the report clamps both columns and frame.
   RDLTablix *over = RDLFitTablix(9.0);
   over.rowGroups = @[ @"G" ];
   [r.body.items addObject:over];
@@ -1697,7 +1571,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     XCTFail(@"%@", [NSString stringWithFormat:@"over-wide tablix → width %.4f cols %.4f",
                                                over.width, RDLColumnsWidth(over)]);
 
-  // The point of all of it: one page, not a horizontal spill.
   RDLDataSet *ds = [[RDLDataSet alloc] init];
   ds.name = @"D";
   [ds setFieldNames:@[ @"A", @"B", @"C", @"D", @"G" ]];
@@ -1726,7 +1599,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
 
 - (void)testRecursiveGroup {
 
-  // Depth first, parents before their children, and the orphan kept.
   {
     NSArray *names = RDLTextsOf(RDLOrgChart(@"=Fields!Name.Value"));
     NSString *order = [names componentsJoinedByString:@","];
@@ -1734,8 +1606,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
       XCTFail(@"%@", [NSString stringWithFormat:@"recursive order: %@", order]);
   }
 
-  // Level() is the depth in the tree. Without a recursive group it stays what
-  // it was -- the nesting of the scopes -- which RDLRunScopeChecks pins.
+  // Without a recursive group Level() stays the nesting of the scopes, which RDLRunScopeChecks pins.
   {
     NSArray *levels = RDLTextsOf(RDLOrgChart(@"=Level()"));
     NSString *got = [levels componentsJoinedByString:@","];
@@ -1743,15 +1614,12 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
       XCTFail(@"%@", [NSString stringWithFormat:@"Level() by row: %@", got]);
   }
 
-  // Level("Emp") names the recursive group and answers the same.
   {
     NSArray *levels = RDLTextsOf(RDLOrgChart(@"=Level(\"Emp\")"));
     if (![[levels componentsJoinedByString:@","] isEqualToString:@"0,1,2,1,0"])
       XCTFail(@"%@", [NSString stringWithFormat:@"Level(\"Emp\"): %@", levels]);
   }
 
-  // A Recursive aggregate covers the node's subtree; the same aggregate
-  // without the flag covers only the node's own rows.
   {
     NSArray *totals = RDLTextsOf(RDLOrgChart(@"=Sum(Fields!Pay.Value, \"Emp\", Recursive)"));
     NSString *got = [totals componentsJoinedByString:@","];
@@ -1765,7 +1633,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
       XCTFail(@"%@", [NSString stringWithFormat:@"non-recursive Sum: %@", got]);
   }
 
-  // A parent chain that loops must not hang, and must not lose the rows.
   {
     RDLReport *r = RDLOrgChart(@"=Fields!Name.Value");
     RDLDataSet *ds = [r.dataSets firstObject];
@@ -1779,7 +1646,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
                                                  names]);
   }
 
-  // A row that is its own parent is a root, not a child of itself.
   {
     RDLReport *r = RDLOrgChart(@"=Fields!Name.Value");
     RDLDataSet *ds = [r.dataSets firstObject];
@@ -1788,8 +1654,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
       XCTFail(@"%@", @"a self-parented row should appear once, at the top");
   }
 
-  // The scaffolding survives a write and a read, which is what makes the
-  // feature usable from a file rather than only from code.
   {
     RDLReport *r = RDLOrgChart(@"=Fields!Name.Value");
     RDLTablix *t = (RDLTablix *)[r.body.items firstObject];
@@ -1801,8 +1665,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     if ([xml rangeOfString:@"<Parent>"].location == NSNotFound)
       XCTFail(@"%@", @"Group/Parent should be written");
     RDLReport *back = [RDLParser reportFromXMLString:xml error:&err];
-    // A report read from a file has no rows until something binds it, which is
-    // what a host does before rendering.
+    // A report read from a file has no rows until something binds it.
     [[[RDLDataBinder alloc] init] bindReport:back error:NULL];
     RDLTablix *bt = (RDLTablix *)[back.body.items firstObject];
     RDLTablixMember *bm = [bt.rowHierarchy.members firstObject];
@@ -1813,7 +1676,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
       XCTFail(@"%@", @"FixedColumnHeaders / FixedRowHeaders did not survive");
     if (!bm.fixedData)
       XCTFail(@"%@", @"TablixMember/FixedData did not survive");
-    // And it still lays out the same after the trip.
     if (![[RDLTextsOf(back) componentsJoinedByString:@","] isEqualToString:@"Ann,Bob,Dee,Cid,Eve"])
       XCTFail(@"%@", @"the reopened report should nest the same way");
     for (RDLDiagnostic *d in [RDLChecker checkReport:back])
@@ -1822,8 +1684,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
                                                    [d oneLineDescription]]);
   }
 
-  // The checker must accept the bare word Recursive rather than read it as an
-  // undeclared name.
+  // The bare word Recursive must not be read as an undeclared name.
   {
     RDLReport *r = RDLOrgChart(@"=Sum(Fields!Pay.Value, \"Emp\", Recursive)");
     for (RDLDiagnostic *d in [RDLChecker checkReport:r])
@@ -1834,7 +1695,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
 }
 
 - (void)testRichText {
-  // Model → writer → parser round trip of styled runs.
   RDLReport *r = [RDLReport emptyReportNamed:@"Rich"];
   RDLParameter *who = [[RDLParameter alloc] init];
   who.name = @"Who";
@@ -1868,8 +1728,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   [r.body.items addObject:tb];
 
   NSString *xml = [RDLWriter XMLStringFromReport:r];
-  // An unstyled run must carry no Style element -- checked by re-parsing rather
-  // than by looking for adjacent tags, which would depend on XML formatting.
+  // Checked by re-parsing rather than by adjacent tags, which would depend on XML formatting.
   {
     NSError *rtErr = nil;
     RDLReport *rt = [RDLParser reportFromXMLString:xml error:&rtErr];
@@ -1906,7 +1765,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   if ([tb2.value.source rangeOfString:@"second line"].location == NSNotFound)
     XCTFail(@"%@", @"richtext: flattened value should include both paragraphs");
 
-  // Layout: run expressions evaluate into spans, flattened text matches.
   NSArray *pages = [RDLGenerator pagesForReport:back parameters:@{}];
   RDLLaidOutItem *li = nil;
   for (RDLLaidOutItem *it in [pages.firstObject items])
@@ -1924,7 +1782,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
       XCTFail(@"%@", @"richtext: flattened laid-out text should read Hello Ada");
   }
 
-  // HTML: styled runs render as spans inside per-paragraph divs.
   NSString *html = [RDLHTMLBackend HTMLStringForPages:pages title:@"t"];
   if ([html rangeOfString:@"font-weight:700"].location == NSNotFound ||
       [html rangeOfString:@"<span"].location == NSNotFound)
@@ -1932,7 +1789,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   if ([html rangeOfString:@"text-align:center"].location == NSNotFound)
     XCTFail(@"%@", @"richtext: HTML should carry centered paragraph");
 
-  // Plain textboxes stay plain: no paragraphs, no spans in HTML body text.
   RDLReport *plain = [RDLReport emptyReportNamed:@"Plain"];
   RDLTextbox *ptb = [[RDLTextbox alloc] init];
   ptb.name = @"P";
@@ -1962,8 +1818,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     return;
   }
 
-  // 2008 moved the type onto the series; the upgrade has to carry it there and
-  // the chart has to still be able to say what it is.
+  // 2008 moved the type onto the series.
   if (chart.chartType != RDLChartTypeColumn || chart.subtype != RDLChartSubtypeStacked)
     XCTFail(@"%@", [NSString stringWithFormat:@"type/subtype → %@/%@",
                                                RDLStringFromChartType(chart.chartType),
@@ -1977,8 +1832,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   if (![[chart.categoryAxis.title source] isEqualToString:@"Year"] ||
       ![[chart.valueAxis.title source] isEqualToString:@"Money"])
     XCTFail(@"%@", @"axis titles should survive");
-  // 2005 says "show these gridlines"; 2010 says "these are hidden". The sense
-  // inverts, so getting it wrong shows gridlines exactly where they were off.
+  // 2005 says "show these gridlines"; 2010 says "these are hidden": the sense inverts.
   if (chart.categoryAxis.showMajorGridLines)
     XCTFail(@"%@", @"ShowGridLines false should mean no gridlines");
   if (!chart.valueAxis.showMajorGridLines)
@@ -1996,8 +1850,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   if (![chart.dataSetName isEqualToString:@"Sales"])
     XCTFail(@"%@", [NSString stringWithFormat:@"dataSetName → %@", chart.dataSetName]);
 
-  // Laying it out is where the grouping actually happens: two series across
-  // three categories, each cell aggregated.
   RDLDataSet *ds = r.dataSets.firstObject;
   ds.rows = @[
     @{@"Year" : @"2019", @"Kind" : @"Books", @"Amount" : @10},
@@ -2027,8 +1879,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     XCTFail(@"%@", [NSString stringWithFormat:@"Books values → %@ (wanted 10, 20, 35)", books.values]);
   if ([music.values[2] doubleValue] != 2)
     XCTFail(@"%@", [NSString stringWithFormat:@"Music 2021 → %@", music.values[2]]);
-  // Foundation numbers, as a laid-out chart's API says, though the expressions
-  // that made them work in RDLNumbers: the renderer reads them as NSNumbers.
+  // The renderer reads NSNumbers, though the expressions that made them work in RDLNumbers.
   for (id v in [books.values arrayByAddingObjectsFromArray:music.values])
     if (![v isKindOfClass:[NSNumber class]])
       XCTFail(@"a laid-out chart's value should be an NSNumber, not %@", [v class]);
@@ -2039,8 +1890,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     XCTFail(@"%@", [NSString stringWithFormat:@"stacked axis max → %.1f, needs to reach 37",
                                                laid.axisMaximum]);
 
-  // A category with no row for one series leaves a hole rather than a zero,
-  // so a line chart breaks there instead of diving to the axis.
+  // A hole rather than a zero, so a line chart breaks there instead of diving to the axis.
   ds.rows = @[ @{@"Year" : @"2019", @"Kind" : @"Books", @"Amount" : @10},
                @{@"Year" : @"2020", @"Kind" : @"Music", @"Amount" : @4} ];
   RDLLaidOutChart *sparse = [RDLLayoutEngine laidOutChart:chart inReport:r paramValues:nil];
@@ -2052,8 +1902,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   if (!sawHole)
     XCTFail(@"%@", @"a category with no rows for a series should be a hole, not a zero");
 
-  // The drawing plan: something has to come out, and it has to stay inside
-  // the box it was given.
   NSRect box = NSMakeRect(0, 0, 320, 200);
   NSArray<RDLChartShape *> *shapes = [RDLChartRenderer shapesForChart:laid inRect:box];
   if ([shapes count] < 8)
@@ -2067,8 +1915,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
                                                  NSStringFromRect(NSRectFromCGRect(sh.rect))]);
   }
 
-  // Written back out as MS-RDL 2008/2010, and read back the same -- which
-  // also means it is no longer something the upgrader has to touch.
+  // Written as MS-RDL 2008/2010, so no longer something the upgrader has to touch.
   NSString *xml = [RDLWriter XMLStringFromReport:r];
   RDLReport *back = [RDLParser reportFromXMLString:xml error:&err];
   if (back == nil) {
@@ -2102,17 +1949,13 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
                                               @"second pass:%@", diff]);
   }
 
-  // Named colours: RDL allows them and real reports use them.
   if (![RDLHexForColorName(@"LightGrey") isEqualToString:@"d3d3d3"] ||
       ![RDLHexForColorName(@"coral") isEqualToString:@"ff7f50"] ||
       RDLHexForColorName(@"#ff0000") != nil)
     XCTFail(@"%@", @"named RDL colours should resolve, and hex should not");
 }
 
-// The way a report filters on a list of things: a multi-value parameter, and
-// In against it. SSRS writes that as [@Param] and means "one of the values
-// chosen"; the parameter reaches the filter as an array, and comparing a row
-// against the array as a whole matches nothing at all.
+// SSRS's [@Param] means "one of the values chosen"; comparing against the array as a whole matches nothing.
 - (void)testInAgainstAMultiValueParameter {
   RDLReport *r = RDLGroupedJobs();
   RDLParameter *finishes = [[RDLParameter alloc] init];
@@ -2138,7 +1981,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     return texts;
   };
 
-  // Two of the three finishes: the Lacquer jobs go, the rest stay.
   NSArray<NSString *> *two = render(@[ @"Oil", @"Wax" ]);
   for (NSString *kept in @[ @"Desk", @"Chair", @"Frame", @"Shelf", @"Stool" ])
     if (![two containsObject:kept])
@@ -2147,13 +1989,11 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     if ([two containsObject:gone])
       XCTFail(@"%@", [NSString stringWithFormat:@"In [Oil, Wax] kept the Lacquer job %@", gone]);
 
-  // One value, passed as a bare string rather than a list, still filters.
   NSArray<NSString *> *one = render(@"Wax");
   if (![one containsObject:@"Shelf"] || [one containsObject:@"Desk"])
     XCTFail(@"%@", @"a single chosen value should filter to that value");
 
-  // And constants still work, since the file format allows a list of them
-  // whatever the designer offers to type.
+  // The file format allows a list of constants whatever the designer offers to type.
   [tab.filters removeAllObjects];
   RDLFilter *literal = [[RDLFilter alloc] init];
   literal.expression = [RDLValue valueWithSource:@"=Fields!Finish.Value"];
@@ -2166,11 +2006,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     XCTFail(@"%@", @"a list of constant values should still filter");
 }
 
-// A filter or a sort on a date has to compare dates, not the words a date is
-// printed as: "Sep 7, 2026" comes before "Oct 1, 2026" alphabetically and
-// after it in time. And the text a report is written with means one thing
-// everywhere -- "2026-09-07" is the seventh of September on every machine,
-// which "07.09.2026" is not.
+// "Sep 7, 2026" sorts after "Oct 1, 2026" alphabetically; "2026-09-07" means the same on every machine.
 - (void)testDatesCompareAsDates {
   RDLReport *r = [RDLReport emptyReportNamed:@"Dates"];
   RDLDataSet *ds = [[RDLDataSet alloc] init];
@@ -2196,7 +2032,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   tab.columnSpecs = @[ RDLTestColumn(3.0, @"Job", @"=Fields!Job.Value", nil, RDLTextAlignUnspecified, RDLTablixColumnKindText, nil) ];
   [tab rebuildTablix];
 
-  // Everything after the summer, which is Autumn and Winter but not Spring.
   RDLFilter *after = [[RDLFilter alloc] init];
   after.expression = [RDLValue valueWithSource:@"=Fields!When.Value"];
   after.oper = RDLFilterOperatorGreaterThan;
@@ -2214,7 +2049,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   if ([texts containsObject:@"Spring"])
     XCTFail(@"%@", @"March is not after June; the comparison read the printed date");
 
-  // And a sort puts them in date order, not alphabetical-by-month order.
   [tab.filters removeAllObjects];
   RDLSortExpression *byDate = [[RDLSortExpression alloc] init];
   byDate.expression = [RDLValue valueWithSource:@"=Fields!When.Value"];
@@ -2233,8 +2067,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
                                               texts]);
 }
 
-// Two numbers compare exactly in a filter or a sort, in the wider of their
-// types: Longs past 2^53 that a Double cannot tell apart are still apart.
+// Longs past 2^53 that a Double cannot tell apart are still apart.
 - (void)testFiltersAndSortsCompareNumbersExactly {
   RDLReport *r = [RDLReport emptyReportNamed:@"Ids"];
   RDLDataSet *ds = [[RDLDataSet alloc] init];
@@ -2281,13 +2114,8 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     XCTFail(@"%@", [NSString stringWithFormat:@"the smaller Id should come first: %@", sorted]);
 }
 
-// TopN and its three relatives cannot be decided a row at a time: which rows
-// they keep depends on how the rest rank. Until they were implemented the
-// evaluator let every row through, so a report asking for its ten largest
-// silently rendered all of them -- wrong output rather than a missing feature.
-//
-// RDLGroupedJobs pays: Desk 1840, Chair 420, Lamp 265, Shade 48, Shelf 610,
-// Stool 190, Frame 95.
+// Ranking filters depend on how the other rows rank, so cannot be decided a row at a time.
+// RDLGroupedJobs pays: Desk 1840, Chair 420, Lamp 265, Shade 48, Shelf 610, Stool 190, Frame 95.
 - (void)testRankingFilters {
   NSArray<NSString *> *(^textsFor)(RDLFilterOperator, NSString *) =
       ^NSArray<NSString *> *(RDLFilterOperator op, NSString *amount) {
@@ -2305,7 +2133,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     return texts;
   };
 
-  // The three largest: Desk, Shelf, Chair. Nothing smaller.
   NSArray<NSString *> *top3 = textsFor(RDLFilterOperatorTopN, @"3");
   for (NSString *kept in @[ @"Desk", @"Shelf", @"Chair" ])
     if (![top3 containsObject:kept])
@@ -2314,12 +2141,10 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     if ([top3 containsObject:gone])
       XCTFail(@"%@", [NSString stringWithFormat:@"TopN 3 kept %@", gone]);
 
-  // Selecting is not sorting: what it keeps stays in the order it arrived, so
-  // Desk still comes before Chair.
+  // Selecting is not sorting: what it keeps stays in arrival order.
   if ([top3 indexOfObject:@"Desk"] > [top3 indexOfObject:@"Chair"])
     XCTFail(@"%@", @"TopN reordered the rows it kept");
 
-  // The two smallest: Shade 48 and Frame 95.
   NSArray<NSString *> *bottom2 = textsFor(RDLFilterOperatorBottomN, @"2");
   for (NSString *kept in @[ @"Shade", @"Frame" ])
     if (![bottom2 containsObject:kept])
@@ -2335,7 +2160,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
   if ([top30 containsObject:@"Stool"])
     XCTFail(@"%@", @"TopPercent 30 kept a fourth row");
 
-  // More than there are keeps them all; none keeps none.
   if ([textsFor(RDLFilterOperatorTopN, @"99") count] <= [top3 count])
     XCTFail(@"%@", @"TopN 99 should keep every row");
   NSArray<NSString *> *none = textsFor(RDLFilterOperatorTopN, @"0");
@@ -2343,8 +2167,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     if ([none containsObject:gone])
       XCTFail(@"%@", @"TopN 0 should keep no rows at all");
 
-  // And a ranking filter ranks what the ordinary ones left: of the three Oil
-  // jobs -- Desk 1840, Chair 420, Frame 95 -- the largest is Desk.
+  // Of the three Oil jobs -- Desk 1840, Chair 420, Frame 95 -- the largest is Desk.
   RDLReport *both = RDLGroupedJobs();
   RDLFilter *oil = [[RDLFilter alloc] init];
   oil.expression = [RDLValue valueWithSource:@"=Fields!Finish.Value"];
@@ -2371,11 +2194,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
 }
 
 
-// Language, from the file to the rendered text: the report's own culture, one
-// text box overriding it, and a report that follows whoever is reading it.
-// What a culture looks like is the platform's; that the right culture reaches
-// the formatter is ours, so each rendering is checked against the formatter
-// asked the same question directly.
+// What a culture looks like is the platform's, so each rendering is checked against the formatter directly.
 - (void)testTheReportsLanguageReachesWhatIsRendered {
   RDLReport *r = [RDLReport emptyReportNamed:@"Localized"];
   r.language = [RDLValue valueWithSource:@"de-DE"];
@@ -2414,7 +2233,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     XCTFail(@"%@", [NSString stringWithFormat:@"a text box's own Language did not win: %@",
                                               texts[@"Override"]]);
 
-  // A report written to follow its reader.
   r.language = [RDLValue valueWithSource:@"=User!Language"];
   NSDictionary *followed = [self textsOfReport:r params:nil];
   if (![followed[@"Follows"] isEqualToString:[RDLExpression formatValue:@1234.5
@@ -2423,8 +2241,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
     XCTFail(@"%@", [NSString stringWithFormat:@"=User!Language should render as this machine: %@",
                                               followed[@"Follows"]]);
 
-  // And one the reader chooses, which is how a multilingual report is done:
-  // a parameter, and Language reading it.
   RDLParameter *culture = [[RDLParameter alloc] init];
   culture.name = @"Culture";
   culture.dataType = RDLParameterDataTypeString;
@@ -2439,7 +2255,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
                                               chosen[@"Follows"]]);
 }
 
-// Every laid-out textbox of a report, by name.
 - (NSDictionary<NSString *, NSString *> *)textsOfReport:(RDLReport *)report
                                                  params:(NSDictionary *)params {
   NSMutableDictionary *out = [NSMutableDictionary dictionary];
@@ -2451,10 +2266,7 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
 }
 
 
-// A crosstab cell where a row group and a column group do not meet has nothing
-// to add up. It used to show the total of the whole dataset there -- every
-// empty cell in the Regional Sales sample read 15295 -- because an empty group
-// scope fell through to "no scope at all".
+// An empty group scope once fell through to "no scope at all", showing the dataset total.
 - (void)testAnEmptyCrosstabCellDoesNotShowTheWholeDatasetsTotal {
   RDLReport *r = [RDLReport emptyReportNamed:@"Pivot"];
   RDLDataSet *ds = [[RDLDataSet alloc] init];
@@ -2492,7 +2304,6 @@ static RDLTablixMember *RDLFirstGroupMember(NSArray<RDLTablixMember *> *members)
 
 #pragma mark - Groups, one instance at a time
 
-// The first laid-out item showing a piece of text, on any page.
 static RDLLaidOutItem *RDLFirstLaid(NSArray<RDLLaidOutPage *> *pages, NSString *text) {
   for (RDLLaidOutPage *p in pages)
     for (RDLLaidOutItem *it in p.items)
@@ -2501,7 +2312,6 @@ static RDLLaidOutItem *RDLFirstLaid(NSArray<RDLLaidOutPage *> *pages, NSString *
   return nil;
 }
 
-// The Details member inside a group: grouped, but by nothing.
 static RDLTablixMember *RDLDetailsMemberIn(RDLTablixMember *group) {
   for (RDLTablixMember *m in group.members)
     if ([m.groupName length] && [m.groupExpressions count] == 0)
@@ -2524,10 +2334,7 @@ static RDLFilter *RDLFilterOn(NSString *expr, RDLFilterOperator oper, NSString *
   return f;
 }
 
-// Rows a sort finds equal keep the order the dataset gave them, ascending and
-// descending, as groups do: the rows' order used to be whatever the sort left
-// it in, so a chart's series could swap colours between two renders of the
-// same data, or between a Mac and GNUstep.
+// An unstable sort could swap a chart's series colours between renders or platforms.
 - (void)testRowsThatSortTheSameKeepTheirOrder {
   RDLReport *r = [RDLReport emptyReportNamed:@"Ties"];
   RDLDataSet *ds = [[RDLDataSet alloc] init];
@@ -2576,8 +2383,6 @@ static RDLFilter *RDLFilterOn(NSString *expr, RDLFilterOperator oper, NSString *
                                               shown()]);
 }
 
-// A table that runs over several pages is laid out once, but its cells are
-// still worked out on the page they land on: each row says its own page.
 - (void)testATableOverPagesWorksOutEachCellOnItsPage {
   RDLReport *r = [RDLReport emptyReportNamed:@"Long"];
   RDLDataSet *ds = [[RDLDataSet alloc] init];
@@ -2617,9 +2422,7 @@ static RDLFilter *RDLFilterOn(NSString *expr, RDLFilterOperator oper, NSString *
     XCTFail(@"%@", [NSString stringWithFormat:@"every row once, not %lu", (unsigned long)seen]);
 }
 
-// Laid out once for all its pages, a table still decides what to show on each
-// page with that page's globals: rows hidden after the first page are hidden
-// there. Laid out with the measuring pass's page 0, they showed on every page.
+// Laid out with the measuring pass's page 0, these rows showed on every page.
 - (void)testATableLaidOutOnceStillHidesRowsByItsPage {
   RDLReport *r = [RDLReport emptyReportNamed:@"Long"];
   RDLDataSet *ds = [[RDLDataSet alloc] init];
@@ -2669,10 +2472,7 @@ static RDLFilter *RDLFilterOn(NSString *expr, RDLFilterOperator oper, NSString *
   }
 }
 
-// A sort's later keys are worked out only for rows that tie on the keys before
-// them, as the comparator always did: one that calls into the report's Code
-// may be slow or count its calls. Here only two of 200 rows tie on the first
-// key, and the second, descending, puts B before A.
+// A later key calling into the report's Code may be slow or count its calls.
 - (void)testASortWorksOutALaterKeyOnlyForTies {
   RDLReport *r = [RDLReport emptyReportNamed:@"Ties"];
   r.code = @"Dim seen As Integer\n"
@@ -2722,16 +2522,12 @@ static RDLFilter *RDLFilterOn(NSString *expr, RDLFilterOperator oper, NSString *
   for (RDLLaidOutItem *it in [pages lastObject].items)
     if ([RDLLaidText(it) hasPrefix:@"calls "])
       calls = [[RDLLaidText(it) substringFromIndex:6] integerValue];
-  // Each time the rows are sorted, the two that tie: never every row.
   if (calls <= 0 || calls % 2 != 0 || calls >= (NSInteger)count)
     XCTFail(@"%@", [NSString stringWithFormat:@"the second key worked out for the two tied rows of each sort, "
                                               @"not %ld times",
                                               (long)calls]);
 }
 
-// Sorting finishes by their total sorts by each finish's own total. The key
-// used to be worked out over the whole dataset, so every group tied and they
-// stayed in the order they first appeared: Oil, Lacquer, Wax.
 - (void)testAGroupSortsByItsOwnAggregate {
   RDLReport *r = RDLGroupedJobs();
   RDLTablix *tab = (RDLTablix *)r.body.items[0];
@@ -2749,8 +2545,6 @@ static RDLFilter *RDLFilterOn(NSString *expr, RDLFilterOperator oper, NSString *
                                               oil.y, wax.y, lacquer.y]);
 }
 
-// A group's Hidden is asked of each instance, in that instance's scope. It was
-// asked once, over the whole dataset, so it hid every group or none.
 - (void)testAGroupHidesOnlyTheInstancesItsExpressionHides {
   RDLReport *r = RDLGroupedJobs();
   RDLTablix *tab = (RDLTablix *)r.body.items[0];
@@ -2774,8 +2568,6 @@ static RDLFilter *RDLFilterOn(NSString *expr, RDLFilterOperator oper, NSString *
     XCTFail(@"%@", @"a group whose Hidden comes to 2 should hide, and one whose comes to 0 should not");
 }
 
-// The Details member's own filters and sort apply, and its Hidden is asked of
-// each row. All three used to be ignored: only the tablix's own applied.
 - (void)testTheDetailsMemberFiltersSortsAndHidesItsRows {
   RDLReport *r = RDLGroupedJobs();
   RDLTablix *tab = (RDLTablix *)r.body.items[0];
@@ -2791,8 +2583,7 @@ static RDLFilter *RDLFilterOn(NSString *expr, RDLFilterOperator oper, NSString *
   details.hidden = [RDLValue valueWithSource:@"=Fields!Job.Value = \"Lamp\""];
 
   NSArray *pages = [RDLGenerator pagesForReport:r parameters:@{}];
-  // Frame (95) and Shade (48) are filtered out, Lamp is hidden, and Oil's rows
-  // come smallest first: Chair (420) before Desk (1840).
+  // Frame (95) and Shade (48) are filtered out, Lamp is hidden, Oil's rows smallest first.
   for (NSString *gone in @[ @"Frame", @"Shade", @"Lamp" ])
     if (RDLCountLaidText(pages, gone) != 0)
       XCTFail(@"%@", [NSString stringWithFormat:@"%@ should not be shown", gone]);
@@ -2802,9 +2593,6 @@ static RDLFilter *RDLFilterOn(NSString *expr, RDLFilterOperator oper, NSString *
                                               chair.y, desk.y]);
 }
 
-// HideIfNoRows asks whether the groups beside the member have anything to
-// show, not only whether the dataset is empty: a header over a group whose
-// filter leaves nothing is hidden too.
 - (void)testHideIfNoRowsAsksTheGroupBesideIt {
   RDLReport *r = RDLGroupedJobs();
   RDLTablix *tab = (RDLTablix *)r.body.items[0];
@@ -2821,7 +2609,6 @@ static RDLFilter *RDLFilterOn(NSString *expr, RDLFilterOperator oper, NSString *
     XCTFail(@"%@", @"no finish is Paint, so the header has nothing under it and should hide");
 }
 
-// A hidden tablix is not drawn. The expansion never looked at its Hidden.
 - (void)testAHiddenTablixIsNotDrawn {
   RDLReport *r = RDLGroupedJobs();
   RDLTablix *tab = (RDLTablix *)r.body.items[0];
@@ -2829,13 +2616,11 @@ static RDLFilter *RDLFilterOn(NSString *expr, RDLFilterOperator oper, NSString *
   NSArray *pages = [RDLGenerator pagesForReport:r parameters:@{}];
   if (RDLCountLaidText(pages, @"Job") != 0 || RDLCountLaidText(pages, @"Desk") != 0)
     XCTFail(@"%@", @"nothing of a hidden tablix should be laid out");
-  // A number hides as CBool reads it, whatever its text says.
   tab.hidden = [RDLValue valueWithSource:@"=2"];
   if (RDLCountLaidText([RDLGenerator pagesForReport:r parameters:@{}], @"Desk") != 0)
     XCTFail(@"%@", @"a tablix whose Hidden is 2 should be hidden");
 }
 
-// Column groups sort in their own scope too.
 - (void)testAColumnGroupSortsByItsOwnAggregate {
   RDLReport *r = [RDLReport emptyReportNamed:@"Quarters"];
   RDLDataSet *ds = [[RDLDataSet alloc] init];
@@ -2874,11 +2659,7 @@ static RDLFilter *RDLFilterOn(NSString *expr, RDLFilterOperator oper, NSString *
 
 #pragma mark - Nested data regions
 
-// One tablix over the jobs, by finish, whose second cell -- a body cell, or the
-// group's header when `inHeader` -- holds another tablix listing the jobs. Read
-// from RDL, so the parser's side of nesting is exercised too. In the header the
-// group has detail rows of its own, 0.2in each, so the list beside them needs
-// more room than they give.
+// Read from RDL, so the parser's side of nesting is exercised too.
 static RDLReport *RDLJobsNestedIn(BOOL inHeader) {
   NSString *inner =
       @"<Tablix Name=\"Inner\"><Top>0in</Top><Left>0in</Left><Width>3in</Width>"
@@ -2935,8 +2716,6 @@ static RDLReport *RDLJobsNestedIn(BOOL inHeader) {
   return r;
 }
 
-// Each finish's row shows its own jobs, once each, and is as tall as they are:
-// the nested table reads the group's rows, not the whole dataset.
 - (void)checkJobsListedPerFinishIn:(RDLReport *)r where:(NSString *)where {
   if (r == nil) {
     XCTFail(@"%@", [NSString stringWithFormat:@"the report with a tablix in a %@ should parse",
@@ -2948,8 +2727,7 @@ static RDLReport *RDLJobsNestedIn(BOOL inHeader) {
     if (RDLCountLaidText(pages, job) != 1)
       XCTFail(@"%@", [NSString stringWithFormat:@"in a %@: %@ laid out %lu times, not once", where,
                                                 job, (unsigned long)RDLCountLaidText(pages, job)]);
-  // Oil comes first with Desk, Chair and Frame; Lacquer's row starts below all
-  // three of them.
+  // Lacquer's row starts below all three of Oil's jobs.
   RDLLaidOutItem *frame = RDLFirstLaid(pages, @"Frame"), *lacquer = RDLFirstLaid(pages, @"Lacquer"),
                  *lamp = RDLFirstLaid(pages, @"Lamp");
   if (!(frame && lacquer && lamp && lacquer.y >= frame.y + frame.h - 0.001 &&
@@ -2966,16 +2744,13 @@ static RDLReport *RDLJobsNestedIn(BOOL inHeader) {
 - (void)testATablixInAGroupHeaderListsThatGroupsRows {
   RDLReport *r = RDLJobsNestedIn(YES);
   [self checkJobsListedPerFinishIn:r where:@"group header"];
-  // The room the list needs is found below the group's rows, not by
-  // stretching the first of them.
+  // The room the list needs is found below the group's rows, not by stretching the first of them.
   RDLLaidOutItem *oil = RDLFirstLaid([RDLGenerator pagesForReport:r parameters:@{}], @"Oil");
   if (oil == nil || oil.h > 0.2 + 0.001)
     XCTFail(@"%@", [NSString stringWithFormat:@"Oil's first detail row should stay 0.2in, is %g",
                                               oil.h]);
 }
 
-// A tablix inside a rectangle is laid out, and what is below it in the
-// rectangle moves down as far as the tablix grew. It used to be dropped.
 - (void)testATablixInARectangleIsLaidOutAndPushesWhatIsBelowIt {
   RDLReport *r = RDLGroupedJobs();
   RDLTablix *tab = (RDLTablix *)r.body.items[0];
@@ -3017,7 +2792,6 @@ static RDLReport *RDLJobsNestedIn(BOOL inHeader) {
 
 #pragma mark - HideDuplicates
 
-// The text box in a tablix's body that shows `expr`.
 static RDLTextbox *RDLBodyTextboxShowing(RDLTablix *tab, NSString *expr) {
   for (RDLTablixRow *row in tab.tablixBody.rows)
     for (RDLTablixCell *cell in row.cells)
@@ -3027,9 +2801,7 @@ static RDLTextbox *RDLBodyTextboxShowing(RDLTablix *tab, NSString *expr) {
   return nil;
 }
 
-// A value the same as the one above it within the dataset is left blank, and
-// shown again as soon as it changes. The jobs run Oil, Oil, Lacquer, Lacquer,
-// Wax, Wax, Oil. And the setting survives a save.
+// The jobs run Oil, Oil, Lacquer, Lacquer, Wax, Wax, Oil.
 - (void)testHideDuplicatesBlanksARepeatedValue {
   RDLReport *r = RDLGroupedJobs();
   RDLTablix *tab = (RDLTablix *)r.body.items[0];
@@ -3062,8 +2834,6 @@ static RDLTextbox *RDLBodyTextboxShowing(RDLTablix *tab, NSString *expr) {
     XCTFail(@"%@", @"HideDuplicates should be written and read back");
 }
 
-// Scoped to a group, a value is shown again for each instance of the group
-// even when it is the same as the last row of the group before.
 - (void)testHideDuplicatesShowsTheValueAgainInEachGroup {
   RDLReport *r = RDLGroupedJobs();
   RDLTablix *tab = (RDLTablix *)r.body.items[0];
@@ -3088,8 +2858,6 @@ static RDLTextbox *RDLBodyTextboxShowing(RDLTablix *tab, NSString *expr) {
                                               (unsigned long)perGroup, (unsigned long)perDataset]);
 }
 
-// A page that continues a table starts by showing the value again, so a reader
-// who turns the page is not left with a column of blanks.
 - (void)testHideDuplicatesShowsTheValueAgainOnEachPage {
   RDLReport *r = RDLShortPages(@"Long Run");
   RDLDataSet *ds = [[RDLDataSet alloc] init];
@@ -3131,8 +2899,7 @@ static RDLTextbox *RDLBodyTextboxShowing(RDLTablix *tab, NSString *expr) {
 #pragma mark - ColSpan across dynamic columns
 
 // North Q1 10, South Q2 40, North Q2 5: Q1 adds up to 10, Q2 to 45, all to 55.
-// `columns` is the column hierarchy's members, `detail` the first body row's
-// cells, `footer` the second's -- whose first cell spans two body columns.
+// The footer row's first cell spans two body columns.
 static RDLReport *RDLQuartersSpanning(NSString *columns, NSString *detail, NSString *footer) {
   NSString *xml = [NSString
       stringWithFormat:
@@ -3171,10 +2938,6 @@ static NSString *const kRDLQuarterGroup =
     @"<Group Name=\"ByQuarter\"><GroupExpressions><GroupExpression>=Fields!Quarter.Value"
     @"</GroupExpression></GroupExpressions></Group>";
 
-// A span that reaches past the column group -- over the quarters and the total
-// beside them -- covers every quarter once. It used to be ignored with dynamic
-// columns: the cell was drawn in each quarter's column, a column wide, adding
-// up that quarter alone.
 - (void)testAColSpanAcrossADynamicGroupCoversEveryInstance {
   RDLReport *r = RDLQuartersSpanning(
       [NSString stringWithFormat:@"<TablixMember>%@</TablixMember><TablixMember/>", kRDLQuarterGroup],
@@ -3193,8 +2956,6 @@ static NSString *const kRDLQuarterGroup =
                                               RDLFirstLaid(pages, @"Grand 45") ? @"Q2" : @"-"]);
 }
 
-// A span within the column group -- over the two columns each quarter has --
-// is drawn once per quarter, over that quarter's columns and adding up its rows.
 - (void)testAColSpanWithinADynamicGroupRepeatsPerInstance {
   RDLReport *r = RDLQuartersSpanning(
       [NSString stringWithFormat:@"<TablixMember>%@<TablixMembers><TablixMember/><TablixMember/>"
@@ -3218,9 +2979,6 @@ static NSString *const kRDLQuarterGroup =
 
 #pragma mark - Where the columns go
 
-// A right-to-left tablix is the left-to-right one mirrored: the group's header
-// on the right, the first column rightmost, and the whole still starting where
-// the tablix does. LayoutDirection used to be carried and never applied.
 - (void)testARightToLeftTablixIsMirrored {
   RDLReport *r = RDLGroupedJobs();
   RDLTablix *tab = (RDLTablix *)r.body.items[0];
@@ -3253,8 +3011,6 @@ static NSString *const kRDLQuarterGroup =
                                               r.page.leftMargin + 0.5, leftmost]);
 }
 
-// GroupsBeforeRowHeaders puts that many instances of the outermost column
-// group before the row headers: here Q1, then the regions, then Q2.
 - (void)testColumnGroupInstancesCanComeBeforeTheRowHeaders {
   RDLReport *r = [RDLReport emptyReportNamed:@"Pivot"];
   RDLDataSet *ds = [[RDLDataSet alloc] init];
@@ -3291,9 +3047,7 @@ static NSString *const kRDLQuarterGroup =
 
 #pragma mark - Keeping rows together
 
-// A report whose body is exactly 4in tall -- 5in paper, half-inch margins, no
-// page header or footer -- holding one tablix of one 3in column. `rows` are the
-// body rows, `members` the row hierarchy.
+// Body exactly 4in tall: 5in paper, half-inch margins, no page header or footer.
 static RDLReport *RDLFourInchTablix(NSString *dataSet, NSString *rows, NSString *members) {
   NSString *xml = [NSString
       stringWithFormat:
@@ -3331,9 +3085,7 @@ static void RDLAddRows(RDLReport *r, NSString *name, NSArray<NSString *> *fields
   RDLAttachInlineSource(r, ds, @"Demo");
 }
 
-// KeepWithGroup=Before: the total stays with the last row above it. With the
-// twelve rows exactly filling the first page, the total used to start the
-// second page on its own.
+// The twelve rows exactly fill the first page.
 - (void)testAFooterIsNotLeftAloneAtTheTopOfAPage {
   RDLReport *r = RDLFourInchTablix(
       @"Numbers",
@@ -3355,8 +3107,6 @@ static void RDLAddRows(RDLReport *r, NSString *name, NSArray<NSString *> *fields
                                               (long)last, (long)total]);
 }
 
-// KeepWithGroup=After on a group's header row: it goes to the next page with
-// the first row of its group rather than being left at the foot of this one.
 - (void)testAGroupHeaderRowMovesWithItsFirstRow {
   RDLReport *r = RDLFourInchTablix(
       @"Jobs",
@@ -3369,8 +3119,7 @@ static void RDLAddRows(RDLReport *r, NSString *name, NSArray<NSString *> *fields
   RDLDataSet *jobs = RDLGroupedJobs().dataSets[0];
   RDLAddRows(r, @"Jobs", @[ @"Job", @"Finish", @"Amount" ], jobs.rows);
 
-  // Oil takes 2.0in and Lacquer 1.4in, so Wax's header would sit at 3.4in with
-  // no room under it for Shelf.
+  // Oil takes 2.0in and Lacquer 1.4in, so Wax's header would sit at 3.4in with no room under it for Shelf.
   NSArray *pages = [RDLGenerator pagesForReport:r parameters:@{}];
   NSInteger header = RDLPageOfText(pages, @"Wax"), shelf = RDLPageOfText(pages, @"Shelf");
   if (header == 0 || header != shelf)
@@ -3379,8 +3128,7 @@ static void RDLAddRows(RDLReport *r, NSString *name, NSArray<NSString *> *fields
                                               (long)header, (long)shelf]);
 }
 
-// A group kept together is measured once its rows have grown. Measured at
-// their design height it fitted in what was left of the page, and split.
+// Measured at design height it fitted in what was left of the page, and split.
 - (void)testAKeptTogetherGroupIsMeasuredAfterItsRowsGrow {
   RDLReport *r = RDLFourInchTablix(
       @"Notes", RDLRowOf(@"0.25in", @"NoteCell", @"=Fields!Note.Value", YES),
@@ -3388,9 +3136,7 @@ static void RDLAddRows(RDLReport *r, NSString *name, NSArray<NSString *> *fields
       @"=Fields!Kind.Value</GroupExpression></GroupExpressions></Group><KeepTogether>true"
       @"</KeepTogether><TablixMembers><TablixMember><Group Name=\"Details\"/></TablixMember>"
       @"</TablixMembers></TablixMember>");
-  // Thirteen one-line notes of 0.25in fill 3.25in and leave 0.75in. Group B's
-  // two notes are long enough to wrap in the 3in column, to about three lines
-  // each: either fits in what is left, both together do not.
+  // Thirteen 0.25in notes leave 0.75in; group B's two notes wrap to about three lines: either fits, both do not.
   NSMutableArray *rows = [NSMutableArray array];
   for (NSInteger i = 0; i < 13; i++)
     [rows addObject:@{@"Kind" : @"A", @"Note" : @"Short"}];
@@ -3408,8 +3154,7 @@ static void RDLAddRows(RDLReport *r, NSString *name, NSArray<NSString *> *fields
     XCTFail(@"%@", @"both notes should be laid out");
     return;
   }
-  // The premise: B's rows grew past their design height, together more than
-  // the 0.75in A leaves on the first page.
+  // The premise: B's rows grew past the 0.75in A leaves on the first page.
   if (a.h + b.h <= 0.75 + 0.001 || a.h > 0.75) {
     XCTFail(@"%@", [NSString stringWithFormat:@"the notes should grow to between 0.375in and 0.75in "
                                               @"each: %g and %g",
@@ -3425,9 +3170,6 @@ static void RDLAddRows(RDLReport *r, NSString *name, NSArray<NSString *> *fields
 
 #pragma mark - CanShrink
 
-// A text box that can shrink is only as tall as its text, and what is
-// directly under it moves up by as much -- but not what is beside it, which
-// has nothing above it that shrank. The setting also survives a save.
 - (void)testACanShrinkTextboxPullsUpWhatIsUnderIt {
   RDLReport *r = [RDLReport emptyReportNamed:@"Shrink"];
   RDLTextbox *notes = [[RDLTextbox alloc] init];
@@ -3475,7 +3217,6 @@ static void RDLAddRows(RDLReport *r, NSString *name, NSArray<NSString *> *fields
     XCTFail(@"%@", @"CanShrink should be written and read back");
 }
 
-// Rows whose text boxes can all shrink close up to their text.
 - (void)testTablixRowsOfShrinkingTextboxesCloseUp {
   RDLReport *r = RDLFourInchTablix(
       @"Jobs",
@@ -3494,9 +3235,7 @@ static void RDLAddRows(RDLReport *r, NSString *name, NSArray<NSString *> *fields
 }
 
 
-// Rows of text boxes that can shrink, all empty, collapse to no height -- and
-// are still laid out. A table of them used to lay out onto no items at all:
-// a row of no height at the top of a page was taken to end above the page.
+// A row of no height at the top of a page was once taken to end above the page.
 - (void)testEmptyShrinkingRowsAreStillLaidOut {
   RDLReport *r = RDLFourInchTablix(
       @"Blanks",
@@ -3520,8 +3259,6 @@ static void RDLAddRows(RDLReport *r, NSString *name, NSArray<NSString *> *fields
 
 #pragma mark - Variables
 
-// Report Variables are worked out once, each able to read the ones before it,
-// and survive a save. Variables!X.Value used to evaluate to its own name.
 - (void)testReportVariablesAreWorkedOutAndKept {
   NSString *xml =
       @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2016/01/"
@@ -3542,8 +3279,6 @@ static void RDLAddRows(RDLReport *r, NSString *name, NSArray<NSString *> *fields
     XCTFail(@"%@", @"the report's Variables should be written and read back");
 }
 
-// A group's Variables are worked out for each instance of the group, in its
-// scope: here each finish's own total, read by its rows.
 - (void)testGroupVariablesAreWorkedOutPerInstance {
   RDLReport *r = RDLFourInchTablix(
       @"Jobs",
@@ -3571,9 +3306,7 @@ static void RDLAddRows(RDLReport *r, NSString *name, NSArray<NSString *> *fields
 
 #pragma mark - The tablix corner
 
-// A crosstab by region and store down the side and by year and quarter across
-// the top: two levels of row headers, two tiers of column headers, so a corner
-// of two rows and two columns.
+// Two levels of row headers and two tiers of column headers, so a corner of two rows and two columns.
 static RDLReport *RDLStoresByQuarter(RDLTablix **outTablix) {
   RDLReport *r = [RDLReport emptyReportNamed:@"Stores"];
   RDLDataSet *ds = [[RDLDataSet alloc] init];
@@ -3613,8 +3346,6 @@ static RDLTablixCell *RDLCornerCell(NSString *text, NSInteger rowSpan) {
   return cell;
 }
 
-// Each corner cell sits over its own row-header column and beside its own
-// column-header tier. Only the first one used to be placed.
 - (void)testEveryCornerCellIsPlacedInItsGrid {
   RDLTablix *t = nil;
   RDLReport *r = RDLStoresByQuarter(&t);
@@ -3643,7 +3374,6 @@ static RDLTablixCell *RDLCornerCell(NSString *text, NSInteger rowSpan) {
                                               a1.y, y2025.y, a2.y, q1.y]);
 }
 
-// A corner cell with RowSpan 2 is as tall as both tiers beside it.
 - (void)testACornerCellSpansTheTiersItSays {
   RDLTablix *t = nil;
   RDLReport *r = RDLStoresByQuarter(&t);
@@ -3663,8 +3393,6 @@ static RDLTablixCell *RDLCornerCell(NSString *text, NSInteger rowSpan) {
 
 #pragma mark - The tablix's own box
 
-// The laid-out box a tablix's own style draws: a body rectangle with the given
-// background.
 static NSArray<RDLLaidOutItem *> *RDLBoxesWithBackground(RDLLaidOutPage *page, NSString *color) {
   NSMutableArray *out = [NSMutableArray array];
   for (RDLLaidOutItem *it in page.items)
@@ -3674,8 +3402,7 @@ static NSArray<RDLLaidOutItem *> *RDLBoxesWithBackground(RDLLaidOutPage *page, N
   return out;
 }
 
-// Whether one edge of a laid-out box is drawn: with its own border when that is
-// set, else with the shared one -- the way both backends draw it.
+// Its own border when set, else the shared one, the way both backends draw it.
 static BOOL RDLEdgeIsDrawn(RDLBorder *edge, RDLBorder *all) {
   RDLBorder *use =
       (edge && edge.style != RDLBorderStyleUnspecified && edge.style != RDLBorderStyleNone) ? edge : all;
@@ -3689,13 +3416,10 @@ static RDLStyle *RDLBoxStyle(NSString *background) {
   return st;
 }
 
-// A tablix's own Style -- background and border -- is drawn around its rows.
-// It used to be ignored: only the cells were drawn.
 - (void)testATablixDrawsItsOwnBox {
   RDLReport *r = RDLGroupedJobs();
   RDLTablix *tab = (RDLTablix *)r.body.items[0];
-  // Left at the default style -- a transparent background, no border -- there
-  // is nothing to draw, and no empty box is.
+  // The default style has nothing to draw, so no empty box is drawn.
   for (RDLLaidOutItem *it in [[RDLGenerator pagesForReport:r parameters:@{}] firstObject].items)
     if ([it isKindOfClass:[RDLLaidOutRectangle class]])
       XCTFail(@"%@", @"a tablix with the default style should not draw a box");
@@ -3725,10 +3449,6 @@ static RDLStyle *RDLBoxStyle(NSString *background) {
       XCTFail(@"%@", @"the box should be drawn under the cells, before them");
 }
 
-// Across a page break the box is closed off on each page, unless the tablix
-// says OmitBorderOnPageBreak; then its edges along the break are left open,
-// and the others drawn as before.
-// The setting survives a save.
 - (void)testOmitBorderOnPageBreakLeavesTheBreakOpen {
   RDLReport *r = RDLShortPages(@"Boxed");
   RDLDataSet *ds = [[RDLDataSet alloc] init];
@@ -3789,9 +3509,6 @@ static RDLStyle *RDLBoxStyle(NSString *background) {
 
 #pragma mark - LineHeight
 
-// LineHeight sets the distance from one line to the next: a box that grows to
-// its text grows by that much a line, the HTML says it, and it survives a save.
-// It used to be ignored.
 - (void)testLineHeightSpacesTheLines {
   RDLReport *r = [RDLReport emptyReportNamed:@"Spacing"];
   NSString *words = @"one two three four five six seven eight nine ten eleven twelve";
@@ -3836,7 +3553,7 @@ static RDLStyle *RDLBoxStyle(NSString *background) {
 
 #pragma mark - WritingMode and Direction
 
-// A report of three text boxes whose styles are given, in the 2016 namespace.
+// In the 2016 namespace.
 static RDLReport *RDLTextStylesReport(NSArray<NSString *> *styles) {
   NSMutableString *items = [NSMutableString string];
   NSUInteger i = 0;
@@ -3857,8 +3574,6 @@ static RDLReport *RDLTextStylesReport(NSArray<NSString *> *styles) {
   return [RDLParser reportFromXMLString:xml error:NULL];
 }
 
-// The 2005 WritingMode values become the ones 2008 and later use, right-to-
-// left text says so with Direction, and both survive a save.
 - (void)testWritingModeAndDirectionAreReadUpgradedAndKept {
   RDLReport *r = RDLTextStylesReport(@[ @"<WritingMode>tb-rl</WritingMode>",
                                         @"<WritingMode>rl-tb</WritingMode>",
@@ -3882,8 +3597,6 @@ static RDLReport *RDLTextStylesReport(NSArray<NSString *> *styles) {
   }
 }
 
-// Vertical text does not grow the box downward, and the HTML turns it the
-// right way; right-to-left text says so.
 - (void)testVerticalAndRightToLeftTextLayOutAndRender {
   RDLReport *r = RDLTextStylesReport(@[ @"<WritingMode>Vertical</WritingMode>",
                                         @"<WritingMode>Rotate270</WritingMode>",
@@ -3905,9 +3618,6 @@ static RDLReport *RDLTextStylesReport(NSArray<NSString *> *styles) {
 
 #pragma mark - Background gradients
 
-// A background can run from BackgroundColor to BackgroundGradientEndColor.
-// The HTML draws it -- across, down, or from the middle out -- and the style
-// survives a save. It used to be ignored.
 - (void)testBackgroundGradientsAreDrawnAndKept {
   RDLReport *r = RDLTextStylesReport(@[
     @"<BackgroundColor>White</BackgroundColor><BackgroundGradientType>LeftRight"
@@ -3939,10 +3649,6 @@ static RDLReport *RDLTextStylesReport(NSArray<NSString *> *styles) {
 
 #pragma mark - Background images
 
-// Style/BackgroundImage: an embedded image placed once in the middle of its box,
-// and an external one -- named by an expression -- stretched to fit. Both are
-// resolved onto what is laid out, the HTML draws them, and they survive a save.
-// BackgroundImage used to be ignored.
 - (void)testBackgroundImagesAreResolvedDrawnAndKept {
   NSString *dot = @"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
   NSString *xml = [NSString
@@ -3998,9 +3704,6 @@ static RDLReport *RDLTextStylesReport(NSArray<NSString *> *styles) {
 
 #pragma mark - Text effects
 
-// TextEffect -- a shadow in ShadowColor, ShadowOffset down and to the right; an
-// outline; raised text -- and UnicodeBiDi reach the HTML and survive a save.
-// All were ignored.
 - (void)testTextEffectsAndUnicodeBiDiAreDrawnAndKept {
   RDLReport *r = RDLTextStylesReport(@[
     @"<TextEffect>Shadow</TextEffect><ShadowColor>#80000000</ShadowColor>"
@@ -4042,8 +3745,6 @@ static RDLTextbox *RDLGrowingBox(NSString *name, NSString *value, CGFloat left) 
   return tb;
 }
 
-// A growing box is as tall as its text is in the font it is drawn in. The
-// estimate counted characters, so narrow letters grew a box as far as wide ones.
 - (void)testGrowingTextIsMeasuredWithItsFont {
   RDLReport *r = [RDLReport emptyReportNamed:@"Widths"];
   NSMutableArray *narrow = [NSMutableArray array], *wide = [NSMutableArray array];
@@ -4062,8 +3763,6 @@ static RDLTextbox *RDLGrowingBox(NSString *name, NSString *value, CGFloat left) 
                                               b.h, t.h]);
 }
 
-// Rich text is measured in its runs' own fonts: a 20pt run grows the box past
-// the same words at the box's 10pt.
 - (void)testRichTextIsMeasuredInItsRunsFonts {
   RDLReport *r = [RDLReport emptyReportNamed:@"Sizes"];
   NSString *words = @"several short words that wrap across the box";
@@ -4110,8 +3809,6 @@ static CGFloat RDLHeightOfItemNamed(NSArray<RDLLaidOutPage *> *pages, NSString *
   return 0;
 }
 
-// SpaceBefore puts room above a paragraph, and LeftIndent narrows its lines, so
-// a growing box grows for both. Neither used to be read.
 - (void)testParagraphSpacingAndIndentsShapeTheText {
   RDLReport *r = [RDLReport emptyReportNamed:@"Paragraphs"];
   NSString *words = @"words enough to wrap several times in a narrow box of text";
@@ -4143,9 +3840,6 @@ static CGFloat RDLHeightOfItemNamed(NSArray<RDLLaidOutPage *> *pages, NSString *
                                               in, p]);
 }
 
-// Numbered and bulleted list items get their markers, numbered per level and
-// started again after a paragraph that is not in the list; the HTML lays the
-// paragraphs out the same way, and all of it survives a save.
 - (void)testListsAndParagraphLayoutReachHTMLAndTheFile {
   NSString *xml =
       @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2016/01/"
@@ -4190,9 +3884,6 @@ static CGFloat RDLHeightOfItemNamed(NSArray<RDLLaidOutPage *> *pages, NSString *
 }
 
 
-// A run's style and a paragraph's may be expressions, as an item's may. They
-// were read as constants: Color kept "=..." as a colour name, and FontWeight,
-// FontSize and TextAlign were dropped with an "unrecognised" warning.
 - (void)testRunAndParagraphStyleExpressionsAreEvaluatedAndKept {
   NSString *xml =
       @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2016/01/"
@@ -4236,9 +3927,6 @@ static CGFloat RDLHeightOfItemNamed(NSArray<RDLLaidOutPage *> *pages, NSString *
 }
 
 
-// A text run has a Label, a ToolTip and an ActionInfo of its own. None of them
-// was read, and a box of one plain run with any of them -- or one paragraph
-// laid out its own way -- was flattened into its value and lost the lot.
 - (void)testRunLabelsToolTipsAndLinksAreEvaluatedRenderedAndKept {
   NSString *xml =
       @"<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2016/01/"
@@ -4302,10 +3990,7 @@ static RDLLaidOutRun *RDLRunNamed(NSArray<RDLLaidOutParagraph *> *paragraphs, NS
   return nil;
 }
 
-// A run marked MarkupType=HTML is read as the small subset of HTML RDLMarkup
-// knows: its blocks become paragraphs and list items, its inline tags styles and
-// links, and anything else is ignored with its text kept. It used to be shown
-// as the markup itself -- which is still what a run without the flag shows.
+// A run without the flag still shows the markup itself.
 - (void)testHTMLMarkupInARunBecomesParagraphsStylesAndLinks {
   NSString *markup =
       @"<h1>Title</h1>\n  <p>A <b>bold</b> &amp; <FONT color=\"#FF0000\" face=\"'Courier New', mono\" "
@@ -4395,10 +4080,6 @@ static RDLLaidOutRun *RDLRunNamed(NSArray<RDLLaidOutParagraph *> *paragraphs, NS
 }
 
 
-// A row taller than any page is split across pages, and cut between two lines
-// of its text rather than through one: each page shows the lines that fit, the
-// next goes on from the line after, and what follows the row comes after its
-// last piece. It used to be drawn across the boundary and cut at the body band.
 - (void)testARowTallerThanAPageIsSplitBetweenLines {
   RDLReport *r = RDLShortPages(@"Long notes");
   RDLDataSet *ds = [[RDLDataSet alloc] init];
@@ -4507,9 +4188,7 @@ static RDLChart *RDLSalesChart(RDLReport *r) {
   return nil;
 }
 
-// A 2005 data label is hidden unless it says Visible, as an omitted Boolean is
-// false. It used to be shown, so a label that only set a Format put numbers on
-// a chart that had none -- and its Style, Value and Position came across still.
+// An omitted Boolean is false.
 - (void)testA2005DataLabelIsHiddenUnlessItSaysVisible {
   NSString *xml = [RDLLegacyChartRDL() stringByReplacingOccurrencesOfString:@"<DataLabel><Visible>true</Visible>"
                                                                   withString:@"<DataLabel>"];
@@ -4526,10 +4205,6 @@ static RDLChart *RDLSalesChart(RDLReport *r) {
       XCTFail(@"%@", [NSString stringWithFormat:@"a hidden label should draw nothing: %@", s.labels]);
 }
 
-// A data label says what its Label asks for at each point: chart keywords
-// filled in and formatted, an expression over the point's own rows, or the
-// value in the label's Format. Labels used to be the bare value, and only on
-// bars and pies.
 - (void)testChartDataLabelsSayWhatTheLabelAsksForAtEveryPoint {
   RDLReport *r = [RDLParser reportFromXMLString:RDLLegacyChartRDL() error:NULL];
   RDLChart *chart = RDLSalesChart(r);
@@ -4561,9 +4236,6 @@ static RDLChartShape *RDLChartTextNamed(NSArray<RDLChartShape *> *shapes, NSStri
   return nil;
 }
 
-// A label sits where its Position says -- below a line's point, above it, or
-// beyond the edge of a pie slice -- in its own colour. A line had no labels at
-// all, and a pie's were always a percentage in the middle of the slice.
 - (void)testChartDataLabelsAreDrawnWhereTheirPositionSays {
   RDLReport *r = [RDLParser reportFromXMLString:RDLLegacyChartRDL() error:NULL];
   RDLChart *chart = RDLSalesChart(r);
@@ -4626,10 +4298,7 @@ static NSString *RDLReplacing(NSString *text, NSString *what, NSString *with) {
   return [text stringByReplacingOccurrencesOfString:what withString:with];
 }
 
-// A 2005 legend's Style and Layout, a title's Style, an axis' Style and its
-// title's Style and Position come across the upgrade. Only captions, the
-// legend's visibility and its position did; a legend with no Layout keeps
-// 2005's default, Column, which 2008's is not.
+// A legend with no Layout keeps 2005's default, Column, which 2008's is not.
 - (void)testA2005ChartsLegendTitleAndAxisStylesComeAcross {
   NSString *xml = RDLLegacyChartRDL();
   xml = RDLReplacing(xml, @"<Legend><Visible>true</Visible><Position>BottomCenter</Position></Legend>",
@@ -4664,8 +4333,7 @@ static NSString *RDLReplacing(NSString *text, NSString *what, NSString *with) {
     XCTFail(@"%@", [NSString stringWithFormat:@"a 2005 legend with no Layout is a Column: %ld", (long)plain.legendLayout]);
 }
 
-// A legend that names no Position is at the top right, as the spec says, not
-// halfway down; and a value axis with a Format writes its numbers in it.
+// The spec's default Position is the top right.
 - (void)testAChartLegendDefaultsToRightTopAndAxisNumbersTakeTheAxisFormat {
   NSString *xml = RDLReplacing(RDLLegacyChartRDL(), @"<Position>BottomCenter</Position></Legend>", @"</Legend>");
   RDLReport *r = [RDLParser reportFromXMLString:xml error:NULL];
@@ -4683,7 +4351,6 @@ static NSString *RDLReplacing(NSString *text, NSString *what, NSString *with) {
     XCTFail(@"%@", @"the axis should be drawn with its formatted numbers");
 }
 
-// The legend's swatches, one a series, in series order.
 static NSArray<RDLChartShape *> *RDLLegendSwatches(NSArray<RDLChartShape *> *shapes, RDLLaidOutChart *laid) {
   NSMutableArray<RDLChartShape *> *out = [NSMutableArray array];
   for (RDLLaidOutChartSeries *s in laid.chartSeries)
@@ -4696,11 +4363,6 @@ static NSArray<RDLChartShape *> *RDLLegendSwatches(NSArray<RDLChartShape *> *sha
   return out;
 }
 
-// A legend sits and lays out its items where its Position and Layout say, in
-// its Style's font with its box's background and border; a title sits on the
-// side its Position names, turned on the left; axis labels and titles take
-// their styles and positions. Legends only knew four sides, and nothing took a
-// style at all.
 - (void)testChartLegendTitleAndAxesAreDrawnWhereAndHowTheirStylesSay {
   RDLReport *r = [RDLParser reportFromXMLString:RDLLegacyChartRDL() error:NULL];
   RDLChart *chart = RDLSalesChart(r);
@@ -4768,8 +4430,7 @@ static NSArray<RDLChartShape *> *RDLLegendSwatches(NSArray<RDLChartShape *> *sha
 }
 
 
-// A 2005 data point's fill is its Style's BackgroundColor; from 2008 it is its
-// Color, which is what it comes across as. Its Style did not come across at all.
+// From 2008 a data point's fill is its Color, not its Style's BackgroundColor.
 - (void)testA2005DataPointsFillComesAcrossAsItsColor {
   NSString *values = @"<DataValues><DataValue><Value>=Sum(Fields!Amount.Value)</Value></DataValue></DataValues>";
   NSString *xml = RDLReplacing(RDLLegacyChartRDL(), values,
@@ -4792,11 +4453,6 @@ static NSUInteger RDLShapesFilled(NSArray<RDLChartShape *> *shapes, RDLChartShap
   return n;
 }
 
-// A chart's colours come from its palette -- Microsoft's colours for a named
-// one, a pie's slices one each from it, a Custom palette's own colours or
-// white -- and a series' Color overrides the palette, and a data point's
-// Color, worked out for each point, overrides that. Pies ignored the palette,
-// and no Style coloured anything.
 - (void)testChartColoursComeFromThePaletteTheSeriesAndEachPoint {
   RDLReport *r = [RDLParser reportFromXMLString:RDLLegacyChartRDL() error:NULL];
   RDLChart *chart = RDLSalesChart(r);
@@ -4848,11 +4504,7 @@ static NSUInteger RDLShapesFilled(NSArray<RDLChartShape *> *shapes, RDLChartShap
 }
 
 
-// A 2005 axis says its tick marks -- none unless it names them -- its minor
-// grid lines and tick marks at its MinorInterval, its Margin -- false unless it
-// says true -- and the ends of its scale as Min and Max. Only its major grid
-// lines and tick mark type came across, so 2005 charts gained tick marks, and
-// lost minor lines, margins and their scale.
+// A 2005 axis has no tick marks unless it names them, and no margin unless it says true.
 - (void)testA2005AxisSaysItsTickMarksMinorLinesMarginAndRange {
   NSString *xml = RDLReplacing(RDLLegacyChartRDL(), @"<ValueAxis><Axis><Title><Caption>Money</Caption></Title>",
                                @"<ValueAxis><Axis><Title><Caption>Money</Caption></Title><Min>0</Min><Max>100</Max>"
@@ -4888,11 +4540,6 @@ static NSArray<RDLChartShape *> *RDLChartLines(NSArray<RDLChartShape *> *shapes,
   return lines;
 }
 
-// An axis draws its grid lines -- the category axis' too -- and its minor grid
-// lines between the major ones, its tick marks at their length, and its labels
-// LabelInterval apart; and a line on an axis with no margin runs from one end of
-// the axis to the other. No tick mark, category grid line or minor line was
-// drawn, and every axis had a margin.
 - (void)testChartAxesDrawTheirLinesMarksAndLabelsWhereTheySay {
   RDLReport *r = [RDLParser reportFromXMLString:RDLLegacyChartRDL() error:NULL];
   RDLChart *chart = RDLSalesChart(r);
@@ -4957,10 +4604,7 @@ static NSArray<RDLChartShape *> *RDLChartLines(NSArray<RDLChartShape *> *shapes,
 }
 
 
-// A 2005 marker is None unless it names a Type and a Size, so an empty one --
-// on every line chart in the corpus -- draws nothing; it used to become Auto.
-// One that names both keeps them. A 2005 data value says what it is by its
-// Name, or by its order: the value, then X, then a bubble's Size.
+// An empty 2005 marker, on every line chart in the corpus, draws nothing.
 - (void)testA2005MarkerAndDataValuesComeAcrossAsTheySay {
   RDLReport *r = [RDLParser reportFromXMLString:RDLLegacyChartRDL() error:NULL];
   RDLChart *chart = RDLSalesChart(r);
@@ -4994,10 +4638,7 @@ static NSArray<RDLChartShape *> *RDLChartLines(NSArray<RDLChartShape *> *shapes,
                                               [series.x source]]);
 }
 
-// Markers are drawn in their shape and size -- Auto a different shape for each
-// series -- scatter points sit at their X on a scale of numbers, and bubbles are
-// as big as their Size, from 3% to 15% of the chart. Markers were one small dot,
-// scatter points sat at their category, and every bubble was one size.
+// Bubbles range from 3% to 15% of the chart.
 - (void)testChartMarkersScatterXAndBubbleSizesAreDrawn {
   RDLReport *r = [RDLParser reportFromXMLString:RDLLegacyChartRDL() error:NULL];
   RDLChart *chart = RDLSalesChart(r);
@@ -5068,7 +4709,6 @@ static NSArray<RDLChartShape *> *RDLChartLines(NSArray<RDLChartShape *> *shapes,
 }
 
 
-// The points of the polyline drawn in `color`, or nil when none is.
 static NSArray<NSValue *> *RDLPolylineIn(NSArray<RDLChartShape *> *shapes, NSString *color) {
   for (RDLChartShape *shape in shapes)
     if (shape.kind == RDLChartShapePolyline && [shape.stroke isEqualToString:color])
@@ -5076,7 +4716,6 @@ static NSArray<NSValue *> *RDLPolylineIn(NSArray<RDLChartShape *> *shapes, NSStr
   return nil;
 }
 
-// A line chart of the sales, labels off.
 static RDLChart *RDLSalesLineChart(RDLReport *r) {
   RDLChart *chart = RDLSalesChart(r);
   RDLChartSeries *series = [chart.series firstObject];
@@ -5086,9 +4725,6 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
   return chart;
 }
 
-// A series plotted against a secondary value axis is drawn on that axis' own
-// scale, with the axis' numbers on its side of the plot -- the right, when its
-// Location is Opposite. Every series used to share the first axis.
 - (void)testASeriesOnASecondaryValueAxisIsDrawnOnItsOwnScale {
   RDLReport *r = [RDLParser reportFromXMLString:RDLLegacyChartRDL() error:NULL];
   RDLChart *chart = RDLSalesLineChart(r);
@@ -5145,9 +4781,6 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
                                               right, left]);
 }
 
-// A chart with no rows says its ChartNoDataMessage in place of its plot --
-// across the middle, or where its Position puts it -- and a chart with data
-// does not. It used to draw empty axes.
 - (void)testAChartWithNoDataSaysItsNoDataMessage {
   RDLReport *r = [RDLParser reportFromXMLString:RDLLegacyChartRDL() error:NULL];
   RDLChart *chart = RDLSalesLineChart(r);
@@ -5178,9 +4811,6 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
                                               NSStringFromRect(message.rect)]);
 }
 
-// A stepped line runs along to each point's category and then up or down to
-// its value, and a smooth line curves through its points. Both used to be
-// drawn straight, and a stepped line was warned about.
 - (void)testSteppedAndSmoothLinesRunAsTheySay {
   RDLReport *r = [RDLParser reportFromXMLString:RDLLegacyChartRDL() error:NULL];
   RDLChart *chart = RDLSalesLineChart(r);
@@ -5227,9 +4857,7 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
 }
 
 
-// A 2005 chart's category groupings are levels, the first the outermost, so the
-// second comes across inside the first. They used to come across side by side,
-// and only the first was used.
+// A 2005 chart's category groupings are levels, the first the outermost.
 - (void)testA2005ChartsGroupingsComeAcrossNested {
   NSString *xml = RDLReplacing(RDLLegacyChartRDL(), @"</CategoryGrouping></CategoryGroupings>",
                                @"</CategoryGrouping><CategoryGrouping><DynamicCategories><Grouping Name=\"KindInYear\">"
@@ -5245,10 +4873,6 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
                                               (unsigned long)[year.members count]]);
 }
 
-// Nested category groups make a category for each inner group within each
-// outer one, labelled with the inner label along the axis and the outer label
-// once, in a row beneath, across the categories it spans. Nested series groups
-// make a series for each pair, named by both. Only the outermost group was used.
 - (void)testNestedChartGroupsMakeCategoriesAndSeriesForEveryPair {
   RDLReport *r = [RDLParser reportFromXMLString:RDLLegacyChartRDL() error:NULL];
   RDLChart *chart = RDLSalesChart(r);
@@ -5307,10 +4931,7 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
 }
 
 
-// A 2005 stock chart is a 2008 range chart -- a candlestick, or a stock chart --
-// and its unnamed data values are its high, low, open and close, or for
-// HighLowClose its high, low and close. It used to come across as a Stock
-// series, which 2008 does not have, drawn as columns of its first value.
+// 2008 has no Stock series type: it is a range chart, unnamed values high, low, open, close.
 - (void)testA2005StockChartComesAcrossAsARangeChart {
   NSString *(^valuesOf)(NSArray<NSString *> *) = ^NSString *(NSArray<NSString *> *expressions) {
     NSMutableString *out = [NSMutableString stringWithString:@"<DataValues>"];
@@ -5345,17 +4966,13 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
                                               [hlc.high source], [hlc.low source], [hlc.start source], [hlc.end source]]);
 }
 
-// A range fills between each point's low and high; a range column runs from
-// low to high; a stock chart marks its open left of the line from low to high
-// and its close right of it; a candlestick's body runs from open to close.
-// Each used to be drawn as columns of one value.
 - (void)testRangeStockAndCandlestickChartsAreDrawnFromTheirValues {
   RDLReport *r = [RDLParser reportFromXMLString:RDLLegacyChartRDL() error:NULL];
   RDLChart *chart = RDLSalesChart(r);
   RDLChartSeries *series = [chart.series firstObject];
   [series setDataLabel:nil];
   [chart.seriesMembers removeAllObjects];
-  // No legend, whose swatch would be one more box in the series' colour.
+  // A legend swatch would be one more box in the series' colour.
   chart.legendHidden = YES;
   chart.subtype = series.subtype = RDLChartSubtypePlain;
   series.value = nil;
@@ -5441,9 +5058,6 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
 }
 
 
-// A funnel stacks a band for each point from the top, each as tall as its share
-// of the total and narrowing towards the neck; a pyramid stacks them from its
-// base up to a point. Both used to be drawn as columns.
 - (void)testFunnelsAndPyramidsStackABandForEachPoint {
   RDLReport *r = [RDLParser reportFromXMLString:RDLLegacyChartRDL() error:NULL];
   RDLChart *chart = RDLSalesChart(r);
@@ -5514,11 +5128,6 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
 }
 
 
-// A radar chart spaces its categories evenly round a circle, clockwise from
-// twelve o'clock, each point as far out as its value on rings at the value
-// axis' steps, and fills the shape they make; a polar chart joins the same
-// points with a line that does not close. The rings are outlined in the HTML
-// too. Both used to be drawn as columns.
 - (void)testRadarAndPolarChartsPlaceEachCategoryRoundACircle {
   RDLReport *r = [RDLParser reportFromXMLString:RDLLegacyChartRDL() error:NULL];
   RDLChart *chart = RDLSalesChart(r);
@@ -5582,10 +5191,6 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
     XCTFail(@"%@", @"the rings should be outlined in the HTML");
 }
 
-// RowNumber counts in the scope it names: Nothing the innermost, a group's name
-// that group's instance, the dataset's name the whole data region, each in the
-// order the rows are shown. The scope used to be ignored, so every one was the
-// innermost count.
 - (void)testRowNumberCountsInTheScopeItNames {
   RDLReport *r = [RDLReport emptyReportNamed:@"Numbered"];
   RDLDataSet *ds = [[RDLDataSet alloc] init];
@@ -5636,9 +5241,7 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
     XCTFail(@"%@", [NSString stringWithFormat:@"RowNumber by group, by dataset and innermost: %@, want %@", texts, want]);
 }
 
-// Nothing is a group of its own, apart from "", as SSRS groups them; and a text
-// box or a variable that is Nothing is Nothing to ReportItems and Variables.
-// Nothing and "" were one group, and both were "" there.
+// As SSRS groups them.
 - (void)testNothingIsAGroupApartFromTheEmptyString {
   RDLReport *r = [RDLReport emptyReportNamed:@"Blanks"];
   RDLDataSet *ds = [[RDLDataSet alloc] init];
@@ -5709,14 +5312,7 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
     XCTFail(@"%@", [NSString stringWithFormat:@"a text box and a variable that are Nothing should be: %@", texts]);
 }
 
-// A dataset's text compares where its data is processed as the dataset says.
-// With CaseSensitivity, AccentSensitivity, WidthSensitivity and
-// KanatypeSensitivity left to Auto -- and a document's provider says False --
-// "apple" and "Apple", "resume" and "résumé", "ABC" and its full-width form,
-// and hiragana and katakana are one group each and equal to a filter; True
-// keeps them apart. Collation orders the text in its locale. Groups were keyed
-// on the text as written, filters ignored case always, and the settings were
-// not read.
+// Left to Auto, a document's provider says False for each sensitivity.
 - (void)testADataSetsTextComparesAsItsSettingsSay {
   NSArray<NSString *> * (^render)(NSArray<NSString *> *, NSString *, BOOL, void (^)(RDLDataSet *)) =
       ^NSArray<NSString *> *(NSArray<NSString *> *names, NSString *cellValue, BOOL sorted, void (^configure)(RDLDataSet *)) {
@@ -5803,8 +5399,7 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
     ds.filters = [NSMutableArray arrayWithObject:equalToAPPLE()];
     ds.caseSensitivity = RDLAutoBooleanTrue;
   });
-  // A tablix whose rows are all filtered away still lays out its one empty
-  // detail row, so what is asked is that no apple is among what is left.
+  // A tablix whose rows are all filtered away still lays out its one empty detail row.
   BOOL appleLeft = NO;
   for (NSString *text in strict)
     if ([[text lowercaseString] hasPrefix:@"apple"])
@@ -5825,15 +5420,7 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
     XCTFail(@"%@", [NSString stringWithFormat:@"Collation should order in its locale: %@ and %@", english, swedish]);
 }
 
-// An image as its Source and Sizing say. AutoSize, MS-RDL's default, lays the
-// box out at the image's own size -- its pixels at 96 dpi when it states no
-// resolution -- and what is below it moves as it grows; Fit keeps its box. A
-// Database image is the bytes its value evaluates to, with the MIMEType it
-// declares; an external one is read beside the report through the host's
-// binder, its type read off its bytes, and with no binder a relative path is not
-// read at all. HTML draws what the layout sized. AutoSize was drawn scaled into
-// the design box, a Database image drew nothing, and a relative external image
-// reached no PDF.
+// AutoSize, MS-RDL's default, uses the image's pixels at 96 dpi when it states no resolution.
 - (void)testImagesAreReadAndSizedAsTheirSourceAndSizingSay {
   NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
                                                                   pixelsWide:192
@@ -5930,12 +5517,7 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
   [[NSFileManager defaultManager] removeItemAtPath:folder error:NULL];
 }
 
-// A page as its settings say. Columns lay the body out in that many columns
-// across each PDF page, each as wide as the report and ColumnSpacing apart --
-// HTML, like SSRS's interactive renderers, keeps one; Page/Style is painted
-// inside the margins behind everything; and a rectangle whose contents grow
-// keeps the space below them unless the report consumes it. Columns and
-// Page/Style were not read, and the space was always consumed.
+// HTML, like SSRS's interactive renderers, keeps one column.
 - (void)testPagesTakeColumnsStyleAndContainerWhitespace {
   RDLReport *r = [RDLReport emptyReportNamed:@"Paged"];
   r.width = 2;
@@ -6019,8 +5601,6 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
   if (kept - consumed < 0.5)
     XCTFail(@"%@", [NSString stringWithFormat:@"keeping the space should move what is below further: %g against %g", kept, consumed]);
 
-  // The body too: a page-high body whose text grows keeps the space below it,
-  // and so runs onto a second page, unless it consumes that space.
   NSUInteger (^pagesOf)(BOOL) = ^NSUInteger(BOOL consume) {
     RDLReport *b = [RDLReport emptyReportNamed:@"Grown"];
     b.consumeContainerWhitespace = consume;
@@ -6047,9 +5627,6 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
 }
 
 
-// A page header's and footer's Style is painted behind them, across the page
-// between the margins, and only on the pages they appear on. Every band's
-// background is above the page's own, which is under everything.
 - (void)testPageSectionBackgroundsArePaintedAboveThePagesOwn {
   RDLReport *r = [RDLReport emptyReportNamed:@"Sections"];
   r.page.pageWidth = 8.5;
@@ -6094,10 +5671,7 @@ static RDLChart *RDLSalesLineChart(RDLReport *r) {
     XCTFail(@"%@", @"a footer that is not on the page should not paint there");
 }
 
-// A 2010 chart over the Readings dataset: a category for each day, and one
-// series of each day's Consumption, of the given type. `member` goes inside the
-// category ChartMember after its Group: SortExpressions, as Report Builder
-// writes them there.
+// `member` goes inside the category ChartMember after its Group, as Report Builder writes it.
 static NSString *RDLReadingsChartRDL(NSString *type, NSString *member) {
   return [NSString
       stringWithFormat:
@@ -6133,13 +5707,9 @@ static RDLLaidOutChart *RDLFirstLaidOutChart(NSArray<RDLLaidOutPage *> *pages) {
   return nil;
 }
 
-// A series that is Nothing in its first category -- the first fill-up, which has
-// no consumption yet -- is an empty point there and plotted everywhere else, on
-// a value axis that reaches its values, as SSRS does: a line leaves a gap, a
-// column chart no bar. The whole series used to be lost and the axis left at 0..1.
+// The first fill-up has no consumption yet; SSRS plots the rest of the series.
 - (void)testAChartSeriesEmptyInItsFirstCategoryIsPlottedElsewhere {
-  // Rows alike but for the missing key -- the same class of dictionary, which
-  // is what let a field's first miss stand for every row after it.
+  // The same class of dictionary is what let a field's first miss stand for every row after it.
   NSArray *datas = @[
     @"[{\"When\":\"2026-08-02\",\"Station\":\"Shell\",\"Cost\":70},"
     @"{\"When\":\"2026-08-20\",\"Station\":\"Aral\",\"Consumption\":6.17},"
@@ -6168,7 +5738,6 @@ static RDLLaidOutChart *RDLFirstLaidOutChart(NSArray<RDLLaidOutPage *> *pages) {
       if (laid.axisMaximum < 6.28 || laid.axisMaximum > 10)
         XCTFail(@"%@", [NSString stringWithFormat:@"%@: the value axis reaches the values: %g..%g", type,
                                                   laid.axisMinimum, laid.axisMaximum]);
-      // Drawn: a line through the two points, or a column at each.
       NSUInteger marks = 0;
       for (RDLChartShape *shape in [RDLChartRenderer shapesForChart:laid inRect:NSMakeRect(0, 0, 320, 200)]) {
         if (![shape.fill isEqualToString:series.color] && ![shape.stroke isEqualToString:series.color])
@@ -6186,8 +5755,6 @@ static RDLLaidOutChart *RDLFirstLaidOutChart(NSArray<RDLLaidOutPage *> *pages) {
     }
 }
 
-// A category ChartMember's SortExpressions put its categories in their order:
-// by the group's value either way, or by an aggregate over each category's rows.
 - (void)testAChartCategoryMembersSortExpressionsOrderItsCategories {
   NSString *json = @"[{\"When\":\"b\",\"Consumption\":1},{\"When\":\"c\",\"Consumption\":5},"
                    @"{\"When\":\"a\",\"Consumption\":2},{\"When\":\"b\",\"Consumption\":2}]";

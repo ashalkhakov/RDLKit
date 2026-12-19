@@ -1,7 +1,6 @@
 #import "RDLPageGeometry.h"
 #import "RDLKit.h"
 
-
 NSString * const RDLHandleMove = @"move";
 const CGFloat RDLTablixHandleBand = 12.0;
 
@@ -37,17 +36,10 @@ NSRect RDLRectBetween(NSPoint a, NSPoint b) {
 NSString * const RDLHandleEast = @"e";
 NSString * const RDLHandleSouth = @"s";
 
-
-// The canvas leaves this much room around the paper, and the drag handles are
-// this big. Both are geometry, so they live with the rest of it rather than
-// being redefined by each caller.
 static const CGFloat kCanvasPadding = 48.0;
 static const CGFloat kPaperTopInset = 36.0;
 static const CGFloat kHandleSize = 8.0;
-// How near a column's border counts as being on it. Three points was a target
-// a tenth of an inch wide on paper and thinner than that on screen at a small
-// zoom; five is still precise enough to pick one border out of two a quarter
-// of an inch apart.
+// Wide enough to pick one border out of two a quarter inch apart; three points was too small a target.
 static const CGFloat kColumnBorderSlop = 5.0;
 
 @interface RDLBandFrame ()
@@ -72,7 +64,6 @@ static const CGFloat kColumnBorderSlop = 5.0;
   g->_canvasSize = NSMakeSize(page.pageWidth * scale + kCanvasPadding * 2,
                               page.pageHeight * scale + kCanvasPadding * 2);
 
-  // Bands stack down the page inside the margins, in RDLReport.bandKeys order.
   CGFloat x = NSMinX(g->_paperRect) + page.leftMargin * scale;
   CGFloat y = NSMinY(g->_paperRect) + page.topMargin * scale;
   CGFloat contentWidth =
@@ -99,9 +90,7 @@ static const CGFloat kColumnBorderSlop = 5.0;
                     report.page.pageHeight * scale + kCanvasPadding * 2);
 }
 
-// Between one bracket and the next out, and how far the ends turn in. Constants
-// rather than numbers in the drawing code: the renderer and anything checking
-// the layout have to agree about where a bracket is.
+// Shared by the renderer and layout checks, which must agree on where a bracket is.
 static const CGFloat kRDLBracketStep = 9;
 static const CGFloat kRDLBracketTick = 4;
 static const CGFloat kRDLBracketGap = 3;
@@ -134,8 +123,7 @@ static const CGFloat kRDLBracketGap = 3;
 
 - (NSRect)rectForItem:(RDLItem *)item origin:(NSPoint)origin {
   CGFloat scale = RDLPointsPerInch;
-  // A point of size either way, so a rule -- which is nothing at all across
-  // its own thickness -- still has a box to draw and to hit.
+  // At least a point either way, so a rule still has a box to draw and hit.
   return NSMakeRect(origin.x + item.left * scale, origin.y + item.top * scale,
                     MAX(1, item.width * scale), MAX(1, item.height * scale));
 }
@@ -153,14 +141,10 @@ static const CGFloat kRDLBracketGap = 3;
         *outRect = r;
       return YES;
     }
-    // A Rectangle's children are positioned against its own top-left.
     if ([it.childItems count] &&
         [self findItem:target inItems:it.childItems origin:NSMakePoint(NSMinX(r), NSMinY(r))
                   rect:outRect])
       return YES;
-    // A tablix is a container too: each cell of its grid holds one item, whose
-    // rect is the cell's -- and whatever that item holds is positioned against
-    // the cell, the way a Rectangle's children are.
     if ([it isKindOfClass:[RDLTablix class]] &&
         [self findItem:target inTablix:(RDLTablix *)it itemRect:r rect:outRect])
       return YES;
@@ -215,8 +199,7 @@ static const CGFloat kRDLBracketGap = 3;
 #pragma mark - Hit testing
 
 NSArray<NSString *> *RDLHandleKinds(void) {
-  // Corners before sides: a corner grip overlaps the two sides it lies
-  // between, and taking hold of it means both edges.
+  // Corners before sides: a corner grip overlaps both sides.
   return @[ RDLHandleNorthWest, RDLHandleNorthEast, RDLHandleSouthWest, RDLHandleSouthEast,
             RDLHandleNorth, RDLHandleSouth, RDLHandleWest, RDLHandleEast ];
 }
@@ -248,7 +231,6 @@ NSRect RDLRectResizedByHandle(NSRect r, NSString *kind, NSSize delta, CGFloat le
                [kind isEqualToString:RDLHandleNorthEast];
   BOOL south = [kind isEqualToString:RDLHandleSouthWest] || [kind isEqualToString:RDLHandleSouth] ||
                [kind isEqualToString:RDLHandleSouthEast];
-  // Never smaller than `least`, so a box is never dragged inside out.
   if (west) {
     CGFloat x = MIN(NSMinX(r) + delta.width, NSMaxX(r) - least);
     r.size.width = NSMaxX(r) - x;
@@ -266,11 +248,7 @@ NSRect RDLRectResizedByHandle(NSRect r, NSString *kind, NSSize delta, CGFloat le
   return r;
 }
 
-// A rule has no thickness to aim at: a horizontal line's box is a few
-// hundredths of an inch tall at most, and a flat one has no height at all, so
-// clicking it is a matter of luck. The hit test is given a few points either
-// side of the thin axis -- selection only; the line's own box is untouched, and
-// so is where its handles are drawn.
+// Hit-test slop around a line's thin axis; selection only, the line's box is untouched.
 static const CGFloat kRDLLineGrabSlop = 4.0;
 
 static NSRect RDLGrabRectOfItem(RDLItem *item, NSRect r) {
@@ -283,8 +261,6 @@ static NSRect RDLGrabRectOfItem(RDLItem *item, NSRect r) {
   return r;
 }
 
-// Which part of `rect` the point is on: a resize handle, the body, or nothing.
-// Only the item showing grips offers them.
 static NSString *RDLHandleAt(NSRect r, NSPoint p, BOOL hasHandles) {
   for (NSString *kind in hasHandles ? RDLHandleKinds() : @[])
     if (NSPointInRect(p, RDLHandleRectOfKind(kind, r)))
@@ -299,7 +275,6 @@ static NSString *RDLHandleAt(NSRect r, NSPoint p, BOOL hasHandles) {
                    point:(NSPoint)point
                     kind:(NSString **)outKind
                     rect:(NSRect *)outRect {
-  // What is painted last is on top, so it is searched first.
   for (RDLItem *it in [RDLItemsInPaintOrder(items) reverseObjectEnumerator]) {
     NSRect r = [self rectForItem:it origin:origin];
     if ([it.childItems count]) {
@@ -320,10 +295,7 @@ static NSString *RDLHandleAt(NSRect r, NSPoint p, BOOL hasHandles) {
       if (inCell)
         return inCell;
     }
-    // The handle band: outside the grid, so it is not a cell, and it is what
-    // selects and drags the whole region. Only the engaged tablix has one --
-    // an unselected region has no band drawn, and a target nobody can see is
-    // a click stolen from whatever is really there.
+    // Only the engaged tablix has a handle band; an invisible target would steal clicks.
     if (it == _engagedTablix && !NSPointInRect(point, r) &&
         NSPointInRect(point, RDLTablixHandleRect(r))) {
       if (outKind)
@@ -344,10 +316,7 @@ static NSString *RDLHandleAt(NSRect r, NSPoint p, BOOL hasHandles) {
   return nil;
 }
 
-// The item in the cell under `point`. Whatever that item contains is searched
-// first, so a text box inside a Rectangle inside a cell is what a click on it
-// selects -- and that one can be moved, because it has a position of its own
-// inside the Rectangle. The cell's own item cannot: the cell places it.
+// Searches the cell item's contents first; the cell item itself is placed by the cell, not movable.
 - (RDLItem *)itemInTablix:(RDLTablix *)tablix
                  itemRect:(NSRect)itemRect
                     point:(NSPoint)point
@@ -451,8 +420,7 @@ static NSString *RDLHandleAt(NSRect r, NSPoint p, BOOL hasHandles) {
       [outItems addObject:it];
       [outRects addObject:[NSValue valueWithRect:r]];
     }
-    // Recurse regardless: a report loaded from disk may nest a data region in
-    // a Rectangle even though the designer will not insert one there.
+    // A loaded report may nest a data region in a Rectangle though the designer never inserts one.
     if ([it.childItems count])
       [self collectTablixesIn:it.childItems
                        origin:NSMakePoint(NSMinX(r), NSMinY(r))
@@ -478,9 +446,8 @@ static NSString *RDLHandleAt(NSRect r, NSPoint p, BOOL hasHandles) {
 
 @implementation RDLTablixGeometry
 
-// The preview never draws a row thinner than this, or it stops being clickable.
+// Thinner rows stop being clickable.
 static const CGFloat kMinPreviewRowHeight = 12.0;
-// How wide a column the canvas draws for a tablix with neither body nor specs.
 static const CGFloat kUnbuiltColumnWidth = 60.0;
 
 + (NSUInteger)headerRowCountOf:(RDLTablix *)tablix {
@@ -488,9 +455,7 @@ static const CGFloat kUnbuiltColumnWidth = 60.0;
 }
 
 + (NSUInteger)rowCountOf:(RDLTablix *)tablix {
-  // A crosstab's column headings live in its column hierarchy, not in the
-  // body: without them the canvas showed a pivot table as two unlabelled rows
-  // of sums.
+  // A crosstab's column headings live in its column hierarchy, not the body.
   return [tablix.tablixBody.rows count] + [self headerRowCountOf:tablix];
 }
 
@@ -509,14 +474,9 @@ static const CGFloat kUnbuiltColumnWidth = 60.0;
 
 + (NSUInteger)columnCountOf:(RDLTablix *)tablix {
   NSUInteger n = [tablix.tablixBody.columns count];
-  // A tablix that has not been built yet is described by its column specs,
-  // which is what the designer's scaffolding edits.
   if (n == 0)
     n = [tablix.columnSpecs count];
-  // Grouping renders a header column per level to the left of the body, and
-  // the canvas draws the table the layout engine draws: without them a grouped
-  // table sits 1.2in left of where it prints, and its subtotal row lines up
-  // with the wrong column.
+  // Group header columns are drawn as the layout engine draws them, or the canvas misplaces the table.
   return n + [self headerColumnCountOf:tablix];
 }
 
@@ -540,7 +500,6 @@ static const CGFloat kUnbuiltColumnWidth = 60.0;
   NSArray<RDLTablixColumn *> *columns = tablix.tablixBody.columns;
   if (index < [columns count] && columns[index].width > 0)
     return columns[index].width * RDLPointsPerInch;
-  // A tablix not built yet is described by its column specs.
   NSArray<RDLTablixColumnSpec *> *specs = tablix.columnSpecs ?: @[];
   return index < [specs count] ? specs[index].width * RDLPointsPerInch
                                : kUnbuiltColumnWidth;
@@ -560,9 +519,7 @@ static const CGFloat kUnbuiltColumnWidth = 60.0;
                     [self heightOfRow:row of:tablix]);
 }
 
-// Where a grid position sits in the body, and what covers it there. Spans are
-// the body's -- the header rows and columns are not merged -- so a position
-// outside the body is never covered.
+// Spans are the body's only; header rows and columns are never merged.
 + (RDLTablixCell *)coveringCellOf:(RDLTablix *)tablix
                            gridRow:(NSUInteger)row
                         gridColumn:(NSUInteger)column
@@ -694,8 +651,6 @@ static const CGFloat kUnbuiltColumnWidth = 60.0;
   return (NSUInteger)body < [cells count] ? cells[(NSUInteger)body] : nil;
 }
 
-// A header is drawn once, beside the first body row or column its member
-// spans, and the cells beside the rest are left to it.
 + (RDLItem *)headerItemIn:(RDLTablixHierarchy *)hierarchy level:(NSUInteger)level leaf:(NSUInteger)leaf {
   RDLTablixMember *member = [hierarchy memberWithHeaderAtLevel:level onPathToLeaf:leaf];
   return member != nil && [hierarchy leafRangeOfMember:member].location == leaf ? member.header.item : nil;
@@ -738,7 +693,6 @@ static void RDLCollectGroupLabels(NSArray<RDLTablixMember *> *members, NSUIntege
   NSInteger line = rows ? bodyRow : bodyColumn;
   if (hierarchy == nil || line < 0)
     return nil;
-  // In the headers along the axis: the member whose header this is.
   NSInteger across = rows ? bodyColumn : bodyRow;
   if (across < 0) {
     RDLTablixMember *heading = [hierarchy memberWithHeaderAtLevel:rows ? column : row onPathToLeaf:(NSUInteger)line];
@@ -756,13 +710,11 @@ static void RDLCollectGroupLabels(NSArray<RDLTablixMember *> *members, NSUIntege
   NSUInteger headerRows = [self headerRowCountOf:tablix];
   if (column >= [self headerColumnCountOf:tablix])
     return NO;
-  // Over the row-header columns, in a column-heading row.
   if (row < headerRows) {
     if (outRow)
       *outRow = row;
     return YES;
   }
-  // A table's heading row, where no row member has a header of its own.
   RDLTablixHierarchy *rowHierarchy = tablix.rowHierarchy;
   if (headerRows == 0 && row == 0 && [rowHierarchy memberWithHeaderAtLevel:column onPathToLeaf:0] == nil) {
     if (outRow)
@@ -785,8 +737,6 @@ static void RDLCollectGroupLabels(NSArray<RDLTablixMember *> *members, NSUIntege
   NSUInteger headerCols = [self headerColumnCountOf:tablix];
   if ([self tablix:tablix isCornerAtRow:row column:column cornerRow:NULL])
     return [self cornerCellOf:tablix inRow:row column:column].item;
-  // Over the body, a column-heading row holds the header of the column member
-  // at that level; a row-header column, the row member's.
   if (row < headerRows)
     return [self headerItemIn:tablix.columnHierarchy level:row leaf:column - headerCols];
   if (column < headerCols)
@@ -795,8 +745,6 @@ static void RDLCollectGroupLabels(NSArray<RDLTablixMember *> *members, NSUIntege
   return cell.item;
 }
 
-// Which column of the grid a horizontal position falls in, counting from the
-// left edge. Shared by picking a column up and by working out where it lands.
 + (BOOL)tablix:(RDLTablix *)tablix
       itemRect:(NSRect)itemRect
              x:(CGFloat)x
@@ -812,8 +760,6 @@ static void RDLCollectGroupLabels(NSArray<RDLTablixMember *> *members, NSUIntege
     }
     left += w;
   }
-  // Past the right edge: the place after the last column, which is where a
-  // column dropped off the end belongs.
   if (cols > 0 && x >= left) {
     if (outColumn)
       *outColumn = cols - 1;
@@ -827,7 +773,6 @@ static void RDLCollectGroupLabels(NSArray<RDLTablixMember *> *members, NSUIntege
     handleColumnAtPoint:(NSPoint)point
                  column:(NSUInteger *)outColumn {
   NSRect band = RDLTablixHandleRect(itemRect);
-  // The strip above the grid only, and not the corner square to its left.
   if (point.y < NSMinY(band) || point.y >= NSMinY(itemRect) || point.x < NSMinX(itemRect))
     return NO;
   return [self tablix:tablix itemRect:itemRect x:point.x column:outColumn];
@@ -852,15 +797,13 @@ static void RDLCollectGroupLabels(NSArray<RDLTablixMember *> *members, NSUIntege
   NSUInteger rows = [self rowCountOf:tablix];
   for (NSUInteger r = 0; r < rows; r++)
     gridBottom += [self heightOfRow:r of:tablix];
-  // The handle band above the grid answers as well: that is where Report
-  // Builder's column handles are, and where a hand goes to resize a column.
+  // Report Builder resizes columns from the handle band as well.
   if (point.y < NSMinY(itemRect) - RDLTablixHandleBand || point.y > gridBottom)
     return NO;
   CGFloat x = NSMinX(itemRect);
   for (NSUInteger c = 0; c < headers; c++)
     x += [self widthOfBodyColumn:c of:tablix];
-  // Between body columns only: the last one's right edge is the item's east
-  // handle, and a row-header column is as wide as its group says.
+  // The last column's right edge is the east handle; row-header widths are the group's.
   for (NSUInteger c = headers; c + 1 < columns; c++) {
     x += [self widthOfBodyColumn:c of:tablix];
     if (fabs(point.x - x) <= kColumnBorderSlop) {

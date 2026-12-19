@@ -4,16 +4,12 @@
 #import "RDLReport.h"
 #import "RDLParser.h"
 
-// An element's text as a value: nil for no element.
+// nil for no element.
 RDLValue *RDLValueFromElement(NSXMLElement *el);
-// A chart's kind and variant as RDL writes them, Type and Subtype.
 void RDLChartKindToRDL(RDLChartType kind, RDLChartSubtype variant, NSString **type, NSString **subtype);
-// What was kept from the file and not read -- foreign namespaces and elements
-// -- put back into a root being written.
+// Puts back foreign namespaces and elements that were kept from the file and not read.
 void RDLPutBackPreserved(NSXMLElement *root, RDLReport *report);
 
-// The root a report is written as, before it is a document: the parser reads
-// a report it was handed back through it.
 @interface RDLWriter ()
 - (NSXMLElement *)rootForReport:(RDLReport *)report;
 @end

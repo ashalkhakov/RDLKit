@@ -12,9 +12,7 @@ static NSError *RDLSubreportError(NSInteger code, NSString *message) {
 }
 
 @implementation RDLSubreportLoader {
-  // One entry per resolved path, so a subreport in a detail row is read once
-  // however many rows there are. NSNull marks a name already known to be
-  // unreadable, which keeps a missing file from being retried per row too.
+  // Per resolved path, so a subreport in a detail row is read once; NSNull marks an unreadable one.
   NSMutableDictionary<NSString *, id> *_cache;
   NSMutableArray<NSString *> *_notes;
 }
@@ -51,23 +49,17 @@ static NSError *RDLSubreportError(NSInteger code, NSString *message) {
       [reportName stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
   if ([name length] == 0)
     return nil;
-  // "/salesreports/orderdetails" is a path on a report server. This is a local
-  // viewer, so the leading slash means the base folder rather than the root of
-  // the file system -- resolving it as an absolute path would look outside the
-  // report's own folder for a name the report meant to be beside it.
+  // A local viewer: a leading slash means the base folder, not the file system's root.
   while ([name hasPrefix:@"/"])
     name = [name substringFromIndex:1];
   if ([name length] == 0)
     return nil;
   NSFileManager *fm = [NSFileManager defaultManager];
   NSURL *base = _baseURL ?: [NSURL fileURLWithPath:[fm currentDirectoryPath] isDirectory:YES];
-  // Built as a path rather than as a URL component, because a name may carry
-  // folders of its own ("detail/Crates") and appending it as one component
-  // would escape the slash into part of the file name.
+  // A name may carry folders ("detail/Crates"); a URL component would escape the slash.
   NSString *full = [[base path] stringByAppendingPathComponent:name];
   NSURL *url = [[NSURL fileURLWithPath:full] URLByStandardizingPath];
-  // The name is written without the extension ("Crates"), which is the file
-  // beside it; a name that already ends in .rdl is taken as written.
+  // "Crates" is Crates.rdl beside it.
   if ([[name pathExtension] length] == 0) {
     NSURL *withExtension = [url URLByAppendingPathExtension:@"rdl"];
     if (![fm fileExistsAtPath:[withExtension path]] && [fm fileExistsAtPath:[url path]])
@@ -120,15 +112,10 @@ static NSError *RDLSubreportError(NSInteger code, NSString *message) {
       *error = readError;
     return nil;
   }
-  // A report's name is its file: MS-RDL 2010 has no element for it, and a
-  // Subreport names the definition the same way -- "Crates" is Crates.rdl. So
-  // that is what the loaded definition is called, whatever the parser had to
-  // fall back to.
+  // MS-RDL 2010 has no element for a report's name: it is the file's.
   report.name = [[url lastPathComponent] stringByDeletingPathExtension];
   _cache[key] = report;
-  // Its data, from its own folder -- a subreport beside its own JSON is the
-  // normal arrangement -- but under the parent binder's policy, which is what
-  // decides whether anything remote may be fetched at all.
+  // Its own folder for data, but the parent binder's policy on remote fetches.
   RDLDataBinder *own = [[RDLDataBinder alloc] initWithBaseURL:[url URLByDeletingLastPathComponent]];
   own.providers = self.binder.providers;
   own.allowsRemoteDocuments = self.binder.allowsRemoteDocuments;
@@ -138,7 +125,6 @@ static NSError *RDLSubreportError(NSInteger code, NSString *message) {
     if (![_notes containsObject:line])
       [_notes addObject:line];
   }
-  // Its text, for the reader: its own where it keeps some, else the render's.
   RDLStringTable *text = [RDLStringTable stringTableForReportAtURL:url] ?: _environment.stringTable;
   NSError *textError = nil;
   if (text != nil && ![text bindToReport:report language:_environment.userLanguage error:&textError])

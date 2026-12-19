@@ -1,5 +1,4 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-// How a report's text compares, sorts and groups under its Collation.
 #import "RDLLayoutEngine.h"
 #import "RDLReport.h"
 #import "RDLExpression.h"
@@ -11,15 +10,12 @@
 #import "RDLDataProvider.h"
 #import "RDLLayoutInternal.h"
 
-// Hiragana sit this far below the katakana read the same, from the first
-// small a to the last small ke.
+// Hiragana sit this far below the katakana read the same.
 static const unichar kRDLFirstFoldedKana = 0x3041;
 static const unichar kRDLLastFoldedKana = 0x3096;
 static const unichar kRDLHiraganaToKatakana = 0x60;
 
-// The locale a Collation orders text in, by the SQL Server collation name it
-// starts with: Latin1_General is English, Finnish_Swedish_100 Finnish. nil for
-// a name this does not know, which MS-RDL has fall back to the report's Language.
+// By the SQL Server collation name's prefix; nil for an unknown one, which MS-RDL has fall back to the report's Language.
 static NSString *RDLLocaleIdentifierOfCollation(NSString *collation) {
   static const char *const kRDLCollationLocales[][2] = {
     {"Albanian", "sq"},
@@ -128,7 +124,6 @@ static NSString *RDLLocaleIdentifierOfCollation(NSString *collation) {
   for (size_t i = 0; i < sizeof(kRDLCollationLocales) / sizeof(*kRDLCollationLocales); i++) {
     NSString *name = @(kRDLCollationLocales[i][0]);
     NSUInteger length = [name length];
-    // A name, or a name and a version or options after it: Latin1_General_100_CI_AS.
     if ([collation length] < length || length <= longest ||
         [[collation substringToIndex:length] caseInsensitiveCompare:name] != NSOrderedSame ||
         ([collation length] > length && [collation characterAtIndex:length] != '_'))
@@ -139,11 +134,7 @@ static NSString *RDLLocaleIdentifierOfCollation(NSString *collation) {
   return found;
 }
 
-// How a dataset's text compares where its data is processed -- filters, sorts
-// and groups -- as its CaseSensitivity, AccentSensitivity, WidthSensitivity and
-// KanatypeSensitivity say: Auto is the data provider's say, and a document's is
-// False, so text that differs only in those is the same. It is ordered in the
-// locale the dataset's Collation names, or the report's Language.
+// Auto sensitivity is the provider's say, and a document provider's is False.
 
 @implementation RDLTextComparer {
   NSStringCompareOptions _options;
@@ -162,18 +153,12 @@ static NSString *RDLLocaleIdentifierOfCollation(NSString *collation) {
         [NSCharacterSet characterSetWithRange:NSMakeRange(kRDLFirstFoldedKana, kRDLLastFoldedKana - kRDLFirstFoldedKana + 1)];
   NSString *identifier = RDLLocaleIdentifierOfCollation(dataSet.collation);
   comparer->_locale = identifier ? [NSLocale localeWithLocaleIdentifier:identifier] : RDLLocaleForLanguage(scope.language);
-  // GNUstep's -compare:options:range:locale: collates by byte under the POSIX
-  // (C) locale, so the case-, accent- and width-insensitive options are
-  // ignored there and "apple" never equals "APPLE" -- which a filter or a sort
-  // with no explicit collation would hit whenever the machine's locale is
-  // POSIX (an unconfigured CI box). A nil locale uses Unicode's own folding,
-  // which honours the options; a real collation locale keeps its ordering.
+  // GNUstep collates by byte under the POSIX locale, ignoring the insensitivity options; a nil locale honours them.
   if ([[comparer->_locale localeIdentifier] rangeOfString:@"POSIX"].location != NSNotFound)
     comparer->_locale = nil;
   return comparer;
 }
 
-// Hiragana as the katakana read the same, when kana type is not to count.
 - (NSString *)folded:(NSString *)text {
   if (_foldedKana == nil || [text rangeOfCharacterFromSet:_foldedKana].location == NSNotFound)
     return text;

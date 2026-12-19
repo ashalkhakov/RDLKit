@@ -10,7 +10,7 @@
   NSNib *nib = [[NSNib alloc] initWithNibNamed:@"RDLEditorMenus"
                                         bundle:[NSBundle bundleForClass:[RDLExtension class]]];
   NSArray *objects = nil;
-  // An owner the XIB has no use for: gnustep-gui's NSNib takes no nil one.
+  // gnustep-gui's NSNib rejects a nil owner.
   if (![nib instantiateWithOwner:[[NSObject alloc] init] topLevelObjects:&objects])
     return @[];
   for (id object in objects) {
@@ -31,7 +31,7 @@
   (void)bundle;
 }
 
-// The mode's grammar is the XML mode's (LanguageInfo.plist's grammarOf).
+// Nothing of its own: the grammar is the XML mode's (LanguageInfo.plist's grammarOf).
 - (const void *)languageFuncForIdentifier:(NSString *)identifier {
   (void)identifier;
   return NULL;
@@ -44,9 +44,6 @@
   return [[RDLEditorViewController alloc] initWithDocument:document workbench:workbench];
 }
 
-// The designer's menus: their items go to the first responder, which in an
-// RDL tab is its designer or its canvas; elsewhere nothing takes them, and
-// they are dimmed.
 - (NSArray<NSMenuItem *> *)editorMenuItemsForWorkbench:(id<UDWorkbench>)workbench {
   (void)workbench;
   return [RDLExtension editorMenuItems];

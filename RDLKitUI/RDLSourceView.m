@@ -6,8 +6,6 @@
 #import "RDLEditor.h"
 #import "RDLPane.h"
 
-// What the pane says about where things stand. Each one is about the text, not
-// about the report: the report is what the canvas shows.
 static NSString *const kRDLSourceInStep = @"The report, as it would be saved.";
 static NSString *const kRDLSourceEdited = @"Edited. Apply reads this as the report.";
 static NSString *const kRDLSourceStale =
@@ -23,8 +21,7 @@ static NSString *const kRDLSourceApplied = @"Applied.";
 @end
 
 @implementation RDLSourceView {
-  // Set by a change to the document, cleared by writing the report out. The
-  // rewrite waits until the pane is being looked at.
+  // The rewrite waits until the pane is visible.
   BOOL _needsRewrite;
 }
 
@@ -35,9 +32,7 @@ static NSString *const kRDLSourceApplied = @"Applied.";
   if (!RDLLoadPaneNib(self, @"RDLSourceView"))
     return nil;
   RDLFillHost(self, _content);
-  // Source is read in a fixed pitch, in lines that are as long as they are
-  // rather than wrapped: RDL has long attribute-laden lines and folding them
-  // hides where one element ends and the next begins.
+  // Unwrapped: folding RDL's long lines hides where elements end.
   [_text setRichText:NO];
   [_text setFont:[NSFont userFixedPitchFontOfSize:11] ?: [NSFont systemFontOfSize:11]];
   [[_text textContainer] setWidthTracksTextView:NO];
@@ -56,9 +51,7 @@ static NSString *const kRDLSourceApplied = @"Applied.";
 - (void)setContext:(RDLEditingContext *)context {
   if (_context == context)
     return;
-  // Only what this pane observes: a blanket removal also takes the
-  // registrations its text views and fields made for it as their
-  // delegate, and their -textDidChange: and -controlText... never came.
+  // Only this name: a blanket removal also dropped the registrations its fields made for it as delegate.
   [[NSNotificationCenter defaultCenter] removeObserver:self name:RDLDocumentDidChangeNotification object:nil];
   _context = context;
   if (context != nil)
@@ -80,8 +73,7 @@ static NSString *const kRDLSourceApplied = @"Applied.";
 - (void)reload {
   _needsRewrite = YES;
   if (_edited) {
-    // Someone is in the middle of writing: the text stays as they left it, and
-    // the pane says that the report underneath it has moved on.
+    // Mid-edit text is left alone; the pane says the report has moved on.
     [self say:kRDLSourceStale];
     return;
   }
@@ -131,7 +123,6 @@ static NSString *const kRDLSourceApplied = @"Applied.";
 
 - (void)say:(NSString *)status {
   [_statusLabel setStringValue:status ?: @""];
-  // Nothing to apply or to throw away until something has been typed.
   [_applyButton setEnabled:_edited];
   [_revertButton setEnabled:_edited];
 }
@@ -145,8 +136,7 @@ static NSString *const kRDLSourceApplied = @"Applied.";
     [self say:[error localizedDescription] ?: @"This is not a report."];
     return NO;
   }
-  // The report has changed, which has already rewritten the text from it --
-  // so what is on screen is now the report's own spelling of what was typed.
+  // The text was already rewritten from the report, in its own spelling.
   _edited = NO;
   _needsRewrite = YES;
   [self rewriteIfLive];
