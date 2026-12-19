@@ -16,6 +16,11 @@ server. RDLKit is in four parts:
 - **RDL for UDCode** is the same designer as a [UDCode](https://github.com/ashalkhakov/UDCodeKit)
   extension, with the report as part of a project.
 
+| macOS | Linux (GNUstep) |
+|:---:|:---:|
+| ![The designer on macOS](Screenshots/designer-macos.png) | ![The designer on GNUstep](Screenshots/designer-gnustep.png) |
+| ![The viewer on macOS](Screenshots/viewer-macos.png) | ![The preview on GNUstep](Screenshots/viewer-gnustep.png) |
+
 ## Get it
 
 Download from [Releases](https://github.com/ashalkhakov/RDLKit/releases/latest):
