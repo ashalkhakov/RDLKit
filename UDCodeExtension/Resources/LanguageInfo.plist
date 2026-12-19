@@ -22,5 +22,33 @@
 			<string>xml</string>
 		</dict>
 	</array>
+	<!-- File › New › File from Template…'s Report (VS Code's contributes:
+	     the file/newFile menu's entry, its command RDLExtension's). -->
+	<key>contributes</key>
+	<dict>
+		<key>commands</key>
+		<array>
+			<dict>
+				<key>command</key>
+				<string>rdl.newReport</string>
+				<key>title</key>
+				<string>New Report</string>
+				<key>shortTitle</key>
+				<string>Report</string>
+			</dict>
+		</array>
+		<key>menus</key>
+		<dict>
+			<key>file/newFile</key>
+			<array>
+				<dict>
+					<key>command</key>
+					<string>rdl.newReport</string>
+					<key>group</key>
+					<string>RDL</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
 </dict>
 </plist>

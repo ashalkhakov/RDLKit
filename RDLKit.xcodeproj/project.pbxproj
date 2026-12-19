@@ -396,6 +396,7 @@
 		F16534118F93A02DF72D45EA /* RDLTextDiff.m in Sources */ = {isa = PBXBuildFile; fileRef = 0DBBBB6357F94233D5187621 /* RDLTextDiff.m */; };
 		5535AB25ED52E2907BC02208 /* RDLEditor.xib in Resources */ = {isa = PBXBuildFile; fileRef = 43785F2C3838751A023650DE /* RDLEditor.xib */; };
 		E6B6D60E8B740C17282AAB4F /* RDLEditorMenus.xib in Resources */ = {isa = PBXBuildFile; fileRef = 2B65B977FAB3EF25EC087DBE /* RDLEditorMenus.xib */; };
+		41EA944BE08F198D04AEDCB4 /* LanguageInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 182245CDBBF7E5C922C1E136 /* LanguageInfo.plist */; };
 		9ECD85459F73AA52CE40C7DD /* RDLKitUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4F2826938EB89590FC8B771C /* RDLKitUI.framework */; };
 		6607FACFF6A63A5E5AB3ED4A /* RDLKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 36F476BBE541DC85EE2D7647 /* RDLKit.framework */; };
 		E03BEE654D9E75F862329240 /* AppKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5B7068E3A597C2544433CB15 /* AppKit.framework */; };
@@ -1981,6 +1982,7 @@
 			files = (
 				5535AB25ED52E2907BC02208 /* RDLEditor.xib in Resources */,
 				E6B6D60E8B740C17282AAB4F /* RDLEditorMenus.xib in Resources */,
+				41EA944BE08F198D04AEDCB4 /* LanguageInfo.plist in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

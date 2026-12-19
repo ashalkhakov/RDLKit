@@ -28,6 +28,13 @@ one built for another version or another platform.
 
 ## Using it
 
+**File › New › File from Template…** (⌘N) lists **Report**, in its RDL
+section: a blank report, as RDLDesigner's New Report makes one, opened
+untitled in the designer; Save names it. The extension adds it as a VS Code
+extension adds to New File…: its LanguageInfo.plist's `contributes` puts the
+command `rdl.newReport` in the `file/newFile` menu, and the extension
+registers the command's handler as it loads.
+
 Opening a `.rdl` or `.rdlc` file from the project navigator shows the report
 in a tab of its own. Without the extension, UDCode's XML mode opens these
 files as text; with it, the designer does. The designer's parts spread over
