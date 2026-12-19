@@ -5,8 +5,8 @@ the Linux build ships as an AppImage. No Swift, no UIKit. Every window, panel an
 
 **Where the code is.** The designer itself -- its editing core, canvas, panes,
 panels and their XIBs -- is `../RDLKitUI`, a library any application embeds
-(`RDLReportDesigner`, and the viewer, `RDLReportViewController`; see the
-top-level README's **Embedding the viewer and the designer**). This directory
+(`RDLReportDesigner`, and the viewer, `RDLReportViewController`; see
+[docs/embedding.md](../docs/embedding.md)). This directory
 is the application around it: `main.m`, `RDLAppDelegate` (the menu bar, from
 `MainMenu.xib`, whose designer commands go to the first responder), the
 library and generator windows, the new-report wizard, updates, the samples.

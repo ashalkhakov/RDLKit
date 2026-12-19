@@ -87,7 +87,7 @@ RND-01 is what found the duplicating chart axes.
 ## What the UI tests found
 
 `RDLDesignerUITests` drives the app on macOS and on GNUstep with real events
-(see the README's **Testing**). Writing it found these, all in the designer
+(see [docs/building.md](docs/building.md#testing)). Writing it found these, all in the designer
 and all fixed, each with a check:
 
 | Case | What was wrong | Fix |
