@@ -3,16 +3,19 @@
 #import <XCTest/XCTest.h>
 #import <objc/runtime.h>
 #import <UDCodeKit/UDCodeDocument.h>
+#import <UDCodeKit/UDCommands.h>
 #import <UDPieceTable/UDTextModel.h>
 #import "RDLEditorViewController.h"
 #import "RDLExtension.h"
 #import "RDLTextDiff.h"
 #import "RDLReportDesigner.h"
 #import "RDLKit.h"
+#import "RDLSamples.h"
 
 @interface RDLTestWorkbench : NSObject
 @property (nonatomic, strong) NSMutableArray<NSViewController *> *inspectors, *bottomPanes;
 @property (nonatomic, strong) NSMutableArray<NSURL *> *opened;
+@property (nonatomic, strong) NSMutableArray<NSArray<NSString *> *> *untitled;
 @property (nonatomic, assign) NSUInteger librariesClosed;
 @end
 
@@ -38,6 +41,10 @@
 }
 - (void)showURL:(NSURL *)url {
   [_opened addObject:url];
+}
+- (void)openUntitledDocumentWithText:(NSString *)text languageMode:(NSString *)identifier {
+  if (!_untitled) _untitled = [NSMutableArray array];
+  [_untitled addObject:@[ text, identifier ]];
 }
 @end
 
@@ -312,6 +319,31 @@ static NSString *RDLApplied(NSString *old, NSArray<RDLTextChange *> *changes) {
   }];
   XCTAssertTrue([[_document.textModel getValue] rangeOfString:@"Name=\"Total\""].location ==
                 NSNotFound);
+}
+
+// File › New › File from Template…'s Report: its command in the file/newFile
+// menu (LanguageInfo.plist), registered as the extension loads; run, a blank
+// report, untitled, in the window.
+- (void)testNewReportIsInFileNewsMenu {
+  NSString *path = [[NSBundle bundleForClass:[RDLExtension class]] pathForResource:@"LanguageInfo" ofType:@"plist"];
+  NSDictionary *contributes = [NSDictionary dictionaryWithContentsOfFile:path][@"contributes"];
+  XCTAssertNotNil(contributes, @"%@", path);
+  UDCommandRegistry *commands = [[UDCommandRegistry alloc] init];
+  [commands addContributions:contributes source:@"RDL"];
+  NSArray<UDMenuEntry *> *entries = [commands entriesOfMenu:UDMenuNewFile];
+  XCTAssertEqualObjects([entries valueForKey:@"command"], @[ RDLNewReportCommand ]);
+  XCTAssertEqualObjects([entries valueForKey:@"title"], @[ @"Report" ]);
+  XCTAssertEqualObjects([entries valueForKey:@"group"], @[ @"RDL" ]);
+
+  [[[RDLExtension alloc] init] extensionDidLoad:[NSBundle bundleForClass:[RDLExtension class]]];
+  RDLTestWorkbench *workbench = [[RDLTestWorkbench alloc] init];
+  [[UDCommandRegistry sharedRegistry] executeCommand:RDLNewReportCommand workbench:(id<UDWorkbench>)workbench arguments:@[]];
+  XCTAssertEqual(workbench.untitled.count, 1u);
+  XCTAssertEqualObjects(workbench.untitled.firstObject.lastObject, @"rdl");
+  NSError *error = nil;
+  RDLReport *report = [RDLParser reportFromXMLString:workbench.untitled.firstObject.firstObject error:&error];
+  XCTAssertNotNil(report, @"%@", error);
+  XCTAssertEqualObjects(workbench.untitled.firstObject.firstObject, [RDLWriter XMLStringFromReport:[RDLSamples blankReport]]);
 }
 
 @end

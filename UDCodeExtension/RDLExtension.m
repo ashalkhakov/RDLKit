@@ -2,9 +2,19 @@
 #import "RDLExtension.h"
 #import <UDCodeKit/UDCodeDocument.h>
 #import <UDCodeKit/UDLanguageMode.h>
+#import <UDCodeKit/UDCommands.h>
+#import <UDCodeKit/UDWorkbench.h>
 #import "RDLEditorViewController.h"
+#import "RDLSamples.h"
+#import "RDLKit.h"
+
+NSString *const RDLNewReportCommand = @"rdl.newReport";
 
 @implementation RDLExtension
+
++ (NSString *)blankReportText {
+  return [RDLWriter XMLStringFromReport:[RDLSamples blankReport]];
+}
 
 + (NSArray<NSMenuItem *> *)editorMenuItems {
   NSNib *nib = [[NSNib alloc] initWithNibNamed:@"RDLEditorMenus"
@@ -25,6 +35,13 @@
 
 - (void)extensionDidLoad:(NSBundle *)bundle {
   (void)bundle;
+  // New Report: a blank report, untitled, in the window's designer.
+  [[UDCommandRegistry sharedRegistry] registerCommand:RDLNewReportCommand
+                                              handler:^id(id<UDWorkbench> workbench, NSArray *arguments) {
+    (void)arguments;
+    [workbench openUntitledDocumentWithText:[RDLExtension blankReportText] languageMode:@"rdl"];
+    return nil;
+  }];
 }
 
 - (void)extensionWillUnload:(NSBundle *)bundle {

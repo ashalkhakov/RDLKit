@@ -14,6 +14,7 @@ RDLTests_OBJC_FILES = \
 RDLTests_RESOURCE_FILES = \
   ../RDLEditor.xib \
   ../RDLEditorMenus.xib \
+  ../Resources/LanguageInfo.plist \
   $(addprefix ../../RDLKitUI/,$(RDLKITUI_RESOURCE_FILES))
 RDLTests_OBJCFLAGS += -fobjc-arc -fblocks -Wall
 ifeq ($(OS),Windows_NT)
