@@ -417,6 +417,19 @@ static void RDLDrawGroupBrackets(RDLTablix *tablix, NSRect r) {
       RDLDrawGroupBrackets((RDLTablix *)it, r);
   } else if ([it isKindOfClass:[RDLSubreport class]]) {
     [self drawSubreport:(RDLSubreport *)it inRect:r];
+  } else if ([it isKindOfClass:[RDLBarcode class]]) {
+    // A code of its text as designed: what it is, not what it will say.
+    RDLBarcode *code = (RDLBarcode *)it;
+    [RDLBorderPainter fillBackgroundOfStyle:it.style inRect:r];
+    RDLBarcodePattern *pattern = [RDLBarcodePattern patternOfText:code.value.source symbology:code.symbology];
+    if (pattern)
+      [RDLBarcodePainter fillRects:[pattern rectsInBox:r dotsPerUnit:0]
+                             scale:1.0
+                                at:NSZeroPoint
+                             color:it.style.color];
+    else
+      [self drawPlaceholder:RDLStringFromBarcodeSymbology(code.symbology) inRect:r];
+    [RDLBorderPainter drawBorderOfStyle:it.style inRect:r scale:1.0];
   } else if ([it isKindOfClass:[RDLUnsupportedItem class]]) {
     RDLUnsupportedItem *u = (RDLUnsupportedItem *)it;
     NSString *what = [u.customType length]

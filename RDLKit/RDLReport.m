@@ -606,6 +606,18 @@ static RDLTablixMember *RDLMemberNamedIn(NSArray<RDLTablixMember *> *members, NS
 }
 @end
 
+@implementation RDLLaidOutBarcode
+
+- (NSString *)rdlElementName {
+  return @"CustomReportItem";
+}
+
+- (NSArray<NSValue *> *)darkRects {
+  return [_pattern rectsInBox:NSMakeRect(self.x, self.y, self.w, self.h) dotsPerUnit:_dotsPerInch] ?: @[];
+}
+
+@end
+
 @implementation RDLLaidOutChartSeries
 @end
 

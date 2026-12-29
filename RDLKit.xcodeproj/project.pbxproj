@@ -231,6 +231,7 @@
 		0F6BF9792C594A7AE6DF14FE /* RDLExpressionTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 69E0824091C29856C59ED68C /* RDLExpressionTests.m */; };
 		D706B986139C9E752800C2B6 /* RDLLayoutTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 3CA1E80C094C18FA7B47E0D8 /* RDLLayoutTests.m */; };
 		F0840925E35817138B9487ED /* RDLBackendTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 7C9F4863CFEE58C716DC3634 /* RDLBackendTests.m */; };
+		B4C0DE00000000000000A001 /* RDLBarcodeTests.m in Sources */ = {isa = PBXBuildFile; fileRef = B4C0DE00000000000000A002 /* RDLBarcodeTests.m */; };
 		262825B123E05F67287B71D5 /* RDLImportTests.m in Sources */ = {isa = PBXBuildFile; fileRef = C36BC523F4CAFC0F7C197E70 /* RDLImportTests.m */; };
 		E57B48BECBA27CF5473E355C /* RDLInspectorSections.xib in Resources */ = {isa = PBXBuildFile; fileRef = FD2BA757C61D0F567D92D2C8 /* RDLInspectorSections.xib */; };
 		E7F8944CAEB592B0657501A0 /* MainMenu.xib in Resources */ = {isa = PBXBuildFile; fileRef = 9C8A71C79B82884FF928EBE1 /* MainMenu.xib */; };
@@ -451,6 +452,10 @@
 		FD92C1FA53E612D65F5A72F5 /* RDLInspectorFill.m in Sources */ = {isa = PBXBuildFile; fileRef = 57EAE464112D951A03654C3E /* RDLInspectorFill.m */; };
 		49FCDABC406CA84C49C393B8 /* RDLInspectorApply.m in Sources */ = {isa = PBXBuildFile; fileRef = 93EFFD2781D15FA6A5488847 /* RDLInspectorApply.m */; };
 		5294B0B4B6D202440C9FBD4A /* RDLInspectorPaper.m in Sources */ = {isa = PBXBuildFile; fileRef = F0479D8F695080515D25E775 /* RDLInspectorPaper.m */; };
+		E5A3AD2FF66A480447EF43E9 /* RDLBarcodePattern.h in Headers */ = {isa = PBXBuildFile; fileRef = 734EC00AE3E66F26210EE940 /* RDLBarcodePattern.h */; settings = {ATTRIBUTES = (Public, ); }; };
+		47B2BF5E996828D010AC84F5 /* RDLBarcodePattern.m in Sources */ = {isa = PBXBuildFile; fileRef = 24DA772386069D4045DDE625 /* RDLBarcodePattern.m */; };
+		352497A65DDFD4FF2C515672 /* RDLBarcodePainter.h in Headers */ = {isa = PBXBuildFile; fileRef = A7544BCE122F7B9F245A31EA /* RDLBarcodePainter.h */; settings = {ATTRIBUTES = (Public, ); }; };
+		AC157DE31941CDC30EB0ACC3 /* RDLBarcodePainter.m in Sources */ = {isa = PBXBuildFile; fileRef = DFAF5E1F8CC8AA16379A3387 /* RDLBarcodePainter.m */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -608,6 +613,7 @@
 		69E0824091C29856C59ED68C /* RDLExpressionTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLExpressionTests.m; sourceTree = "<group>"; };
 		3CA1E80C094C18FA7B47E0D8 /* RDLLayoutTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLLayoutTests.m; sourceTree = "<group>"; };
 		7C9F4863CFEE58C716DC3634 /* RDLBackendTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLBackendTests.m; sourceTree = "<group>"; };
+		B4C0DE00000000000000A002 /* RDLBarcodeTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLBarcodeTests.m; sourceTree = "<group>"; };
 		C36BC523F4CAFC0F7C197E70 /* RDLImportTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLImportTests.m; sourceTree = "<group>"; };
 		1F3E5E61916F7EBBEF7CD38E /* RDLTestSupport.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLTestSupport.h; sourceTree = "<group>"; };
 		30C70FC212DFDBB423681D78 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
@@ -975,6 +981,10 @@
 		57EAE464112D951A03654C3E /* RDLInspectorFill.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLInspectorFill.m; sourceTree = "<group>"; };
 		93EFFD2781D15FA6A5488847 /* RDLInspectorApply.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLInspectorApply.m; sourceTree = "<group>"; };
 		F0479D8F695080515D25E775 /* RDLInspectorPaper.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLInspectorPaper.m; sourceTree = "<group>"; };
+		734EC00AE3E66F26210EE940 /* RDLBarcodePattern.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLBarcodePattern.h; sourceTree = "<group>"; };
+		24DA772386069D4045DDE625 /* RDLBarcodePattern.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLBarcodePattern.m; sourceTree = "<group>"; };
+		A7544BCE122F7B9F245A31EA /* RDLBarcodePainter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RDLBarcodePainter.h; sourceTree = "<group>"; };
+		DFAF5E1F8CC8AA16379A3387 /* RDLBarcodePainter.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RDLBarcodePainter.m; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1237,6 +1247,10 @@
 				86EF5A44534F2AC100D82C8F /* RDLTablixExpansion.m */,
 				070D7552D88F529FD21133FF /* RDLChartLayout.m */,
 				521E16C9D7B4017ED8AA9077 /* RDLLayoutSession.m */,
+				734EC00AE3E66F26210EE940 /* RDLBarcodePattern.h */,
+				24DA772386069D4045DDE625 /* RDLBarcodePattern.m */,
+				A7544BCE122F7B9F245A31EA /* RDLBarcodePainter.h */,
+				DFAF5E1F8CC8AA16379A3387 /* RDLBarcodePainter.m */,
 			);
 			path = RDLKit;
 			sourceTree = "<group>";
@@ -1321,6 +1335,7 @@
 				69E0824091C29856C59ED68C /* RDLExpressionTests.m */,
 				3CA1E80C094C18FA7B47E0D8 /* RDLLayoutTests.m */,
 				7C9F4863CFEE58C716DC3634 /* RDLBackendTests.m */,
+				B4C0DE00000000000000A002 /* RDLBarcodeTests.m */,
 				C36BC523F4CAFC0F7C197E70 /* RDLImportTests.m */,
 				1F3E5E61916F7EBBEF7CD38E /* RDLTestSupport.h */,
 				3FF932DD49FE9CA2225FCE16 /* Info.plist */,
@@ -1623,6 +1638,8 @@
 				2D0E19FD5452CA6C6BDAA397 /* RDLReferenceSites.h in Headers */,
 				A9AAA51E333CA2587DE24751 /* RDLStringTable.h in Headers */,
 				24F5923FC307C9387695C877 /* RDLUnits.h in Headers */,
+				E5A3AD2FF66A480447EF43E9 /* RDLBarcodePattern.h in Headers */,
+				352497A65DDFD4FF2C515672 /* RDLBarcodePainter.h in Headers */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2009,6 +2026,7 @@
 				0F6BF9792C594A7AE6DF14FE /* RDLExpressionTests.m in Sources */,
 				D706B986139C9E752800C2B6 /* RDLLayoutTests.m in Sources */,
 				F0840925E35817138B9487ED /* RDLBackendTests.m in Sources */,
+				B4C0DE00000000000000A001 /* RDLBarcodeTests.m in Sources */,
 				262825B123E05F67287B71D5 /* RDLImportTests.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -2205,6 +2223,8 @@
 				8C2492DE7F307D4ED5195671 /* RDLTablixExpansion.m in Sources */,
 				48951A867B7783B37F3D3CFA /* RDLChartLayout.m in Sources */,
 				6F6AC9FF74E9EC378409FD9F /* RDLLayoutSession.m in Sources */,
+				47B2BF5E996828D010AC84F5 /* RDLBarcodePattern.m in Sources */,
+				AC157DE31941CDC30EB0ACC3 /* RDLBarcodePainter.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

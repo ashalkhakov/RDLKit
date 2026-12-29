@@ -13,7 +13,7 @@ out again.
 |---|---|
 | **Information holder** knows facts and answers questions about them | the report model (`RDLReport.h`: `RDLReport`, its items, datasets, parameters, styles, `RDLValue`), `RDLLength`, `RDLNumber`, `RDLStringTable`, `RDLParameterValues`, the laid-out pages (`RDLLaidOutPage` and its items), `RDLSelection`, `RDLChange` |
 | **Structurer** keeps objects and the links between them | `RDLReport` (its bands, items and groups), `RDLTablixStructure`, `RDLPageGeometry`, `RDLEmbeddedImages` |
-| **Service provider** does one kind of work on request | `RDLParser` and `RDLWriter`, `RDLUpgrader`, the expression language (`RDLExpression`, `RDLCode`, the compiler and machine), `RDLChecker`, `RDLDataContract`, the data providers (JSON, XML, CSV) and `RDLDataBinder`, the backends (PDF, HTML), `RDLChartRenderer`, `RDLImporter`, `RDLDocxReader`, `RDLRichTextCodec` |
+| **Service provider** does one kind of work on request | `RDLParser` and `RDLWriter`, `RDLUpgrader`, the expression language (`RDLExpression`, `RDLCode`, the compiler and machine), `RDLChecker`, `RDLDataContract`, the data providers (JSON, XML, CSV) and `RDLDataBinder`, the backends (PDF, HTML), `RDLChartRenderer`, `RDLBarcodePattern`, `RDLImporter`, `RDLDocxReader`, `RDLRichTextCodec` |
 | **Coordinator** runs a process by asking others, deciding little | `RDLGenerator`, `RDLLayoutEngine` and `RDLLayoutSession` (bind, evaluate, lay out, render), `RDLDataEvaluation`, `RDLSubreportLoader`, `RDLDocument`, `RDLEditingContext`, `RDLEditor` (every edit, as one undoable step) |
 | **Controller** decides how a screen answers the user | `RDLReportDesigner`, `RDLReportViewController`, the window controllers, the navigators, inspectors and panels (`RDLRenderInputsEditor`, the sheet editors) |
 | **Interfacer** turns objects into what a person sees, and back | `RDLView`, `RDLCanvasView`, `RDLCanvasRenderer`, `RDLCanvasInteraction`, `RDLInPlaceEditor`, `RDLOutlineDataSource`, `RDLParameterPrompts`, `RDLExpressionTextStorage`, `RDLInspectorFields` |
@@ -118,6 +118,15 @@ out again.
   the entry point: each render is an `RDLLayoutSession`.
 - **Collaborates with:** `RDLLayoutSession`, the backends,
   `RDLChartRenderer`, the expression language.
+
+### Barcode pattern (`RDLBarcodePattern`)
+- **Knows:** one text's dark and light modules in a symbology, quiet zone
+  included.
+- **Decides:** whether the symbology can say the text; how large a module is
+  in a box, and which printer's dots it begins and ends on.
+- **Collaborates with:** `RDLLaidOutBarcode`, which knows where on the page
+  it is, and `RDLBarcodePainter` and the HTML backend, which fill what it
+  answers.
 
 ### Layout session (`RDLLayoutSession`)
 - **Knows:** for one render, the report, the parameters as given and as

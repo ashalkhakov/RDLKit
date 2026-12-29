@@ -1067,6 +1067,10 @@ static void RDLCheckItem(RDLItem *item, RDLScope *outer, RDLCheckRun *run) {
         RDLCheckValue(r.hyperlink, RDLSubScope(scope, @"TextRun Hyperlink", nil), run);
       }
     }
+  } else if ([item isKindOfClass:[RDLBarcode class]]) {
+    RDLBarcode *code = (RDLBarcode *)item;
+    RDLCheckValue(code.value, RDLSubScope(scope, @"Code", nil), run);
+    RDLCheckValue(code.resolution, RDLSubScope(scope, @"Resolution", nil), run);
   } else if ([item isKindOfClass:[RDLImage class]]) {
     RDLImage *image = (RDLImage *)item;
     RDLCheckValue(image.value, RDLSubScope(scope, @"Value", nil), run);

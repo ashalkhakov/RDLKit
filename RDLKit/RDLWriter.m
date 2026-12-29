@@ -806,7 +806,37 @@ static void RDLAddChartAxes(NSXMLElement *parent, NSString *collectionName, NSAr
   [parent addChild:el];
 }
 
+static void RDLAddCustomProperty(NSXMLElement *properties, NSString *name, NSString *value) {
+  NSXMLElement *property = RDLEl(@"CustomProperty");
+  RDLAdd(property, @"Name", name);
+  RDLAdd(property, @"Value", value);
+  [properties addChild:property];
+}
+
+- (void)addBarcode:(RDLBarcode *)code to:(NSXMLElement *)parent {
+  NSXMLElement *el = RDLEl(code.rdlElementName);
+  RDLAddAttr(el, @"Name", code.name);
+  RDLAdd(el, @"Type", RDLStringFromBarcodeSymbology(code.symbology));
+  [self addBox:code to:el];
+  RDLAddVisibility(el, code.hidden, code.toggleItem);
+  RDLAddItemPagination(el, code);
+  RDLAddHyperlink(el, code);
+  RDLAddStyle(el, code.style);
+  NSXMLElement *properties = RDLEl(@"CustomProperties");
+  RDLAddCustomProperty(properties, @"Code", code.value.source);
+  if (code.resolution)
+    RDLAddCustomProperty(properties, @"Resolution", code.resolution.source);
+  for (NSArray<NSString *> *other in code.otherProperties)
+    RDLAddCustomProperty(properties, other[0], other[1]);
+  [el addChild:properties];
+  [parent addChild:el];
+}
+
 - (void)addItem:(RDLItem *)it to:(NSXMLElement *)parent {
+  if ([it isKindOfClass:[RDLBarcode class]]) {
+    [self addBarcode:(RDLBarcode *)it to:parent];
+    return;
+  }
   if ([it isKindOfClass:[RDLUnsupportedItem class]]) {
     [self addUnsupportedItem:(RDLUnsupportedItem *)it to:parent];
     return;

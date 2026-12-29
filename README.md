@@ -100,6 +100,8 @@ Details: [docs/building.md](docs/building.md) · [docs/packaging.md](docs/packag
   there are no shared data sources. A report is opened from disk.
 - **Not supported yet:**
   - gauges and maps
+  - bar codes other than QR and Code 128, and inserting either in the designer,
+    which shows them ([docs/rdl-support.md](docs/rdl-support.md#codes))
   - `Toggle`, `InteractiveSort`, the document map, and drillthrough and
     bookmark actions
   - hatched backgrounds

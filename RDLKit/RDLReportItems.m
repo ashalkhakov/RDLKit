@@ -128,6 +128,12 @@
 }
 @end
 
+@implementation RDLBarcode
+- (NSString *)rdlElementName {
+  return @"CustomReportItem";
+}
+@end
+
 @implementation RDLSubreportParameter
 @end
 

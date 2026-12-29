@@ -30,3 +30,5 @@
 #import "RDLTextAttributes.h"
 #import "RDLBorderPainter.h"
 #import "RDLLinePainter.h"
+#import "RDLBarcodePattern.h"
+#import "RDLBarcodePainter.h"

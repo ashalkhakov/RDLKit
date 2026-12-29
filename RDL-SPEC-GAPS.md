@@ -554,6 +554,10 @@ placeholder when there is none, with a warning, and the element is written
 back verbatim. The 4 corpus files that were refused for this (barcode/QR
 plug-ins) now open.
 
+`QrCode` and `BarCode128` with a `Code` custom property are drawn
+(`RDLBarcode`; docs/rdl-support.md, Codes). The corpus's other types
+(`DataMatrix`, `AztecCode`, `BarCode39`, `Pdf417`, …) are still placeholders.
+
 ### 7.10 Chart
 
 See §9.
@@ -1768,7 +1772,7 @@ Source: Microsoft's `ReportDefinition.xsd` (target namespace `…/reporting/2016
 | GaugePanel | PART | placeholder; XML written back verbatim |
 | Map | PART | placeholder; XML written back verbatim |
 | Tablix | FULL |  |
-| CustomReportItem | PART | AltReportItem drawn, else a placeholder; XML written back verbatim |
+| CustomReportItem | PART | `QrCode` and `BarCode128` drawn; else AltReportItem, or a placeholder written back verbatim |
 | *(any other-namespace element)* | (ctr) |  |
 
 ### ActionInfoType
@@ -2208,7 +2212,7 @@ Source: Microsoft's `ReportDefinition.xsd` (target namespace `…/reporting/2016
 | Chart `[0..1]` | PART |  |
 | GaugePanel `[0..1]` | PART | placeholder; XML written back verbatim |
 | Map `[0..1]` | PART | placeholder; XML written back verbatim |
-| CustomReportItem `[0..1]` | PART | AltReportItem drawn, else a placeholder; XML written back verbatim |
+| CustomReportItem `[0..1]` | PART | `QrCode` and `BarCode128` drawn; else AltReportItem, or a placeholder written back verbatim |
 | Tablix `[0..1]` | FULL | reads the cell's rows; grows the row |
 | *(any other-namespace element)* | (ctr) |  |
 

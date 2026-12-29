@@ -342,6 +342,20 @@ static NSString *RDLChartSVG(RDLLaidOutChart *it) {
   return svg;
 }
 
+static NSString *RDLBarcodeSVG(RDLLaidOutBarcode *it) {
+  NSMutableString *path = [NSMutableString string];
+  for (NSValue *v in [it darkRects]) {
+    NSRect r = [v rectValue];
+    [path appendFormat:@"M%.5f %.5fh%.5fv%.5fh-%.5fz", NSMinX(r) - it.x, NSMinY(r) - it.y, NSWidth(r), NSHeight(r),
+                       NSWidth(r)];
+  }
+  return [NSString stringWithFormat:@"<svg viewBox=\"0 0 %.5f %.5f\" width=\"100%%\" height=\"100%%\" "
+                                    @"shape-rendering=\"crispEdges\" xmlns=\"http://www.w3.org/2000/svg\">"
+                                    @"<path d=\"%@\" fill=\"%@\"/></svg>",
+                                    MAX(it.w, 0.01), MAX(it.h, 0.01), path,
+                                    RDLHTMLEsc(RDLCSSColor(it.style.color, @"#000000"))];
+}
+
 @implementation RDLHTMLBackend
 
 - (NSString *)name {
@@ -485,6 +499,14 @@ static NSString *RDLChartSVG(RDLLaidOutChart *it) {
         [html appendFormat:@"<div class=\"rdl-item\" data-kind=\"Chart\" style=\"%@\">", RDLHTMLEsc(st)];
         [html appendString:RDLChartSVG((RDLLaidOutChart *)it)];
         [html appendString:@"</div>\n"];
+        continue;
+      }
+      if ([it isKindOfClass:[RDLLaidOutBarcode class]]) {
+        NSString *code = RDLBarcodeSVG((RDLLaidOutBarcode *)it);
+        if ([it.hyperlink length])
+          code = [NSString stringWithFormat:@"<a href=\"%@\">%@</a>", RDLHTMLEsc(it.hyperlink), code];
+        [html appendFormat:@"<div class=\"rdl-item\" data-kind=\"Barcode\" style=\"%@\">%@</div>\n", RDLHTMLEsc(st),
+                           code];
         continue;
       }
       RDLLaidOutTextbox *tb = (RDLLaidOutTextbox *)it;
