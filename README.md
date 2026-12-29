@@ -5,8 +5,8 @@
 A native **Report Definition Language** (RDL, the format of SQL Server Reporting
 Services and Report Builder) toolkit in Objective-C, for **macOS, Linux and
 Windows** (Cocoa and GNUstep). It reads an `.rdl` report, binds it to data and
-parameters, and renders it to **PDF** or **HTML**, all locally, with no report
-server. RDLKit is in four parts:
+parameters, and renders it to **PDF**, **HTML** or **ZPL** (Zebra label
+printers), all locally, with no report server. RDLKit is in four parts:
 
 - **RDLKit** is the generator library, and **`rdlgen`** is its command-line tool.
 - **RDLKitUI** is the report viewer and the report designer, as components an
@@ -38,6 +38,7 @@ Every push also uploads unsigned builds to its [Actions run](https://github.com/
 To render a report from the command line:
 
     rdlgen report.rdl -o report.pdf -p Region=North
+    rdlgen label.rdl -o label.zpl --dpi 300
     rdlgen report.rdl --check        # report the problems, render nothing
 
 To build from source:
@@ -84,6 +85,9 @@ Details: [docs/building.md](docs/building.md) · [docs/packaging.md](docs/packag
   coding objects.
 - **Pagination:** page breaks, `KeepTogether`, repeated headers, page
   columns, and page names and numbers by section.
+- **Label printers:** ZPL II with text, rules, QR and bar codes as the
+  printer's own fields, at its resolution and in its fonts
+  ([docs/rdl-support.md](docs/rdl-support.md#label-printers-zpl)).
 - **Designer:** follows Report Builder's layout:
   - report data, the canvas and the row and column groups
   - the Parameters pane, the inspectors, an expression editor, a problems list
@@ -129,7 +133,7 @@ block-beta
     designer["RDLDesigner"] udcode["RDL for UDCode"] host["Your app"] rdlgen["rdlgen"]
     ui["RDLKitUI — viewer · designer (canvas, panes, inspectors, preview)"]:3
     space
-    kit["RDLKit — upgrader · parser · writer · data · expressions · checker · layout · PDF and HTML backends"]:4
+    kit["RDLKit — upgrader · parser · writer · data · expressions · checker · layout · PDF, HTML and ZPL backends"]:4
     cocoa["macOS — Cocoa"]:2
     gnustep["Linux, Windows — GNUstep"]:2
 ```
@@ -141,7 +145,7 @@ report logic: they edit and show the model RDLKit keeps.
 flowchart LR
     rdl[".rdl file"] --> up["RDLUpgrader"] --> parse["RDLParser"] --> report["RDLReport"]
     data[("Documents,<br/>host rows")] --> eval["RDLDataEvaluation<br/>parameters · datasets"]
-    report --> eval --> layout["RDLLayoutEngine<br/>pages"] --> backend["PDF / HTML<br/>backend"]
+    report --> eval --> layout["RDLLayoutEngine<br/>pages"] --> backend["PDF / HTML / ZPL<br/>backend"]
     report --> checker["RDLChecker"]
 ```
 

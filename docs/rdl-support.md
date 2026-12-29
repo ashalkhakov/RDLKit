@@ -142,6 +142,47 @@ A text the type cannot say is said on the page in the code's place.
 
 The designer inserts codes (Add Element › Barcode, a QR code to start with) and edits their kind, text and `Resolution` in the inspector. On the canvas a code of fixed text is drawn as it will print; one whose text is an expression is a placeholder naming it (`QrCode: [@Place]`), since a code of the expression itself would scan as the wrong text.
 
+## Label printers (ZPL)
+
+The `ZPL` backend (`RDLZPLBackend`) writes ZPL II, a label (`^XA` to `^XZ`) for
+each page. Give the page the label's size and no margins:
+
+```
+rdlgen label.rdl -o label.zpl --dpi 300 --printer-font "Arial=E:ARIAL.TTF"
+```
+
+The printer draws what it has a command for, which is small to send and sharp:
+
+| In the report | In ZPL |
+|---|---|
+| Text | `^A`, a field for each line the layout broke it into, placed on its baseline |
+| Fills, borders, level and upright lines | `^GB` |
+| `QrCode`, `BarCode128`, `BarCode39`, `ITF-14` | `^BQ`, `^BC`, `^B3`, `^B2`, as large and in the same place as in the PDF |
+| `DataMatrix`, `AztecCode`, `Pdf417` | `^GFA` graphics of the PDF's code, since a printer would choose their size itself |
+| Images, charts, sloped lines, gradients, background images | `^GFA` graphics, shades scattered as dots |
+
+**Resolution** is the backend's `dotsPerInch` (`--dpi`), 203 unless told. A code's
+module is a whole number of its dots, whether or not the report says a `Resolution`.
+
+**Fonts.** `printerFonts` (`--printer-font`) says which of the printer's fonts
+stands for one of the report's, by its file on the printer or a resident font's
+letter; a bold or italic is named with its style (`Arial Bold`). A family with
+none is set in font 0, which every printer has: it is condensed and always bold,
+so a regular and a bold look the same. Text font 0 cannot say is sent as a
+graphic in the report's own font, a textbox at a time: scripts outside Western
+European (Cyrillic among them), italics, underlines and text effects.
+`textAsGraphics` (`--text-as-graphics`) sends all text so. The report is laid
+out with this machine's fonts in every case.
+
+**Black and white.** A fill is black where it is darker than middle grey, and
+otherwise white. Text and rules in any colour that shows on their ground print
+solid; text in its ground's own colour is left out.
+
+`Globals!RenderFormat.Name` is `ZPL`, so a report can hide what a label does not
+need. Page columns are laid out, for labels side by side on a roll. The text a
+code says is not printed under it: add a textbox. Darkness, speed and the number
+of copies are left to the printer's settings.
+
 ## Charts
 
 `RDLChart` models the MS-RDL 2008/2010 chart — category and series

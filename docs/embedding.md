@@ -30,6 +30,11 @@ NSData *pdf = [RDLGenerator PDFForReport:report parameters:params];
 NSString *html = [RDLGenerator HTMLStringForReport:report parameters:params];
 id<RDLBackend> b = [RDLGenerator backendNamed:@"HTML"];
 NSData *out = [RDLGenerator renderPages:pages title:report.name usingBackend:b];
+// A label printer: see rdl-support.md, Label printers.
+RDLZPLBackend *zpl = [[RDLZPLBackend alloc] init];
+zpl.dotsPerInch = 300;
+zpl.printerFonts = @{ @"Arial" : @"E:ARIAL.TTF" };
+NSData *label = [RDLGenerator renderReport:report parameters:params usingBackend:zpl];
 ```
 
 ## Embedding the viewer and the designer

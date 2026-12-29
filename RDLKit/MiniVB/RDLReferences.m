@@ -97,8 +97,9 @@ static id RDLGlobal(RDLEvalScope *scope, NSString *name) {
     RDLRenderFormatValue *format = [[RDLRenderFormatValue alloc] init];
     format.name = scope.renderFormat == RDLRenderFormatPDF    ? @"PDF"
                   : scope.renderFormat == RDLRenderFormatHTML ? @"HTML5"
+                  : scope.renderFormat == RDLRenderFormatZPL  ? @"ZPL"
                                                               : @"RPL";
-    format.interactive = scope.renderFormat != RDLRenderFormatPDF;
+    format.interactive = scope.renderFormat != RDLRenderFormatPDF && scope.renderFormat != RDLRenderFormatZPL;
     return format;
   }
   // A local report has no report server or folder.

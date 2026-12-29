@@ -38,6 +38,7 @@ typedef NS_ENUM(NSInteger, RDLRenderFormat) {
   RDLRenderFormatPDF,
   RDLRenderFormatHTML,
   RDLRenderFormatPreview,
+  RDLRenderFormatZPL,
 };
 
 // Records reads of page-varying globals (PageNumber, TotalPages, their Overall forms, PageName); layout lays a tablix out once for all its pages only when none were read.

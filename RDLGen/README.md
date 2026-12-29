@@ -5,8 +5,9 @@ one without running it, and prints the shape of the data it needs. It was called
 RDLDemo, which undersold it — nothing here is a demonstration.
 
 ```
-rdlgen report.rdl [-o out.pdf|out.html] [-f pdf|html] [-p Name=Value] [-d DataSet=file.json]
+rdlgen report.rdl [-o out.pdf|out.html|out.zpl] [-f pdf|html|zpl] [-p Name=Value] [-d DataSet=file.json]
                   [--language en-US] [--allow-remote]
+                  [--dpi 203] [--printer-font "Arial=E:ARIAL.TTF"] [--text-as-graphics]
 ```
 
 `-f` selects the backend. If omitted, the output extension decides (default PDF).
@@ -15,6 +16,10 @@ rdlgen report.rdl [-o out.pdf|out.html] [-f pdf|html] [-p Name=Value] [-d DataSe
 rdlgen invoice.rdl -o invoice.pdf -p InvoiceNo=A-1042 -d Items=items.json
 rdlgen invoice.rdl -f html -o invoice.html -p InvoiceNo=A-1042
 ```
+
+The last three are for ZPL: the label printer's dots per inch, which of its fonts
+stands for one of the report's (repeat it as needed), and text as graphics in the
+report's own fonts. See [Label printers](../docs/rdl-support.md#label-printers-zpl).
 
 A report's own data sources are read first — the JSON, XML and CSV documents it
 names, resolved against the report's folder — and `-d` then overrides whichever

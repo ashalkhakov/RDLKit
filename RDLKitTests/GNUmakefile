@@ -11,6 +11,7 @@ RDLKitTests_OBJC_FILES = \
   RDLLayoutTests.m \
   RDLBackendTests.m \
   RDLBarcodeTests.m \
+  RDLZPLTests.m \
   RDLImportTests.m \
   RDLDataSourceTests.m \
   RDLJSONPathTests.m \
