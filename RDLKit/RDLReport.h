@@ -658,14 +658,21 @@ typedef NS_ENUM(NSInteger, RDLBoxEdge) {
 @property (nonatomic, copy) NSString *mimeType;
 @end
 
+// A CustomReportItem's custom property: its Name and its Value, which may be an expression.
+@interface RDLCustomProperty : NSObject
+@property (nonatomic, copy) NSString *name;
+@property (nonatomic, strong) RDLValue *value;
++ (instancetype)propertyNamed:(NSString *)name value:(RDLValue *)value;
+@end
+
 // A QR or bar code: a CustomReportItem of a Type this kit draws, saying its text in the custom property Code.
 @interface RDLBarcode : RDLItem
 @property (nonatomic, assign) RDLBarcodeSymbology symbology;
 @property (nonatomic, strong) RDLValue *value;
 // The printer's dots per inch, in the custom property Resolution: modules are then whole dots. nil fills the box.
 @property (nonatomic, strong) RDLValue *resolution;
-// The custom properties this kit does not read, each its name and value, written back as they came.
-@property (nonatomic, copy) NSArray<NSArray<NSString *> *> *otherProperties;
+// The custom properties this kit does not read, written back as they came.
+@property (nonatomic, copy) NSArray<RDLCustomProperty *> *otherProperties;
 @end
 
 // `name` is the subreport's parameter; `value` is evaluated where the Subreport sits.

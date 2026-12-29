@@ -1147,7 +1147,7 @@ static RDLItem *RDLItemForElementName(NSString *name) {
     RDLBarcode *code = (RDLBarcode *)item;
     code.symbology = RDLBarcodeSymbologyFromString(RDLText(RDLChild(el, @"Type")));
     code.hyperlink = RDLParseHyperlink(el);
-    NSMutableArray<NSArray<NSString *> *> *others = [NSMutableArray array];
+    NSMutableArray<RDLCustomProperty *> *others = [NSMutableArray array];
     for (NSXMLNode *n in [RDLChild(el, @"CustomProperties") children]) {
       if (n.kind != NSXMLElementKind)
         continue;
@@ -1158,7 +1158,7 @@ static RDLItem *RDLItemForElementName(NSString *name) {
       else if ([name isEqualToString:@"Resolution"])
         code.resolution = [RDLValue valueWithSource:value];
       else
-        [others addObject:@[ name ?: @"", value ?: @"" ]];
+        [others addObject:[RDLCustomProperty propertyNamed:name ?: @"" value:[RDLValue valueWithSource:value ?: @""]]];
     }
     code.otherProperties = others;
   } else if ([item isKindOfClass:[RDLTextbox class]] &&

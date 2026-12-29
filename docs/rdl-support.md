@@ -128,7 +128,7 @@ unscaled. A box should hold at least two dots a module (at 203 dpi, 0.29in for t
 smallest QR code); one that does not hold even one dot is filled without snapping.
 A text the type cannot say is said on the page in the code's place.
 
-The designer shows codes and keeps them; it does not insert or edit one yet.
+The designer shows codes and keeps them; it does not insert or edit one yet. On the canvas a code of fixed text is drawn as it will print; one whose text is an expression is a placeholder naming it (`QrCode: [@Place]`), since a code of the expression itself would scan as the wrong text.
 
 ## Charts
 

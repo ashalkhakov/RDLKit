@@ -143,7 +143,8 @@ static const CGFloat kLabelPrinterDots = 203;
     XCTAssertEqual(code.symbology, RDLBarcodeSymbologyQRCode);
     XCTAssertEqualObjects(code.value.source, @"=Parameters!Place.Value");
     XCTAssertEqualObjects(code.resolution.source, @"300");
-    XCTAssertEqualObjects(code.otherProperties, (@[ @[ @"Vendor.Shade", @"7" ] ]));
+    XCTAssertEqualObjects(code.otherProperties,
+                          (@[ [RDLCustomProperty propertyNamed:@"Vendor.Shade" value:[RDLValue valueWithSource:@"7"]] ]));
     XCTAssertEqualWithAccuracy(code.left, 0.33, 1e-4);
     XCTAssertEqualObjects(report.warnings ?: @[], @[], @"nothing about it is unsupported");
     report = [RDLParser reportFromXMLString:[RDLWriter XMLStringFromReport:report] error:NULL];

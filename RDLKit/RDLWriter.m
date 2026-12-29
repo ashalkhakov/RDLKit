@@ -826,8 +826,8 @@ static void RDLAddCustomProperty(NSXMLElement *properties, NSString *name, NSStr
   RDLAddCustomProperty(properties, @"Code", code.value.source);
   if (code.resolution)
     RDLAddCustomProperty(properties, @"Resolution", code.resolution.source);
-  for (NSArray<NSString *> *other in code.otherProperties)
-    RDLAddCustomProperty(properties, other[0], other[1]);
+  for (RDLCustomProperty *other in code.otherProperties)
+    RDLAddCustomProperty(properties, other.name, other.value.source);
   [el addChild:properties];
   [parent addChild:el];
 }
