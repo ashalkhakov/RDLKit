@@ -509,8 +509,8 @@ static RDLReport *RDLGroupedJobs(void) {
     XCTFail(@"%@", @"report selection should insert into the body at top level");
   if (p.items != r.body.items)
     XCTFail(@"%@", @"insertion point should target the body items array");
-  // Textbox, Line, Rectangle, Image, Tablix, List, Chart and Subreport.
-  if ([[RDLItemFactory elementKindsAllowedAt:p] count] != 8)
+  // Textbox, Line, Rectangle, Image, Tablix, List, Chart, Subreport and Barcode.
+  if ([[RDLItemFactory elementKindsAllowedAt:p] count] != 9)
     XCTFail(@"%@", @"band level should allow every element kind");
   if (![[p localizedDescription] isEqualToString:@"into Body"])
     XCTFail(@"%@", [NSString stringWithFormat:@"description %@", [p localizedDescription]]);
@@ -676,7 +676,7 @@ static RDLReport *RDLGroupedJobs(void) {
     XCTFail(@"%@", @"context: grid must not dirty the document");
 
   [ctx.selection selectReport];
-  if (!([[ctx allowedElementKinds] count] == 8))
+  if (!([[ctx allowedElementKinds] count] == 9))
     XCTFail(@"%@", @"context: band level allows every kind");
   [ctx addItemOfKind:RDLItemKindTextbox];
   RDLItem *added = [ctx selectedItem];
@@ -695,7 +695,7 @@ static RDLReport *RDLGroupedJobs(void) {
   RDLRectangle *rect = (RDLRectangle *)[ctx selectedItem];
   if (!([rect isKindOfClass:[RDLRectangle class]]))
     XCTFail(@"%@", @"context: added a Rectangle");
-  if (!([[ctx allowedElementKinds] count] == 8))
+  if (!([[ctx allowedElementKinds] count] == 9))
     XCTFail(@"%@", @"context: a Rectangle allows every kind");
   NSUInteger before = [ctx.report.body.items count];
   [ctx addItemOfKind:RDLItemKindTablix];

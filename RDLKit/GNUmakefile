@@ -35,6 +35,8 @@ RDLKit_HEADER_FILES = \
   RDLTextAttributes.h \
   RDLBorderPainter.h \
   RDLLinePainter.h \
+  RDLBarcodePattern.h \
+  RDLBarcodePainter.h \
   RDLParameterValues.h \
   RDLDataEvaluation.h \
   RDLStringTable.h \
@@ -95,6 +97,8 @@ RDLKit_OBJC_FILES = \
   MiniVB/RDLVirtualMachine.m \
   RDLBorderPainter.m \
   RDLLinePainter.m \
+  RDLBarcodePattern.m \
+  RDLBarcodePainter.m \
   RDLMarkup.m \
   MiniVB/RDLCode.m \
   MiniVB/RDLCodeAST.m \

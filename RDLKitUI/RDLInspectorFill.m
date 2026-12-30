@@ -173,6 +173,8 @@
     } else if ([it isKindOfClass:[RDLImage class]]) {
       [boxes addObject:self.imageBox];
       [self rebuildEmbeddedImagePopFor:(RDLImage *)it];
+    } else if ([it isKindOfClass:[RDLBarcode class]]) {
+      [boxes addObject:self.codeBox];
     } else if ([it isKindOfClass:[RDLSubreport class]]) {
       [boxes addObject:self.subreportBox];
       [self fillSubreportStatus:(RDLSubreport *)it];

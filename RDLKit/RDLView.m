@@ -3,6 +3,7 @@
 #import "RDLTextAttributes.h"
 #import "RDLBorderPainter.h"
 #import "RDLLinePainter.h"
+#import "RDLBarcodePainter.h"
 #import "RDLReport.h"
 #import "RDLLayoutEngine.h"
 #import "RDLCompatibility.h"
@@ -319,6 +320,17 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
                 hints:nil];
       [NSGraphicsContext restoreGraphicsState];
     }
+    RDLDrawBorders(r, it.style);
+    return;
+  }
+  if ([it isKindOfClass:[RDLLaidOutBarcode class]]) {
+    RDLFillBackground(r, it.style);
+    RDLDrawBackgroundImage(r, it);
+    NSPoint corner = NSMakePoint(NSMinX(r) - it.x * RDLPointsPerInch, NSMinY(r) - it.y * RDLPointsPerInch);
+    [RDLBarcodePainter fillRects:[(RDLLaidOutBarcode *)it darkRects]
+                           scale:RDLPointsPerInch
+                              at:corner
+                           color:it.style.color];
     RDLDrawBorders(r, it.style);
     return;
   }

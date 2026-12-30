@@ -67,9 +67,9 @@
     [NSApp sendAction:@selector(editSubreport:) to:nil from:nil];
     return;
   }
-  // The text field below would ask an unsupported item for a textbox's value.
+  // The text field below would ask any of these for a textbox's text.
   if ([hit isKindOfClass:[RDLLine class]] || [hit isKindOfClass:[RDLChart class]] ||
-      [hit isKindOfClass:[RDLUnsupportedItem class]])
+      [hit isKindOfClass:[RDLUnsupportedItem class]] || [hit isKindOfClass:[RDLBarcode class]])
     return;
   NSRect r = NSInsetRect(itemRect, -1, -1);
   [self startFieldForItem:hit

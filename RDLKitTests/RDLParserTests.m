@@ -67,9 +67,9 @@ static NSString *RDLReportWithUnsupportedItems(void) {
       @"    <Top>2.2in</Top><Left>0in</Left><Width>3in</Width><Height>1.5in</Height>"
       @"    <MapViewport><MapCoordinateSystem>Planar</MapCoordinateSystem></MapViewport>"
       @"  </Map>"
-      @"  <CustomReportItem Name=\"Code\"><Type>QrCode</Type>"
+      @"  <CustomReportItem Name=\"Code\"><Type>Signature</Type>"
       @"    <Top>4in</Top><Left>0in</Left><Width>1.2in</Width><Height>1.2in</Height>"
-      @"    <AltReportItem><Textbox Name=\"CodeAlt\"><Value>QR goes here</Value>"
+      @"    <AltReportItem><Textbox Name=\"CodeAlt\"><Value>Signature goes here</Value>"
       @"    </Textbox></AltReportItem>"
       @"    <CustomProperties><CustomProperty><Name>Code</Name>"
       @"      <Value>https://example.org/</Value></CustomProperty></CustomProperties>"
@@ -886,9 +886,9 @@ static NSString *RDLLegacyMatrixRDL(void) {
     XCTFail(@"%@", @"each should be kept as the kind it is");
   if (fabs(gauge.top - 0.5) > 0.001 || fabs(gauge.width - 2) > 0.001)
     XCTFail(@"%@", @"and keep its place on the page");
-  if (![code.customType isEqualToString:@"QrCode"])
+  if (![code.customType isEqualToString:@"Signature"])
     XCTFail(@"%@", @"a custom item says which extension it needs");
-  if (![[(RDLTextbox *)code.altItem value].source isEqualToString:@"QR goes here"])
+  if (![[(RDLTextbox *)code.altItem value].source isEqualToString:@"Signature goes here"])
     XCTFail(@"%@", @"and its AltReportItem is read");
   for (NSString *name in @[ @"'Speed'", @"'World'", @"'Code'" ]) {
     BOOL said = NO;

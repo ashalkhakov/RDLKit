@@ -709,6 +709,42 @@ paperOrigin:NSMakePoint(0, 0)];
     XCTFail(@"the image should take the first's size: %g x %g", picture.width, picture.height);
 }
 
+static CGFloat RDLDarkShareOfCode(NSString *source) {
+  RDLReport *report = [RDLReport emptyReportNamed:@"Label"];
+  RDLBarcode *code = [[RDLBarcode alloc] init];
+  code.name = @"Code";
+  code.symbology = RDLBarcodeSymbologyQRCode;
+  code.value = [RDLValue valueWithSource:source];
+  code.left = 0.5;
+  code.top = 0.5;
+  code.width = 2;
+  code.height = 2;
+  [report.body.items addObject:code];
+  RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
+  NSSize size = [RDLPageGeometry canvasSizeForReport:report zoom:1.0];
+  RDLCanvasView *view = [[RDLCanvasView alloc] initWithFrame:NSMakeRect(0, 0, size.width, size.height) context:ctx];
+  NSRect box = NSZeroRect;
+  if (![[view geometry] findRectOfItem:code rect:&box])
+    return -1;
+  NSBitmapImageRep *rep = RDLRenderViewRegion(view, box);
+  NSUInteger dark = 0, all = 0;
+  for (NSInteger y = 0; y < [rep pixelsHigh]; y += 2)
+    for (NSInteger x = 0; x < [rep pixelsWide]; x += 2, all++) {
+      NSColor *c = [[rep colorAtX:x y:y] colorUsingColorSpaceName:NSDeviceRGBColorSpace];
+      dark += [c redComponent] < 0.2 && [c greenComponent] < 0.2 && [c blueComponent] < 0.2;
+    }
+  return all ? (CGFloat)dark / all : 0;
+}
+
+// Text it will say is drawn as the code; an expression as a placeholder, since its source would scan as the wrong text.
+- (void)testACodeIsDrawnOnTheCanvasOnlyForTextItWillSay {
+  CGFloat literal = RDLDarkShareOfCode(@"HARBOR-0042");
+  // About half of a QR code's modules are dark, and a third of the box is its quiet zone.
+  XCTAssertTrue(literal > 0.2 && literal < 0.5, @"a literal's code: %.2f dark", literal);
+  CGFloat expression = RDLDarkShareOfCode(@"=Parameters!Place.Value");
+  XCTAssertTrue(expression >= 0 && expression < 0.05, @"an expression's placeholder: %.2f dark", expression);
+}
+
 - (void)testSelectedItemsAreAlignedSizedAndSpread {
   RDLReport *report = [RDLReport emptyReportNamed:@"Arranged"];
   NSMutableArray<RDLTextbox *> *boxes = [NSMutableArray array];

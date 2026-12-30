@@ -1052,6 +1052,18 @@ static BOOL RDLRectangleIsChart(NSXMLElement *el) {
   return NO;
 }
 
+// A type this kit draws, saying what it is a code of; known before the class is chosen.
+static BOOL RDLCustomItemIsBarcode(NSXMLElement *el) {
+  RDLBarcodeSymbology symbology = RDLBarcodeSymbologyFromString(RDLText(RDLChild(el, @"Type")));
+  if (symbology == RDLBarcodeSymbologyUnspecified)
+    return NO;
+  NSString *text = RDLTextPropertyOfBarcodeSymbology(symbology);
+  for (NSXMLNode *n in [RDLChild(el, @"CustomProperties") children])
+    if (n.kind == NSXMLElementKind && [RDLText(RDLChild((NSXMLElement *)n, @"Name")) isEqualToString:text])
+      return YES;
+  return NO;
+}
+
 // Current schema names only: RDLUpgrader has already rewritten 2005 List and Table into Tablix.
 static RDLItem *RDLItemForElementName(NSString *name) {
   static NSDictionary *classes = nil;
@@ -1077,9 +1089,13 @@ static RDLItem *RDLItemForElementName(NSString *name) {
 
 // nil when not one this kit models; the caller stops.
 - (RDLItem *)parseItem:(NSXMLElement *)el {
-  RDLItem *item = ([el.localName isEqualToString:@"Rectangle"] && RDLRectangleIsChart(el))
-                      ? [[RDLChart alloc] init]
-                      : RDLItemForElementName(el.localName);
+  RDLItem *item = nil;
+  if ([el.localName isEqualToString:@"Rectangle"] && RDLRectangleIsChart(el))
+    item = [[RDLChart alloc] init];
+  else if ([el.localName isEqualToString:@"CustomReportItem"] && RDLCustomItemIsBarcode(el))
+    item = [[RDLBarcode alloc] init];
+  else
+    item = RDLItemForElementName(el.localName);
   if (item == nil) {
     [self failUnsupported:el];
     return nil;
@@ -1129,6 +1145,25 @@ static RDLItem *RDLItemForElementName(NSString *name) {
                               : [NSString stringWithFormat:@"%@ is not supported and is drawn "
                                                            @"as a placeholder",
                                                            what]];
+  } else if ([item isKindOfClass:[RDLBarcode class]]) {
+    RDLBarcode *code = (RDLBarcode *)item;
+    code.symbology = RDLBarcodeSymbologyFromString(RDLText(RDLChild(el, @"Type")));
+    code.hyperlink = RDLParseHyperlink(el);
+    NSString *text = RDLTextPropertyOfBarcodeSymbology(code.symbology);
+    NSMutableArray<RDLCustomProperty *> *others = [NSMutableArray array];
+    for (NSXMLNode *n in [RDLChild(el, @"CustomProperties") children]) {
+      if (n.kind != NSXMLElementKind)
+        continue;
+      NSString *name = RDLText(RDLChild((NSXMLElement *)n, @"Name"));
+      NSString *value = RDLText(RDLChild((NSXMLElement *)n, @"Value"));
+      if ([name isEqualToString:text])
+        code.value = [RDLValue valueWithSource:value];
+      else if ([name isEqualToString:@"Resolution"])
+        code.resolution = [RDLValue valueWithSource:value];
+      else
+        [others addObject:[RDLCustomProperty propertyNamed:name ?: @"" value:[RDLValue valueWithSource:value ?: @""]]];
+    }
+    code.otherProperties = others;
   } else if ([item isKindOfClass:[RDLTextbox class]] &&
              [el.localName isEqualToString:@"Textbox"]) {
     RDLTextbox *tb = (RDLTextbox *)item;

@@ -166,6 +166,8 @@ static void RDLHideDuplicate(RDLTextbox *item, RDLLaidOutTextbox *laid, RDLEvalS
     li = [[RDLLaidOutImage alloc] init];
   else if ([item isKindOfClass:[RDLChart class]])
     li = [[RDLLaidOutChart alloc] init];
+  else if ([item isKindOfClass:[RDLBarcode class]])
+    li = [[RDLLaidOutBarcode alloc] init];
   else
     li = [[RDLLaidOutRectangle alloc] init];
   li.name = item.name;
@@ -217,6 +219,23 @@ static void RDLHideDuplicate(RDLTextbox *item, RDLLaidOutTextbox *laid, RDLEvalS
     lm.naturalHeight = natural.height;
   } else if ([item isKindOfClass:[RDLChart class]]) {
     RDLLayOutChart((RDLChart *)item, (RDLLaidOutChart *)li, scope);
+  } else if ([item isKindOfClass:[RDLBarcode class]]) {
+    RDLBarcode *code = (RDLBarcode *)item;
+    RDLLaidOutBarcode *lb = (RDLLaidOutBarcode *)li;
+    NSString *text = [code.value evaluateTextInScope:scope];
+    lb.pattern = [RDLBarcodePattern patternOfText:text symbology:code.symbology];
+    lb.dotsPerInch = [[code.resolution evaluateTextInScope:scope] doubleValue];
+    // Said on the page: a code left out unsaid would be missed only when somebody came to scan it.
+    if (lb.pattern == nil && [text length]) {
+      [self placeMessage:[NSString stringWithFormat:@"Error: '%@' cannot be written as %@", text,
+                                                    RDLStringFromBarcodeSymbology(code.symbology)]
+                 forItem:item
+                       x:x
+                       y:y
+                  onPage:page
+                   scope:scope];
+      return;
+    }
   } else if ([item isKindOfClass:[RDLSubreport class]]) {
     // A subreport may have a border and background like any other item.
     [page.items addObject:li];

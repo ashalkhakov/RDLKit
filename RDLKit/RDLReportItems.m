@@ -128,6 +128,32 @@
 }
 @end
 
+@implementation RDLCustomProperty
++ (instancetype)propertyNamed:(NSString *)name value:(RDLValue *)value {
+  RDLCustomProperty *property = [[self alloc] init];
+  property.name = name;
+  property.value = value;
+  return property;
+}
+
+- (BOOL)isEqual:(id)other {
+  if (![other isKindOfClass:[RDLCustomProperty class]])
+    return NO;
+  RDLCustomProperty *p = other;
+  return [self.name isEqualToString:p.name] && (self.value == p.value || [self.value isEqual:p.value]);
+}
+
+- (NSUInteger)hash {
+  return [self.name hash];
+}
+@end
+
+@implementation RDLBarcode
+- (NSString *)rdlElementName {
+  return @"CustomReportItem";
+}
+@end
+
 @implementation RDLSubreportParameter
 @end
 

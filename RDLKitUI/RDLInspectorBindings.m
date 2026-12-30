@@ -273,6 +273,17 @@ static void RDLFillStyleChoices(NSPopUpButton *pop, NSInteger first, NSInteger l
   [self.bindings bind:self.imageMimePop keyPath:@"mimeType" scope:RDLFieldScopeItem
              kind:RDLFieldKindPopUpTitle];
 
+  [self.bindings bind:self.codeSymbologyPop
+          keyPath:@"symbology"
+            scope:RDLFieldScopeItem
+             kind:RDLFieldKindPopUpIndex
+           values:RDLFillPopUp(self.codeSymbologyPop, RDLBarcodeSymbologyQRCode, RDLBarcodeSymbologyPDF417,
+                               ^(NSInteger v) { return RDLTitleOfBarcodeSymbology((RDLBarcodeSymbology)v); })
+      placeholder:nil];
+  [self.bindings bind:self.codeValueField keyPath:@"value" scope:RDLFieldScopeItem kind:RDLFieldKindValue];
+  [self.bindings bind:self.codeResolutionField keyPath:@"resolution" scope:RDLFieldScopeItem
+             kind:RDLFieldKindValue values:nil placeholder:nil];
+
   // A file beside this report, without .rdl, as MS-RDL writes it.
   [self.bindings bind:self.subreportNameField keyPath:@"reportName" scope:RDLFieldScopeItem
              kind:RDLFieldKindText];

@@ -63,6 +63,8 @@ Details: [docs/building.md](docs/building.md) · [docs/packaging.md](docs/packag
   - subreports
   - charts: column, bar, line, area, pie, scatter, bubble, range, stock,
     funnel, polar and radar, with their legends, axes, data labels and palettes
+  - QR, Data Matrix, Aztec and PDF417 codes, and Code 128, Code 39 and ITF-14
+    bar codes, drawn as shapes and sharp on a label printer
 - **Expressions:** the Visual Basic that SSRS compiles, following VB's
   semantics:
   - VB's types and operators
@@ -180,3 +182,6 @@ your program.
 Majorsilence Reporting project and stay under the Apache License 2.0
 (`Examples/majorsilence/LICENSE`, `NOTICE`). They ship alongside RDLKit as data.
 Apache 2.0 code can't be copied into RDLKit's LGPL 2.1 sources.
+
+Two encoders are vendored unchanged: Project Nayuki's QR Code generator (MIT,
+`RDLKit/qrcodegen/`) and part of zint's backend (BSD 3-clause, `RDLKit/zint/`).
