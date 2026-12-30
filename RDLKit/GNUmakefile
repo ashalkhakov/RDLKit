@@ -74,6 +74,8 @@ RDLKit_OBJC_FILES = \
   RDLView.m \
   RDLHTMLBackend.m \
   RDLPDFBackend.m \
+  RDLDotBitmap.m \
+  RDLZPLBackend.m \
   RDLGenerator.m \
   RDLJSONPath.m \
   RDLDataProvider.m \

@@ -20,7 +20,7 @@ RDLLayoutEngine          expands Tablix (TablixBody + row hierarchy → row inst
         ▼
 NSArray<RDLLaidOutPage *>   Textbox, Line, Rectangle, Image, Chart only — no Tablix
         ▼
-id<RDLBackend>  -renderPages:title:     PDF or HTML
+id<RDLBackend>  -renderPages:title:     PDF, HTML or ZPL
 ```
 
 Backends paint the elements they are given, they do not lay out elements.
@@ -94,7 +94,7 @@ A `Subreport` renders another report inside this one. The element carries a `Rep
 | `pagesForReport:parameters:userLanguage:` | The same, rendered for a reader in that culture |
 | `renderReport:parameters:usingBackend:userLanguage:` | Render for that reader in one call |
 | `renderPages:title:usingBackend:` | Backend paints laid-out pages |
-| `backends` / `backendNamed:` | PDF and HTML |
+| `backends` / `backendNamed:` | PDF, HTML and ZPL |
 | `PDFForReport:parameters:` | AppKit PDF of the laid-out pages |
 | `HTMLStringForReport:parameters:` | HTML of the same pages |
 | `PDFFromXML:` / `HTMLFromXML:` | Parse RDL XML and render in one call |
@@ -109,6 +109,7 @@ A `Subreport` renders another report inside this one. The element carries a `Rep
 | `RDLView` | Flipped `NSView`; stacked pages; PDF from pages |
 | `RDLPDFBackend` | PDF backend (`renderPages:`) |
 | `RDLHTMLBackend` | HTML backend (`renderPages:` / `HTMLStringForPages:`) |
+| `RDLZPLBackend` | ZPL II backend for label printers (`renderPages:` / `ZPLStringForPages:`) |
 | `RDLCode` (in `MiniVB/`) | The report's `Code`: VB functions parsed and compiled for the same VM as expressions. `MiniVB/` is the subset of Visual Basic that RDL needs, not a Visual Basic: lexer, parsers, compiler, VM, runtime library and `RDLNumber`. GNUstep builds it with `-IMiniVB` |
 | `RDLUpgrader` | 2003 → 2005 → 2008 → 2010 → 2016, one migration at a time (`RDLMigration<year>.m`), in place on read, the way SSRS upgrades an older report — so the model only knows one shape |
 | `RDLChecker` / `RDLDataContract` | Static checking with no data bound, and the data shape a report needs, described in Objective-C terms |

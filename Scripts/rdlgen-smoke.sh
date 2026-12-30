@@ -21,4 +21,6 @@ run "$tool" "$sample" -f html -o "$out/out.html"
 test -s "$out/out.html"
 run "$tool" "$sample" -o "$out/out.pdf"
 head -c 4 "$out/out.pdf" | grep -q '%PDF' || { echo "rdlgen-smoke: rdlgen wrote something that is not a PDF"; exit 1; }
-echo "rdlgen-smoke: --check, --contract, HTML and PDF"
+run "$tool" "$sample" -o "$out/out.zpl"
+head -c 3 "$out/out.zpl" | grep -q '\^XA' || { echo "rdlgen-smoke: rdlgen wrote something that is not ZPL"; exit 1; }
+echo "rdlgen-smoke: --check, --contract, HTML, PDF and ZPL"

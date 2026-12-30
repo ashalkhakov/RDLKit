@@ -30,6 +30,10 @@ RDLKIT_EXPORT NSString *RDLTextPropertyOfBarcodeSymbology(RDLBarcodeSymbology sy
 // nil when the symbology cannot say the text: too long for a QR code, not ASCII for a Code 128, not 13 or 14 digits
 // with a right check digit for an ITF-14.
 + (instancetype)patternOfText:(NSString *)text symbology:(RDLBarcodeSymbology)symbology;
+@property (nonatomic, readonly, copy) NSString *text;
+@property (nonatomic, readonly) RDLBarcodeSymbology symbology;
+// A Code 128's symbol values from the start to the stop, for a printer that draws the bars itself; nil for any other.
+@property (nonatomic, readonly, copy) NSArray<NSNumber *> *symbols;
 @property (nonatomic, readonly) NSInteger columns;
 // 1 for a bar code, whose bars are as tall as the box.
 @property (nonatomic, readonly) NSInteger rows;

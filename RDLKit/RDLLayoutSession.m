@@ -881,7 +881,9 @@ static void RDLMarkRegion(RDLLaidOutPage *page, NSUInteger from, RDLLaidOutRegio
     }
   }
   // Only for PDF, as SSRS keeps columns to its page renderers, and only when the body does not also run across pages.
-  NSInteger columns = _environment.renderFormat == RDLRenderFormatPDF && maxChunks == 1 ? MAX(report.page.columns, 1) : 1;
+  // Labels across a roll are page columns too.
+  BOOL onPaper = _environment.renderFormat == RDLRenderFormatPDF || _environment.renderFormat == RDLRenderFormatZPL;
+  NSInteger columns = onPaper && maxChunks == 1 ? MAX(report.page.columns, 1) : 1;
   CGFloat columnWidth = report.width > 0 ? report.width : report.page.pageWidth - mx - report.page.rightMargin;
   NSInteger physical = (vTotal + columns - 1) / columns;
   NSInteger total = physical * maxChunks;

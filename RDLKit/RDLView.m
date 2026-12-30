@@ -1,4 +1,5 @@
 #import "RDLView.h"
+#import "RDLViewInternal.h"
 #import "RDLChartRenderer.h"
 #import "RDLTextAttributes.h"
 #import "RDLBorderPainter.h"

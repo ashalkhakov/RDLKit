@@ -13,7 +13,7 @@ out again.
 |---|---|
 | **Information holder** knows facts and answers questions about them | the report model (`RDLReport.h`: `RDLReport`, its items, datasets, parameters, styles, `RDLValue`), `RDLLength`, `RDLNumber`, `RDLStringTable`, `RDLParameterValues`, the laid-out pages (`RDLLaidOutPage` and its items), `RDLSelection`, `RDLChange` |
 | **Structurer** keeps objects and the links between them | `RDLReport` (its bands, items and groups), `RDLTablixStructure`, `RDLPageGeometry`, `RDLEmbeddedImages` |
-| **Service provider** does one kind of work on request | `RDLParser` and `RDLWriter`, `RDLUpgrader`, the expression language (`RDLExpression`, `RDLCode`, the compiler and machine), `RDLChecker`, `RDLDataContract`, the data providers (JSON, XML, CSV) and `RDLDataBinder`, the backends (PDF, HTML), `RDLChartRenderer`, `RDLBarcodePattern`, `RDLImporter`, `RDLDocxReader`, `RDLRichTextCodec` |
+| **Service provider** does one kind of work on request | `RDLParser` and `RDLWriter`, `RDLUpgrader`, the expression language (`RDLExpression`, `RDLCode`, the compiler and machine), `RDLChecker`, `RDLDataContract`, the data providers (JSON, XML, CSV) and `RDLDataBinder`, the backends (PDF, HTML, ZPL), `RDLChartRenderer`, `RDLBarcodePattern`, `RDLDotBitmap`, `RDLImporter`, `RDLDocxReader`, `RDLRichTextCodec` |
 | **Coordinator** runs a process by asking others, deciding little | `RDLGenerator`, `RDLLayoutEngine` and `RDLLayoutSession` (bind, evaluate, lay out, render), `RDLDataEvaluation`, `RDLSubreportLoader`, `RDLDocument`, `RDLEditingContext`, `RDLEditor` (every edit, as one undoable step) |
 | **Controller** decides how a screen answers the user | `RDLReportDesigner`, `RDLReportViewController`, the window controllers, the navigators, inspectors and panels (`RDLRenderInputsEditor`, the sheet editors) |
 | **Interfacer** turns objects into what a person sees, and back | `RDLView`, `RDLCanvasView`, `RDLCanvasRenderer`, `RDLCanvasInteraction`, `RDLInPlaceEditor`, `RDLOutlineDataSource`, `RDLParameterPrompts`, `RDLExpressionTextStorage`, `RDLInspectorFields` |
@@ -128,6 +128,15 @@ out again.
   zint for Code 39, ITF-14, Data Matrix, Aztec and PDF417; Code 128 is its
   own); `RDLLaidOutBarcode`, which knows where on the page it is; and
   `RDLBarcodePainter` and the HTML backend, which fill what it answers.
+
+### ZPL backend (`RDLZPLBackend`)
+- **Knows:** the printer: its dots per inch, the fonts it has for a report's,
+  and whether text is to be sent as graphics.
+- **Decides:** for each laid-out item, whether the printer can draw it itself
+  or is sent a graphic; what is black and what is white.
+- **Collaborates with:** `RDLDotBitmap`, which holds a graphic's dots and
+  writes them as a field; `RDLView`, which draws an item for one;
+  `RDLBarcodePattern`, whose size and symbols the printer's code is given.
 
 ### Layout session (`RDLLayoutSession`)
 - **Knows:** for one render, the report, the parameters as given and as

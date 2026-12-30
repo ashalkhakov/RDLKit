@@ -185,21 +185,29 @@ static NSArray<NSNumber *> *RDLCode128Symbols(NSString *text) {
 }
 
 + (instancetype)patternOfText:(NSString *)text symbology:(RDLBarcodeSymbology)symbology {
+  RDLBarcodePattern *pattern = nil;
   switch (symbology) {
   case RDLBarcodeSymbologyQRCode:
-    return [self QRPatternOfText:text];
+    pattern = [self QRPatternOfText:text];
+    break;
   case RDLBarcodeSymbologyCode128:
-    return [self code128PatternOfText:text];
+    pattern = [self code128PatternOfText:text];
+    break;
   case RDLBarcodeSymbologyCode39:
   case RDLBarcodeSymbologyITF14:
   case RDLBarcodeSymbologyDataMatrix:
   case RDLBarcodeSymbologyAztec:
   case RDLBarcodeSymbologyPDF417:
-    return [self zintPatternOfText:text symbology:symbology];
+    pattern = [self zintPatternOfText:text symbology:symbology];
+    break;
   case RDLBarcodeSymbologyUnspecified:
     break;
   }
-  return nil;
+  if (pattern) {
+    pattern->_text = [text copy];
+    pattern->_symbology = symbology;
+  }
+  return pattern;
 }
 
 // zint's encoders, called as its library calls them, with the symbol set up as ZBarcode_Create sets it.
@@ -314,7 +322,9 @@ static NSArray<NSNumber *> *RDLCode128Symbols(NSString *text) {
         [modules appendBytes:&dark length:1];
   }
   [modules increaseLengthBy:(NSUInteger)kRDLCode128QuietZone];
-  return [[self alloc] initWithColumns:(NSInteger)[modules length] rows:1 modules:modules];
+  RDLBarcodePattern *pattern = [[self alloc] initWithColumns:(NSInteger)[modules length] rows:1 modules:modules];
+  pattern->_symbols = [symbols copy];
+  return pattern;
 }
 
 - (BOOL)isDarkAtColumn:(NSInteger)column row:(NSInteger)row {

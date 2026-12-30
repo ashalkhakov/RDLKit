@@ -83,11 +83,13 @@
     return RDLRenderFormatPDF;
   if ([backend.name caseInsensitiveCompare:@"HTML"] == NSOrderedSame)
     return RDLRenderFormatHTML;
+  if ([backend.name caseInsensitiveCompare:@"ZPL"] == NSOrderedSame)
+    return RDLRenderFormatZPL;
   return RDLRenderFormatUnspecified;
 }
 
 + (NSArray<id<RDLBackend>> *)backends {
-  return @[ [[RDLPDFBackend alloc] init], [[RDLHTMLBackend alloc] init] ];
+  return @[ [[RDLPDFBackend alloc] init], [[RDLHTMLBackend alloc] init], [[RDLZPLBackend alloc] init] ];
 }
 
 + (id<RDLBackend>)backendNamed:(NSString *)name {

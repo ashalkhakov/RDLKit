@@ -3,8 +3,8 @@
 
 static void RDLUsage(void) {
   fprintf(stderr,
-          "RDLDesigner generator — RDL + data + parameters → PDF or HTML\n"
-          "usage: rdlgen report.rdl [-o out.pdf|out.html|out.rdl] [-f pdf|html|rdl]\n"
+          "RDLDesigner generator — RDL + data + parameters → PDF, HTML or ZPL\n"
+          "usage: rdlgen report.rdl [-o out.pdf|out.html|out.zpl|out.rdl] [-f pdf|html|zpl|rdl]\n"
           "                [-p Name=Value] [-d DataSet=file.json] [--language en-US]\n"
           "                [--strings dir [--strings-table Localizable]]\n"
           "                the report's text: dir/<language>.lproj/<table>.strings,\n"
@@ -14,6 +14,10 @@ static void RDLUsage(void) {
           "                -p again with the same Name for a MultiValue parameter's next value;\n"
           "                -p Name:isnull=true for Nothing\n"
           "                [--allow-remote]   fetch http(s) documents a report points at\n"
+          "                [--dpi 203]        ZPL: the printer's dots per inch\n"
+          "                [--printer-font \"Arial=E:ARIAL.TTF\"]   ZPL: the printer's font for a report's;\n"
+          "                \"Arial Bold=...\" for its bold\n"
+          "                [--text-as-graphics]   ZPL: every text in the report's own fonts\n"
           "       rdlgen report.rdl --check      static check, no data needed\n"
           "       rdlgen report.rdl --contract   the data shape the report needs\n");
 }
@@ -35,6 +39,9 @@ int main(int argc, const char *argv[]) {
     // The report may come from anywhere, so remote documents need consent.
     BOOL allowRemote = NO;
     BOOL check = NO, contract = NO;
+    CGFloat dotsPerInch = 0;
+    NSMutableDictionary<NSString *, NSString *> *printerFonts = [NSMutableDictionary dictionary];
+    BOOL textAsGraphics = NO;
     for (int i = 1; i < argc; i++) {
       NSString *a = [NSString stringWithUTF8String:argv[i]];
       if ([a isEqualToString:@"-o"] && i + 1 < argc) {
@@ -69,6 +76,22 @@ int main(int argc, const char *argv[]) {
         stringsPath = [NSString stringWithUTF8String:argv[++i]];
       } else if ([a isEqualToString:@"--strings-table"] && i + 1 < argc) {
         stringsTable = [NSString stringWithUTF8String:argv[++i]];
+      } else if ([a isEqualToString:@"--dpi"] && i + 1 < argc) {
+        dotsPerInch = atof(argv[++i]);
+        if (dotsPerInch <= 0) {
+          RDLUsage();
+          return 2;
+        }
+      } else if ([a isEqualToString:@"--printer-font"] && i + 1 < argc) {
+        NSString *pair = [NSString stringWithUTF8String:argv[++i]];
+        NSRange eq = [pair rangeOfString:@"="];
+        if (eq.location == NSNotFound) {
+          RDLUsage();
+          return 2;
+        }
+        printerFonts[[pair substringToIndex:eq.location]] = [pair substringFromIndex:eq.location + 1];
+      } else if ([a isEqualToString:@"--text-as-graphics"]) {
+        textAsGraphics = YES;
       } else if ([a isEqualToString:@"--allow-remote"]) {
         allowRemote = YES;
       } else if ([a isEqualToString:@"--check"]) {
@@ -128,6 +151,8 @@ int main(int argc, const char *argv[]) {
         format = @"html";
       else if ([[outPath pathExtension] caseInsensitiveCompare:@"rdl"] == NSOrderedSame)
         format = @"rdl";
+      else if ([[outPath pathExtension] caseInsensitiveCompare:@"zpl"] == NSOrderedSame)
+        format = @"zpl";
       else
         format = @"pdf";
     }
@@ -170,8 +195,15 @@ int main(int argc, const char *argv[]) {
 
     id<RDLBackend> backend = [RDLGenerator backendNamed:format];
     if (backend == nil) {
-      fprintf(stderr, "unknown backend: %s (pdf or html)\n", format.UTF8String);
+      fprintf(stderr, "unknown backend: %s (pdf, html or zpl)\n", format.UTF8String);
       return 2;
+    }
+    if ([backend isKindOfClass:[RDLZPLBackend class]]) {
+      RDLZPLBackend *zpl = (RDLZPLBackend *)backend;
+      if (dotsPerInch > 0)
+        zpl.dotsPerInch = dotsPerInch;
+      zpl.printerFonts = printerFonts;
+      zpl.textAsGraphics = textAsGraphics;
     }
     RDLRenderEnvironment *environment = [[RDLRenderEnvironment alloc] init];
     environment.userLanguage = userLanguage;
