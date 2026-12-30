@@ -161,6 +161,8 @@ NSString *RDLTitleOfItemKind(RDLItemKind kind) {
     return @"Chart";
   case RDLItemKindSubreport:
     return @"Subreport";
+  case RDLItemKindBarcode:
+    return @"Barcode";
   case RDLItemKindUnspecified:
     break;
   }
@@ -171,7 +173,8 @@ NSString *RDLTitleOfItemKind(RDLItemKind kind) {
   // MS-RDL allows data regions in Rectangles and tablix cells, and the engine lays them out anywhere.
   (void)point;
   return @[ @(RDLItemKindTextbox), @(RDLItemKindLine), @(RDLItemKindRectangle), @(RDLItemKindImage),
-            @(RDLItemKindTablix), @(RDLItemKindList), @(RDLItemKindChart), @(RDLItemKindSubreport) ];
+            @(RDLItemKindTablix), @(RDLItemKindList), @(RDLItemKindChart), @(RDLItemKindSubreport),
+            @(RDLItemKindBarcode) ];
 }
 
 + (BOOL)kind:(RDLItemKind)kind isAllowedAt:(RDLInsertionPoint *)point {
@@ -225,6 +228,8 @@ NSString *RDLTitleOfItemKind(RDLItemKind kind) {
     return [[RDLChart alloc] init];
   case RDLItemKindSubreport:
     return [[RDLSubreport alloc] init];
+  case RDLItemKindBarcode:
+    return [[RDLBarcode alloc] init];
   case RDLItemKindUnspecified:
     break;
   }
@@ -285,6 +290,13 @@ NSString *RDLTitleOfItemKind(RDLItemKind kind) {
   } else if ([it isKindOfClass:[RDLImage class]]) {
     it.width = 1.2;
     it.height = 1.2;
+  } else if ([it isKindOfClass:[RDLBarcode class]]) {
+    // Text every kind but ITF-14 can say, so the new code draws and the inspector shows what to change.
+    RDLBarcode *code = (RDLBarcode *)it;
+    code.symbology = RDLBarcodeSymbologyQRCode;
+    code.value = [RDLValue literal:@"1234567890"];
+    it.width = 1.0;
+    it.height = 1.0;
   } else if ([it isKindOfClass:[RDLSubreport class]]) {
     // Its report is asked for in the inspector rather than guessed.
     it.width = 3.0;

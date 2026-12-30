@@ -10,7 +10,7 @@ The object model follows MS-RDL 2016/01. Older documents (2003, 2005, 2008, 2010
   * Rectangle (a container: what grows inside it pushes down what is below, and it may hold a Tablix)
   * Image (`Source` Embedded, External -- beside the report, or by URL when remote documents are allowed -- or Database bytes with their `MIMEType`, such as `=Convert.FromBase64String(Fields!Logo.Value)`; `Sizing` Fit/FitProportional/Clip and AutoSize, which sizes the box to the image and moves what is below it; report-level `EmbeddedImages`)
   * Chart (Column/Bar/Line/Pie: first series, category group, data point), read and written in the spec's vocabulary — `Shape`/`Pie`, `Scatter`/`Bubble`, axis `Visible`/`Interval`, `ChartMajorTickMarks`, grid lines `Enabled` — so Report Builder's charts draw as designed and this kit's charts validate; data labels on every chart type, on the data point or the whole series, saying their `Label` with the chart keywords (`#VALY`, `#VALX`, `#SERIESNAME`, `#AXISLABEL`, `#INDEX`, `#PERCENT`, `#TOTAL`, `#LEGENDTEXT`, `#AVG`, `#MIN`, `#MAX`, `#FIRST`, each with an optional `{format}`) or their value in their `Format`, placed by `Position` (a pie's `Outside` beyond the slice) in their font size, colour and weight; a legend at any of the 12 `Position`s (top right by default), its items in a `Layout` of rows or columns, in its `Style`'s font with its box's background and border; a title on any side by its `Position`, turned on the left and right, in its `Style`; axis labels in their axis' `Style` — a value axis' numbers in its `Format` — and axis titles in theirs, at the `Near`, `Center` or `Far` end of their axis; chart text in its font family and slant in both backends; colours from the chart's `Palette` — all 16 names, the named ones in Microsoft's own colours (Default and the Pacific palettes, whose colours are not published, in this kit's own), a pie's slices one each from it, `Custom` taking `ChartCustomPaletteColors` — with a series' `Style` `Color` over the palette and a data point's `Color`, worked out for each point, over that; each axis' major and minor grid lines (the category axis' too) and tick marks — `Inside`, `Outside` or `Cross`, at their `Length` — each at its own `Interval`, grid lines in their `Style`'s border colour, labels `LabelInterval` apart, and `Margin` (a line on an axis without one runs from end to end; bars always keep theirs); markers in their `Type`'s shape — `Auto` a different one for each series — at their `Size` in their `Color`; scatter points at their `X` on a scale of numbers, and bubbles as big as their `Size`; a series plotted against the value axis its `ValueAxisName` names, on that axis' own scale, drawn on the side its `Location` says; a chart with no rows saying its `ChartNoDataMessage` instead; stepped and smooth lines; and nested category and series groups, a category or series for each inner group within each outer one, the outer categories labelled in a row of their own, and each group's categories or series in the order its member's `SortExpressions` say; and range, range column and bar, stock and candlestick charts from each point's high, low, open and close; and funnels and pyramids, a band for each category as tall as its share; and polar and radar charts, the categories round a circle clockwise from twelve o'clock on rings of the value axis
-  * QR codes and Code 128 bar codes: a `CustomReportItem` of `Type` `QrCode` or `BarCode128`, as Majorsilence Reporting writes them (see Codes below)
+  * QR, Data Matrix, Aztec and PDF417 codes and Code 128, Code 39 and ITF-14 bar codes: a `CustomReportItem` of `Type` `QrCode`, `DataMatrix`, `AztecCode`, `Pdf417`, `BarCode128`, `BarCode39` or `ITF-14`, as Majorsilence Reporting writes them (see Codes below)
   * Tablix — including `HideDuplicates` (per group or dataset, shown again on each page), `ColSpan` across dynamic column groups, `GroupsBeforeRowHeaders`, right-to-left `LayoutDirection`, the full `TablixCorner` grid (a cell over each row-header column, beside each column-header tier, with `RowSpan`/`ColSpan`), and the tablix's own `Style` background and border, boxed on each page it spans or left open along the break with `OmitBorderOnPageBreak`
   * List (mapped onto Tablix)
 * **Styles**
@@ -101,8 +101,8 @@ one.
 
 ## Codes
 
-A QR or bar code is a `CustomReportItem` whose custom property `Code` is its
-text, a value or an expression:
+A QR, matrix or bar code is a `CustomReportItem` whose custom property `Code`
+(`ITF14` for an ITF-14) is its text, a value or an expression:
 
 ```xml
 <CustomReportItem Name="Place">
@@ -115,9 +115,21 @@ text, a value or an expression:
 </CustomReportItem>
 ```
 
-`Type` is `QrCode` (any text, error correction M or better) or `BarCode128`
-(printable ASCII; runs of digits are packed two to a symbol). Other types open
-as placeholders, as do these without a `Code`. The code is drawn as filled
+`Type` is one of:
+
+| `Type` | Says | Notes |
+|---|---|---|
+| `QrCode` | any text | error correction M or better |
+| `DataMatrix` | any text | square, ECC 200 |
+| `AztecCode` | any text | 23% error correction and 3 codewords |
+| `Pdf417` | any text | error correction by length; rows three modules tall |
+| `BarCode128` | printable ASCII | runs of digits are packed two to a symbol |
+| `BarCode39` | capitals, digits, space and `-.$/+%` | no check digit |
+| `ITF-14` | 13 digits, or 14 with a right check digit | without bearer bars |
+
+A matrix code's text goes as Latin-1, or as UTF-8 with its ECI where Latin-1
+cannot hold it. Other types open as placeholders, as do these without their
+text property. The code is drawn as filled
 shapes, never as an image, in the item's `Color`, as large as the box holds with
 its quiet zone inside it.
 
@@ -128,7 +140,7 @@ unscaled. A box should hold at least two dots a module (at 203 dpi, 0.29in for t
 smallest QR code); one that does not hold even one dot is filled without snapping.
 A text the type cannot say is said on the page in the code's place.
 
-The designer shows codes and keeps them; it does not insert or edit one yet. On the canvas a code of fixed text is drawn as it will print; one whose text is an expression is a placeholder naming it (`QrCode: [@Place]`), since a code of the expression itself would scan as the wrong text.
+The designer inserts codes (Add Element › Barcode, a QR code to start with) and edits their kind, text and `Resolution` in the inspector. On the canvas a code of fixed text is drawn as it will print; one whose text is an expression is a placeholder naming it (`QrCode: [@Place]`), since a code of the expression itself would scan as the wrong text.
 
 ## Charts
 

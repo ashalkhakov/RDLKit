@@ -72,6 +72,12 @@
                 <outlet property="hideDuplicatesPop" destination="hideDuplicatesPop" id="hideDuplicatesPopOutlet"/>
                 <outlet property="hyperlinkExprButton" destination="hyperlinkExprButton" id="hyperlinkExprButtonOutlet"/>
                 <outlet property="hyperlinkField" destination="hyperlinkField" id="hyperlinkFieldOutlet"/>
+                <outlet property="codeBox" destination="codeBox" id="codeBoxOutlet"/>
+                <outlet property="codeSymbologyPop" destination="codeSymbologyPop" id="codeSymbologyPopOutlet"/>
+                <outlet property="codeValueField" destination="codeValueField" id="codeValueFieldOutlet"/>
+                <outlet property="codeValueExprButton" destination="codeValueExprButton" id="codeValueExprButtonOutlet"/>
+                <outlet property="codeResolutionField" destination="codeResolutionField" id="codeResolutionFieldOutlet"/>
+                <outlet property="codeResolutionExprButton" destination="codeResolutionExprButton" id="codeResolutionExprButtonOutlet"/>
                 <outlet property="imageBox" destination="imageBox" id="imageBoxOutlet"/>
                 <outlet property="imageEmbeddedPop" destination="imageEmbeddedPop" id="imageEmbeddedPopOutlet"/>
                 <outlet property="imageImportButton" destination="imageImportButton" id="imageImportButtonOutlet"/>
@@ -2594,6 +2600,96 @@
                     </buttonCell>
                     <connections>
                         <action selector="changed:" target="-2" id="subreportMergeCheckAction"/>
+                    </connections>
+                </button>
+            </subviews>
+        </customView>
+        <customView id="codeBox">
+            <rect key="frame" x="0.0" y="28" width="260" height="138"/>
+            <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+            <subviews>
+                <textField focusRingType="none" verticalHuggingPriority="750" id="lblCodeKind">
+                    <rect key="frame" x="10" y="4" width="240" height="14"/>
+                    <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                    <textFieldCell key="cell" title="Kind of code" id="lblCodeKindCell">
+                        <font key="font" metaFont="user" size="10"/>
+                        <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
+                    </textFieldCell>
+                </textField>
+                <popUpButton toolTip="The kind of QR, matrix or bar code" id="codeSymbologyPop">
+                    <rect key="frame" x="10" y="20" width="240" height="22"/>
+                    <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                    <popUpButtonCell key="cell" type="push" bezelStyle="rounded" alignment="left" lineBreakMode="truncatingTail" borderStyle="border" imageScaling="proportionallyDown" inset="2" arrowPosition="arrowAtCenter" preferredEdge="maxY" id="codeSymbologyPopCell">
+                        <behavior key="behavior" lightByBackground="YES" lightByGray="YES"/>
+                        <font key="font" metaFont="message"/>
+                        <menu key="menu" id="codeSymbologyPopMenu"/>
+                    </popUpButtonCell>
+                    <connections>
+                        <action selector="changed:" target="-2" id="codeSymbologyPopAction"/>
+                    </connections>
+                </popUpButton>
+                <textField focusRingType="none" verticalHuggingPriority="750" id="lblCodeValue">
+                    <rect key="frame" x="10" y="48" width="240" height="14"/>
+                    <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                    <textFieldCell key="cell" title="Text" id="lblCodeValueCell">
+                        <font key="font" metaFont="user" size="10"/>
+                        <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
+                    </textFieldCell>
+                </textField>
+                <textField toolTip="What the code says: fixed text, or an expression such as a field" focusRingType="none" id="codeValueField" customClass="RDLExpressionField">
+                    <rect key="frame" x="10" y="64" width="212" height="22"/>
+                    <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                    <textFieldCell key="cell" selectable="YES" editable="YES" sendsActionOnEndEditing="YES" borderStyle="bezel" drawsBackground="YES" id="codeValueFieldCell">
+                        <font key="font" metaFont="user" size="11"/>
+                        <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
+                        <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
+                    </textFieldCell>
+                    <connections>
+                        <action selector="changed:" target="-2" id="codeValueFieldAction"/>
+                        <outlet property="delegate" destination="-2" id="codeValueFieldDelegate"/>
+                    </connections>
+                </textField>
+                <button toolTip="Edit this as an expression" id="codeValueExprButton">
+                    <rect key="frame" x="226" y="64" width="24" height="22"/>
+                    <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                    <buttonCell key="cell" type="push" title="f(x)" bezelStyle="rounded" alignment="center" controlSize="small" borderStyle="border" imageScaling="proportionallyDown" inset="2" id="codeValueExprButtonCell">
+                        <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
+                        <font key="font" metaFont="smallSystem"/>
+                    </buttonCell>
+                    <connections>
+                        <action selector="editExpression:" target="-2" id="codeValueExprButtonAction"/>
+                    </connections>
+                </button>
+                <textField focusRingType="none" verticalHuggingPriority="750" id="lblCodeResolution">
+                    <rect key="frame" x="10" y="92" width="240" height="14"/>
+                    <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                    <textFieldCell key="cell" title="Printer resolution, dots per inch" id="lblCodeResolutionCell">
+                        <font key="font" metaFont="user" size="10"/>
+                        <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
+                    </textFieldCell>
+                </textField>
+                <textField toolTip="Makes each module a whole number of the printer's dots; empty fills the box" focusRingType="none" id="codeResolutionField" customClass="RDLExpressionField">
+                    <rect key="frame" x="10" y="108" width="212" height="22"/>
+                    <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                    <textFieldCell key="cell" selectable="YES" editable="YES" sendsActionOnEndEditing="YES" borderStyle="bezel" drawsBackground="YES" id="codeResolutionFieldCell">
+                        <font key="font" metaFont="user" size="11"/>
+                        <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
+                        <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
+                    </textFieldCell>
+                    <connections>
+                        <action selector="changed:" target="-2" id="codeResolutionFieldAction"/>
+                        <outlet property="delegate" destination="-2" id="codeResolutionFieldDelegate"/>
+                    </connections>
+                </textField>
+                <button toolTip="Edit this as an expression" id="codeResolutionExprButton">
+                    <rect key="frame" x="226" y="108" width="24" height="22"/>
+                    <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
+                    <buttonCell key="cell" type="push" title="f(x)" bezelStyle="rounded" alignment="center" controlSize="small" borderStyle="border" imageScaling="proportionallyDown" inset="2" id="codeResolutionExprButtonCell">
+                        <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
+                        <font key="font" metaFont="smallSystem"/>
+                    </buttonCell>
+                    <connections>
+                        <action selector="editExpression:" target="-2" id="codeResolutionExprButtonAction"/>
                     </connections>
                 </button>
             </subviews>

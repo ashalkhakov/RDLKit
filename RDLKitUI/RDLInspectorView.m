@@ -88,10 +88,10 @@
                          _padBottomExprButton, _lineWidthExprButton, _hiddenExprButton,
                          _hyperlinkExprButton, _pageBreakDisabledExprButton, _pageNameExprButton,
                          _initialPageNameExprButton, _noRowsMessageExprButton, _noDataMessageExprButton,
-                         _imageValueExprButton, _subreportNoRowsExprButton ])
+                         _imageValueExprButton, _subreportNoRowsExprButton, _codeValueExprButton, _codeResolutionExprButton ])
     RDLSetToolbarIcon(b, RDLToolbarGlyphExpression);
   // One list: a section missing from a second copy stayed on screen under the next selection.
-  _sections = @[ _docBox, _paperBox, _bandBox, _printBox, _geoBox, _textBox, _lineBox, _rectBox, _imageBox,
+  _sections = @[ _docBox, _paperBox, _bandBox, _printBox, _geoBox, _textBox, _lineBox, _rectBox, _imageBox, _codeBox,
                  _textOptionsBox, _textStyleBox, _subreportBox, _chartBox, _chartOptionsBox, _tablixBox, _tablixOptionsBox,
                  _cellBox, _nameBox, _visibilityBox, _linkBox, _keepBox, _pageBox, _styleRestBox ];
   for (NSView *box in _sections)

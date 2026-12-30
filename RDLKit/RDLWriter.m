@@ -823,8 +823,8 @@ static void RDLAddCustomProperty(NSXMLElement *properties, NSString *name, NSStr
   RDLAddHyperlink(el, code);
   RDLAddStyle(el, code.style);
   NSXMLElement *properties = RDLEl(@"CustomProperties");
-  RDLAddCustomProperty(properties, @"Code", code.value.source);
-  if (code.resolution)
+  RDLAddCustomProperty(properties, RDLTextPropertyOfBarcodeSymbology(code.symbology), code.value.source);
+  if ([code.resolution.source length])
     RDLAddCustomProperty(properties, @"Resolution", code.resolution.source);
   for (RDLCustomProperty *other in code.otherProperties)
     RDLAddCustomProperty(properties, other.name, other.value.source);

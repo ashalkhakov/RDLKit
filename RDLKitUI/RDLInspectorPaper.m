@@ -142,6 +142,8 @@
   if (sender == self.noDataMessageExprButton) return self.noDataMessageField;
   if (sender == self.imageValueExprButton) return self.imageValueField;
   if (sender == self.subreportNoRowsExprButton) return self.subreportNoRowsField;
+  if (sender == self.codeValueExprButton) return self.codeValueField;
+  if (sender == self.codeResolutionExprButton) return self.codeResolutionField;
   return nil;
 }
 

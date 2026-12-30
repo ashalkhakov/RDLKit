@@ -1,5 +1,5 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
-// QR and bar codes: the custom report items this kit draws.
+// QR, matrix and bar codes: the custom report items this kit draws.
 #import "RDLTestSupport.h"
 
 static const CGFloat kLabelPrinterDots = 203;
@@ -92,6 +92,80 @@ static const CGFloat kLabelPrinterDots = 203;
   XCTAssertTrue([[self modulesOf:qr row:4] hasPrefix:@"000011111110"]);
   XCTAssertTrue([[self modulesOf:qr row:4] hasSuffix:@"011111110000"]);
   XCTAssertTrue([[self modulesOf:qr row:24] hasPrefix:@"000011111110"]);
+}
+
+- (void)testCode39AndITF14AreBarsBetweenQuietZones {
+  RDLBarcodePattern *c39 = [RDLBarcodePattern patternOfText:@"CODE39HELLO" symbology:RDLBarcodeSymbologyCode39];
+  RDLBarcodePattern *itf = [RDLBarcodePattern patternOfText:@"12345678901231" symbology:RDLBarcodeSymbologyITF14];
+  for (RDLBarcodePattern *bars in @[ c39 ?: [NSNull null], itf ?: [NSNull null] ]) {
+    XCTAssertTrue([bars isKindOfClass:[RDLBarcodePattern class]]);
+    if (![bars isKindOfClass:[RDLBarcodePattern class]])
+      return;
+    NSString *modules = [self modulesOf:bars row:0];
+    XCTAssertEqual(bars.rows, (NSInteger)1);
+    XCTAssertTrue([modules hasPrefix:@"00000000001"] && [modules hasSuffix:@"10000000000"], @"%@", modules);
+  }
+  // Without its check digit an ITF-14 is given one; with a wrong one it is refused.
+  XCTAssertEqualObjects([self modulesOf:[RDLBarcodePattern patternOfText:@"1234567890123"
+                                                               symbology:RDLBarcodeSymbologyITF14] row:0],
+                        [self modulesOf:itf row:0]);
+  XCTAssertNil([RDLBarcodePattern patternOfText:@"12345678901234" symbology:RDLBarcodeSymbologyITF14]);
+  XCTAssertNil([RDLBarcodePattern patternOfText:@"12345" symbology:RDLBarcodeSymbologyITF14]);
+  // Code 39 has no small letters: said in capitals, it would not be the text.
+  XCTAssertNil([RDLBarcodePattern patternOfText:@"Code39" symbology:RDLBarcodeSymbologyCode39]);
+  XCTAssertNil([RDLBarcodePattern patternOfText:@"СКЛАД" symbology:RDLBarcodeSymbologyCode39]);
+}
+
+- (void)testDataMatrixHasItsFinder {
+  RDLBarcodePattern *dm = [RDLBarcodePattern patternOfText:@"DataMatrix-Demo-Text"
+                                                 symbology:RDLBarcodeSymbologyDataMatrix];
+  XCTAssertEqual(dm.columns, dm.rows, @"square");
+  NSInteger last = dm.rows - 2;
+  XCTAssertEqualObjects([self modulesOf:dm row:0], [@"" stringByPaddingToLength:(NSUInteger)dm.columns
+                                                                     withString:@"0"
+                                                                startingAtIndex:0]);
+  XCTAssertTrue([[self modulesOf:dm row:1] hasPrefix:@"010101"], @"the top edge alternates");
+  XCTAssertTrue([[self modulesOf:dm row:last] hasPrefix:@"011111111"], @"the bottom edge is solid");
+  for (NSInteger row = 1; row <= last; row++)
+    XCTAssertTrue([dm isDarkAtColumn:1 row:row], @"the left edge is solid");
+}
+
+- (void)testAztecHasItsBullseye {
+  RDLBarcodePattern *az = [RDLBarcodePattern patternOfText:@"Aztec Demo Text" symbology:RDLBarcodeSymbologyAztec];
+  XCTAssertEqual(az.columns, az.rows);
+  XCTAssertEqual(az.columns % 2, (NSInteger)1);
+  NSInteger mid = az.columns / 2;
+  XCTAssertTrue([az isDarkAtColumn:mid row:mid]);
+  XCTAssertFalse([az isDarkAtColumn:mid + 1 row:mid]);
+  XCTAssertTrue([az isDarkAtColumn:mid + 2 row:mid]);
+  XCTAssertFalse([az isDarkAtColumn:mid + 3 row:mid]);
+  XCTAssertTrue([az isDarkAtColumn:mid + 4 row:mid]);
+}
+
+- (void)testPDF417RowsAreThreeModulesTall {
+  RDLBarcodePattern *pdf = [RDLBarcodePattern patternOfText:@"PDF417 Multi-Row Barcode Demo"
+                                                  symbology:RDLBarcodeSymbologyPDF417];
+  XCTAssertEqual(pdf.rowHeight, (NSInteger)3);
+  for (NSInteger row = 2; row < pdf.rows - 2; row++)
+    XCTAssertTrue([[self modulesOf:pdf row:row] hasPrefix:@"0011111111010101000"], @"row %ld starts", (long)row);
+  NSArray<NSValue *> *rects = [pdf rectsInBox:NSMakeRect(0, 0, pdf.columns, 100) dotsPerUnit:0];
+  XCTAssertEqualWithAccuracy(NSHeight([[rects firstObject] rectValue]), 3, 1e-6);
+}
+
+- (void)testMatrixCodesSayTextLatin1CannotHold {
+  for (NSNumber *symbology in @[ @(RDLBarcodeSymbologyDataMatrix), @(RDLBarcodeSymbologyAztec), @(RDLBarcodeSymbologyPDF417) ])
+    XCTAssertNotNil([RDLBarcodePattern patternOfText:@"Склад №7" symbology:[symbology integerValue]], @"%@", symbology);
+}
+
+- (void)testAnITF14IsReadFromItsOwnProperty {
+  RDLReport *report = [self
+      reportOf:@"<CustomReportItem Name=\"Carton\"><Type>ITF-14</Type><Top>0in</Top><Left>0in</Left><Width>2in</Width>"
+               @"<Height>0.6in</Height><CustomProperties><CustomProperty><Name>ITF14</Name><Value>12345678901231</Value>"
+               @"</CustomProperty></CustomProperties></CustomReportItem>"];
+  RDLBarcode *code = (RDLBarcode *)[report.body.items firstObject];
+  XCTAssertTrue([code isKindOfClass:[RDLBarcode class]]);
+  XCTAssertEqualObjects(code.value.source, @"12345678901231");
+  XCTAssertNotNil([self laidOutCodeOf:report].pattern);
 }
 
 - (void)testModulesAreWholeDotsOfThePrinter {

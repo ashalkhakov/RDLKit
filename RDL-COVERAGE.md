@@ -39,7 +39,7 @@ and QR plug-ins — until unsupported report items stopped refusing the file:
 each barcode now opens as a bordered placeholder naming its type, with a
 warning, and is written back unchanged on save. Those four count as ok, which
 is a claim that the report opens and lays out, not that every item in it is
-drawn. (`QrCode` and `BarCode128` are drawn since.) `Subreport` was a seventh until subreports were implemented; the file
+drawn. (All seven of their code types are drawn since.) `Subreport` was a seventh until subreports were implemented; the file
 that used it, `NullableParameterTest.rdl`, now parses and lays out.
 
 Note that "ok" is deliberately a layout claim, not a parse claim. An earlier

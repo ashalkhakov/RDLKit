@@ -124,9 +124,10 @@ out again.
   included.
 - **Decides:** whether the symbology can say the text; how large a module is
   in a box, and which printer's dots it begins and ends on.
-- **Collaborates with:** `RDLLaidOutBarcode`, which knows where on the page
-  it is, and `RDLBarcodePainter` and the HTML backend, which fill what it
-  answers.
+- **Collaborates with:** the vendored encoders (qrcodegen for QR codes,
+  zint for Code 39, ITF-14, Data Matrix, Aztec and PDF417; Code 128 is its
+  own); `RDLLaidOutBarcode`, which knows where on the page it is; and
+  `RDLBarcodePainter` and the HTML backend, which fill what it answers.
 
 ### Layout session (`RDLLayoutSession`)
 - **Knows:** for one render, the report, the parameters as given and as

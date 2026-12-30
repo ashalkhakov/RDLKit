@@ -92,6 +92,10 @@
 @property (nonatomic, strong) IBOutlet NSPopUpButton *lineDashPop;
 @property (nonatomic, strong) IBOutlet NSView *rectBox;
 @property (nonatomic, strong) IBOutlet RDLExpressionField *rectBGField;
+@property (nonatomic, strong) IBOutlet NSView *codeBox;
+@property (nonatomic, strong) IBOutlet NSPopUpButton *codeSymbologyPop;
+@property (nonatomic, strong) IBOutlet RDLExpressionField *codeValueField, *codeResolutionField;
+@property (nonatomic, strong) IBOutlet NSButton *codeValueExprButton, *codeResolutionExprButton;
 @property (nonatomic, strong) IBOutlet NSView *imageBox;
 @property (nonatomic, strong) IBOutlet RDLExpressionField *imageValueField;
 @property (nonatomic, strong) IBOutlet NSButton *imageValueExprButton, *imageImportButton;

@@ -1715,6 +1715,50 @@ static NSData *RDLTinyPNG(void) {
   [[NSFileManager defaultManager] removeItemAtPath:folder error:NULL];
 }
 
+- (void)testACodeIsInsertedAndEditedInTheInspector {
+  RDLReport *report = [RDLReport emptyReportNamed:@"Labels"];
+  RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];
+  RDLInspectorView *inspector = [[RDLInspectorView alloc] initWithFrame:NSMakeRect(0, 0, 260, 1400)
+                                                                context:ctx];
+  [ctx addItemOfKind:RDLItemKindBarcode];
+  RDLBarcode *code = (RDLBarcode *)[ctx selectedItem];
+  NSPopUpButton *kind = [inspector valueForKey:@"codeSymbologyPop"];
+  NSTextField *text = [inspector valueForKey:@"codeValueField"];
+  NSTextField *resolution = [inspector valueForKey:@"codeResolutionField"];
+  NSView *box = [inspector valueForKey:@"codeBox"];
+  if (![code isKindOfClass:[RDLBarcode class]] || code.symbology != RDLBarcodeSymbologyQRCode ||
+      [RDLBarcodePattern patternOfText:code.value.literal symbology:code.symbology] == nil) {
+    XCTFail(@"%@", @"a new code should be a QR code of text it can say");
+    return;
+  }
+  if ([box superview] != inspector || [box isHidden] || ![[text stringValue] isEqualToString:code.value.source])
+    XCTFail(@"%@", @"the code's section should show, with its text");
+  NSArray *kinds = @[ @"QR Code", @"Code 128", @"Code 39", @"ITF-14", @"Data Matrix", @"Aztec Code", @"PDF417" ];
+  if (![[kind itemTitles] isEqualToArray:kinds] || ![[kind titleOfSelectedItem] isEqualToString:@"QR Code"])
+    XCTFail(@"every kind of code should be offered, offers %@", [kind itemTitles]);
+
+  [kind selectItemWithTitle:@"ITF-14"];
+  [inspector changed:kind];
+  [text setStringValue:@"=Fields!Carton.Value"];
+  [inspector changed:text];
+  [resolution setStringValue:@"203"];
+  [inspector changed:resolution];
+  if (code.symbology != RDLBarcodeSymbologyITF14 || !code.value.isExpression || ![code.resolution.source isEqualToString:@"203"])
+    XCTFail(@"%@", @"the inspector should change the code's kind, text and resolution");
+  NSString *saved = [RDLWriter XMLStringFromReport:report];
+  if ([saved rangeOfString:@"<Name>ITF14</Name>"].location == NSNotFound)
+    XCTFail(@"an ITF-14 says its text in ITF14: %@", saved);
+  RDLBarcode *back = (RDLBarcode *)[[RDLParser reportFromXMLString:saved error:NULL] itemNamed:code.name inBand:NULL];
+  if (![back isKindOfClass:[RDLBarcode class]] || back.symbology != RDLBarcodeSymbologyITF14 ||
+      ![back.value.source isEqualToString:@"=Fields!Carton.Value"])
+    XCTFail(@"%@", @"and it should survive a save");
+  [ctx.document.undoManager undo];
+  [ctx.document.undoManager undo];
+  [ctx.document.undoManager undo];
+  if (code.symbology != RDLBarcodeSymbologyQRCode || code.value.isExpression || code.resolution.source.length)
+    XCTFail(@"%@", @"each change should undo");
+}
+
 - (void)testTheEmbeddedImagesPanelKeepsTheReportsPictures {
   RDLReport *report = [RDLReport emptyReportNamed:@"Pictured"];
   RDLEditingContext *ctx = [[RDLEditingContext alloc] initWithReport:report];

@@ -665,7 +665,8 @@ typedef NS_ENUM(NSInteger, RDLBoxEdge) {
 + (instancetype)propertyNamed:(NSString *)name value:(RDLValue *)value;
 @end
 
-// A QR or bar code: a CustomReportItem of a Type this kit draws, saying its text in the custom property Code.
+// A QR or bar code: a CustomReportItem of a Type this kit draws, saying its text in the custom property Code
+// (ITF14 for an ITF-14).
 @interface RDLBarcode : RDLItem
 @property (nonatomic, assign) RDLBarcodeSymbology symbology;
 @property (nonatomic, strong) RDLValue *value;

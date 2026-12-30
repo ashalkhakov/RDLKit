@@ -22,6 +22,7 @@ typedef NS_ENUM(NSInteger, RDLItemKind) {
   RDLItemKindList,
   RDLItemKindChart,
   RDLItemKindSubreport,
+  RDLItemKindBarcode,
 };
 
 RDLKITUI_EXPORT NSString *RDLTitleOfItemKind(RDLItemKind kind);
