@@ -2,7 +2,10 @@ include $(GNUSTEP_MAKEFILES)/common.make
 
 LIBRARY_NAME = RDLKit
 RDLKit_NEEDS_GUI = yes
-RDLKit_LIBRARIES_DEPEND_UPON += -lz -ldispatch
+# gnustep-gui named by the library itself, so that it is loaded first: else
+# RDLKit's classes can be there before their superclasses, and libobjc2 crashes
+# when another library's +load sends a message (Scripts/installcheck.sh).
+RDLKit_LIBRARIES_DEPEND_UPON += -lz -ldispatch $(GUI_LIBS) $(FND_LIBS) $(OBJC_LIBS)
 RDLKit_OBJCFLAGS += -fobjc-arc -Wall -Werror=logical-not-parentheses
 # Windows DLLs export only what is marked; RDLKIT_EXPORT is dllexport while building.
 ifeq ($(OS),Windows_NT)

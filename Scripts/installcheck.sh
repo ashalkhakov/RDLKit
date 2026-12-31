@@ -75,6 +75,20 @@ gnustep)
   # shellcheck disable=SC2086
   clang $cflags -fobjc-arc -I"$headers" "$root/Scripts/installcheck/rdlkit-check.m" \
     -L"$libdir" -lRDLKit $libs -ldispatch -o "$out/rdlkit-check"
+  # RDLKit names gnustep-gui itself, so it is loaded after it whatever order a
+  # program links them in: else a library between the two that sends a message
+  # as it is loaded crashes the program. Windows loads DLLs its own way.
+  case "$lib" in
+  *.so*)
+    # shellcheck disable=SC2086
+    clang $cflags -fobjc-arc -fPIC -shared "$root/Scripts/installcheck/loads-early.m" \
+      $(gnustep-config --base-libs) -o "$out/libloads-early.so"
+    # shellcheck disable=SC2086
+    clang $cflags -fobjc-arc -I"$headers" "$root/Scripts/installcheck/rdlkit-check.m" \
+      $libs -Wl,--no-as-needed -L"$out" -lloads-early -Wl,-rpath,"$out" -L"$libdir" -lRDLKit -ldispatch \
+      -o "$out/rdlkit-check-gui-first"
+    ;;
+  esac
   # shellcheck disable=SC2086
   clang $cflags -fobjc-arc -I"$headers" "$root/Examples/ReportHost/ReportHost.m" \
     -L"$libdir" -lRDLKitUI -lRDLKit $libs -ldispatch -o "$out/ReportHost"
@@ -96,5 +110,7 @@ gnustep)
 esac
 
 $run "$out/rdlkit-check"
+[ ! -x "$out/rdlkit-check-gui-first" ] || $run "$out/rdlkit-check-gui-first" \
+  || fail "a program that names gnustep-gui before RDLKit does not run"
 $run "$out/ReportHost" --self-test "$root/Examples/ReportHost/Stock.rdl"
 echo "installcheck: $platform: RDLKit and RDLKitUI, as installed, compile and run"
