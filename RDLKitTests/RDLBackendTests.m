@@ -1,5 +1,6 @@
 /* Copyright (c) 2026 the RDLKit contributors. LGPL 2.1. */
 #import "RDLTestSupport.h"
+#include <objc/runtime.h>
 #include <zlib.h>
 
 static NSString *RDLEnt(NSString *name) {
@@ -90,6 +91,29 @@ static NSString *RDLEnt(NSString *name) {
   NSString *head = [[NSString alloc] initWithBytes:data.bytes length:n encoding:NSASCIIStringEncoding];
   if (![head hasPrefix:@"%PDF"])
     XCTFail(@"%@", [NSString stringWithFormat:@"PDF magic %@", head]);
+}
+
+// A server has no documents: on GNUstep, asking for the document controller
+// looks for the installed applications, and fails where the tool for that is
+// not installed.
+- (void)testPDFAsksForNoDocumentController {
+  Method shared = class_getClassMethod([NSDocumentController class], @selector(sharedDocumentController));
+  __block NSUInteger asked = 0;
+  IMP counting = imp_implementationWithBlock(^id(id receiver) {
+    RDL_UNUSED(receiver);
+    asked++;
+    return nil;
+  });
+  IMP original = method_setImplementation(shared, counting);
+  NSData *pdf = nil;
+  @try {
+    pdf = [RDLGenerator PDFForReport:RDLMiniInvoice() parameters:@{@"InvoiceNo" : @"P-4"}];
+  } @finally {
+    method_setImplementation(shared, original);
+    imp_removeBlock(counting);
+  }
+  XCTAssertTrue([pdf length] > 4 && memcmp([pdf bytes], "%PDF", 4) == 0, @"not a PDF");
+  XCTAssertEqual(asked, (NSUInteger)0, @"making a PDF asked for the document controller");
 }
 
 // Runs on GNUstep too: the printing path was once reported to hang headless, and does not.

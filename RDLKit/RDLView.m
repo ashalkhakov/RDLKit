@@ -15,6 +15,8 @@
 @end
 
 @interface RDLPrintView : RDLView
+// The print job's name; nil for the view's own (its window's or document's).
+@property(nonatomic, copy) NSString *jobTitle;
 @end
 
 @interface RDLView (RDLPrinting)
@@ -470,6 +472,10 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
   RDLPrepareTextSystem();
   NSPrintInfo *info = nil;
   RDLPrintView *printView = [self printViewWithInfo:&info fromInfo:nil];
+  // Named here: the view's own name asks the document controller, which on
+  // GNUstep has the workspace look for the installed applications. A server
+  // that makes a PDF has none, nor the tool that looks for them.
+  printView.jobTitle = @"RDLKit";
   NSString *path = [NSTemporaryDirectory()
       stringByAppendingPathComponent:[NSString stringWithFormat:@"RDLKit-%@.pdf",
                                                                 [[NSUUID UUID] UUIDString]]];
@@ -498,6 +504,10 @@ static void RDLFillBackground(NSRect r, RDLStyle *s) {
 @end
 
 @implementation RDLPrintView
+
+- (NSString *)printJobTitle {
+  return self.jobTitle ?: [super printJobTitle];
+}
 
 // Stacked with no gaps: every point belongs to some page.
 - (void)sizeToPages {
